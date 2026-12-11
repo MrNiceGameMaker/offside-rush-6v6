@@ -241,49 +241,46 @@ export const MaraPeleMontage: React.FC<MaraPeleMontageProps> = ({ profile, onSta
             </div>
           </div>
 
-          {/* Final 30 Seconds Callout Banner on Step 6 */}
+          {/* Final 30 Seconds Callout Banner + Giant Glowing Enter Button right inside the card! */}
           {isFinalStep && (
             <div className="final-30-alert-strip">
               <div className="final-30-clock">⏱ 00:30 LEFT</div>
               <div className="final-30-text">
                 <strong>ONLY 30 SECONDS LEFT IN THE FINAL!</strong>
                 <span>
-                  Take control of {profile.name} (200/200 OVR) for the last 30 seconds of a legendary career!
+                  Step in as {profile.name} (200/200 OVR) and finish the legend!
                 </span>
               </div>
+              <button
+                type="button"
+                className="manga-cta-btn montage-enter-btn"
+                onClick={onStartFinale}
+              >
+                ⚡ ENTER THE MATCH — 30s!
+              </button>
             </div>
           )}
         </div>
 
-        {/* Bottom Action Row */}
-        <div className="manga-montage-cta">
-          {isFinalStep ? (
+        {/* Bottom Action Row (only shown during Goals 1-5; on Goal 6 the big CTA is right inside the 30s alert bar!) */}
+        {!isFinalStep && (
+          <div className="manga-montage-cta">
             <button
               type="button"
-              className="manga-cta-btn montage-enter-btn"
+              className="secondary-btn compact-btn"
+              onClick={handleAdvanceClick}
+            >
+              Next Goal ({stepIdx + 2}/6) →
+            </button>
+            <button
+              type="button"
+              className="ghost-btn compact-btn"
               onClick={onStartFinale}
             >
-              ⚡ ENTER THE MATCH — FINAL 30 SECONDS! ⏱
+              Skip Straight to Final 30 Seconds →
             </button>
-          ) : (
-            <>
-              <button
-                type="button"
-                className="secondary-btn compact-btn"
-                onClick={handleAdvanceClick}
-              >
-                Next Goal Headline ({stepIdx + 2}/6) →
-              </button>
-              <button
-                type="button"
-                className="ghost-btn compact-btn"
-                onClick={onStartFinale}
-              >
-                Skip Straight to Final 30 Seconds →
-              </button>
-            </>
-          )}
-        </div>
+          </div>
+        )}
       </div>
     </div>
   );

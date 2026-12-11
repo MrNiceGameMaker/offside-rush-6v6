@@ -2695,14 +2695,64 @@ body,
   }
 }
 
+/* ── SHARED EXPLOSIVE MANGA GOLD CTA BUTTON ── */
+.manga-cta-btn {
+  position: relative;
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: clamp(10px, 1.6vh, 14px) clamp(16px, 2.4vw, 24px);
+  border-radius: 10px;
+  border: 3px solid #050814;
+  background: linear-gradient(135deg, #fef08a 0%, #facc15 48%, #f97316 100%);
+  color: #050814;
+  font-family: 'Russo One', 'Chakra Petch', sans-serif;
+  font-size: clamp(0.88rem, 1.75vh, 1.12rem);
+  font-style: italic;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transform: skewX(-6deg);
+  box-shadow: 5px 5px 0 #050814, 0 0 24px rgba(250, 204, 21, 0.65);
+  transition: transform 0.12s ease, box-shadow 0.15s ease, filter 0.15s ease;
+}
+
+.manga-cta-btn::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: -65%;
+  width: 45%;
+  height: 100%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.65), transparent);
+  transform: skewX(-20deg);
+  animation: btnShimmer 2.4s ease-in-out infinite;
+  pointer-events: none;
+}
+
+.manga-cta-btn:hover {
+  transform: skewX(-6deg) translateY(-2px) scale(1.02);
+  box-shadow: 7px 7px 0 #050814, 0 0 32px rgba(250, 204, 21, 0.9);
+  filter: brightness(1.06);
+}
+
+.manga-cta-btn:active {
+  transform: skewX(-6deg) translateY(2px) scale(0.99);
+  box-shadow: 2px 2px 0 #050814;
+}
+
 .manga-intro-backdrop {
   position: absolute;
   inset: 0;
   z-index: 44;
   display: flex;
+  flex-direction: column;
   align-items: center;
-  justify-content: center;
-  padding: clamp(8px, 2vh, 18px);
+  justify-content: safe center;
+  padding: clamp(6px, 1.4vh, 14px);
   background: #050814;
   overflow-y: auto;
   overflow-x: hidden;
@@ -2740,14 +2790,15 @@ body,
   pointer-events: none;
 }
 
-/* ── 1. GOAL-BY-GOAL NEWSPAPER / WEBSITE MONTAGE ── */
+/* ── 1. GOAL-BY-GOAL NEWSPAPER / WEBSITE MONTAGE (ZERO-SCROLL FIT) ── */
 .manga-montage-shell {
   position: relative;
   z-index: 2;
   width: min(940px, 96vw);
+  margin: auto;
   display: flex;
   flex-direction: column;
-  gap: clamp(8px, 1.5vh, 14px);
+  gap: clamp(6px, 1.1vh, 11px);
 }
 
 .manga-montage-topbar {
@@ -2960,9 +3011,9 @@ body,
 
 .manga-media-body {
   display: grid;
-  grid-template-columns: minmax(220px, 340px) minmax(0, 1fr);
-  gap: clamp(12px, 2vw, 20px);
-  padding: clamp(12px, 2vw, 18px);
+  grid-template-columns: minmax(190px, 310px) minmax(0, 1fr);
+  gap: clamp(10px, 1.8vw, 18px);
+  padding: clamp(10px, 1.6vh, 16px) clamp(12px, 1.8vw, 18px);
   align-items: center;
 }
 
@@ -2970,6 +3021,7 @@ body,
   position: relative;
   width: 100%;
   aspect-ratio: 16 / 10;
+  max-height: 36dvh;
   border-radius: 8px;
   overflow: hidden;
   border: 4px solid #050814;
@@ -3042,7 +3094,7 @@ body,
 .manga-media-headline {
   margin: 0;
   font-family: 'Russo One', 'Chakra Petch', sans-serif;
-  font-size: clamp(1.35rem, 3.3vw, 2.35rem);
+  font-size: clamp(1.15rem, min(2.9vw, 4.2vh), 2.1rem);
   font-style: italic;
   line-height: 1.08;
   letter-spacing: 0.01em;
@@ -3111,22 +3163,23 @@ body,
 .final-30-alert-strip {
   display: flex;
   align-items: center;
-  gap: 14px;
+  justify-content: space-between;
+  gap: 12px;
   flex-wrap: wrap;
-  padding: 12px 18px;
+  padding: clamp(8px, 1.3vh, 13px) clamp(12px, 1.8vw, 18px);
   background: linear-gradient(90deg, #dc2626 0%, #b91c1c 45%, #7c2d12 100%);
   border-top: 4px solid #facc15;
   color: #fff;
 }
 
 .final-30-clock {
-  padding: 6px 14px;
+  padding: 5px 12px;
   border-radius: 8px;
   background: #050814;
   border: 2.5px solid #facc15;
   color: #fde047;
   font-family: 'Russo One', sans-serif;
-  font-size: clamp(1rem, 2.3vw, 1.45rem);
+  font-size: clamp(0.92rem, 2vw, 1.3rem);
   letter-spacing: 0.05em;
   flex-shrink: 0;
 }
@@ -3134,19 +3187,21 @@ body,
 .final-30-text {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 1px;
   text-align: left;
+  flex: 1;
+  min-width: 190px;
 }
 
 .final-30-text strong {
   font-family: 'Russo One', sans-serif;
-  font-size: clamp(0.95rem, 1.9vw, 1.2rem);
+  font-size: clamp(0.88rem, 1.7vw, 1.12rem);
   letter-spacing: 0.03em;
   color: #fef08a;
 }
 
 .final-30-text span {
-  font-size: 0.84rem;
+  font-size: clamp(0.74rem, 1.25vw, 0.84rem);
   color: #fee2e2;
   font-weight: 700;
 }
@@ -3160,9 +3215,9 @@ body,
 }
 
 .montage-enter-btn {
-  width: min(560px, 100%);
-  padding: 14px 24px !important;
-  font-size: clamp(1rem, 2.2vw, 1.25rem) !important;
+  flex-shrink: 0;
+  padding: clamp(9px, 1.4vh, 13px) clamp(16px, 2vw, 24px) !important;
+  font-size: clamp(0.9rem, 1.8vw, 1.12rem) !important;
 }
 
 /* ── 2. FAREWELL LEGEND NEWSPAPER FRONT PAGE ── */
@@ -3170,10 +3225,11 @@ body,
 .manga-contract-shell {
   position: relative;
   z-index: 2;
-  width: min(1060px, 96vw);
+  width: min(1040px, 96vw);
+  margin: auto;
   display: grid;
-  grid-template-columns: clamp(220px, 26vw, 310px) minmax(0, 1fr);
-  gap: clamp(14px, 2.2vw, 24px);
+  grid-template-columns: clamp(185px, 23vw, 280px) minmax(0, 1fr);
+  gap: clamp(12px, 1.8vw, 20px);
   align-items: center;
 }
 
@@ -3181,7 +3237,7 @@ body,
 .manga-contract-portrait-col {
   width: 100%;
   aspect-ratio: 3 / 4;
-  max-height: 78dvh;
+  max-height: 76dvh;
 }
 
 .manga-farewell-paper {
@@ -3528,11 +3584,47 @@ body,
 .mvp-ceremony-shell {
   position: relative;
   z-index: 2;
-  width: min(1020px, 96vw);
+  width: min(1000px, 96vw);
+  margin: auto;
   display: grid;
-  grid-template-columns: clamp(210px, 25vw, 295px) minmax(0, 1fr);
-  gap: clamp(14px, 2.2vw, 24px);
+  grid-template-columns: clamp(185px, 23vw, 275px) minmax(0, 1fr);
+  gap: clamp(12px, 1.8vw, 20px);
   align-items: center;
+}
+
+@media (max-height: 540px) {
+  .manga-montage-topbar {
+    padding: 5px 10px;
+  }
+  .manga-media-body {
+    grid-template-columns: 165px minmax(0, 1fr);
+    gap: 10px;
+    padding: 8px 12px;
+  }
+  .manga-media-art-frame {
+    max-height: 28dvh;
+  }
+  .manga-media-meta-tags {
+    display: none;
+  }
+  .manga-farewell-shell,
+  .manga-contract-shell,
+  .mvp-ceremony-shell {
+    grid-template-columns: 150px minmax(0, 1fr);
+    gap: 10px;
+  }
+  .manga-farewell-paper,
+  .manga-contract-sheet,
+  .mvp-ceremony-card {
+    padding: 10px 12px;
+    gap: 6px;
+  }
+  .farewell-clips-grid {
+    display: none;
+  }
+  .contract-local-brief {
+    padding: 5px 9px;
+  }
 }
 
 .mvp-ceremony-portrait {
