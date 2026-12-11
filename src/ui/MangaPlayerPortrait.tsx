@@ -118,6 +118,7 @@ interface HeadExcludeEllipse {
   cy: number;
   rx: number;
   ry: number;
+  kind?: 'eye' | 'teeth';
 }
 
 interface HeadSkinConfig {
@@ -139,8 +140,8 @@ const HEAD_SKIN_CONFIG: Record<Player['hairStyle'], HeadSkinConfig> = {
     y0: 0.16,
     y1: 0.4,
     exclude: [
-      { cx: 0.425, cy: 0.264, rx: 0.038, ry: 0.019 },
-      { cx: 0.536, cy: 0.246, rx: 0.04, ry: 0.019 },
+      { cx: 0.425, cy: 0.264, rx: 0.038, ry: 0.019, kind: 'eye' },
+      { cx: 0.536, cy: 0.246, rx: 0.04, ry: 0.019, kind: 'eye' },
     ],
   },
   band: {
@@ -150,9 +151,9 @@ const HEAD_SKIN_CONFIG: Record<Player['hairStyle'], HeadSkinConfig> = {
     y1: 0.49,
     topCutoff: (nx: number) => 0.281 + 0.92 * (nx - 0.5) * (nx - 0.5),
     exclude: [
-      { cx: 0.422, cy: 0.362, rx: 0.044, ry: 0.02 },
-      { cx: 0.58, cy: 0.362, rx: 0.044, ry: 0.02 },
-      { cx: 0.502, cy: 0.453, rx: 0.066, ry: 0.017 },
+      { cx: 0.422, cy: 0.362, rx: 0.044, ry: 0.02, kind: 'eye' },
+      { cx: 0.58, cy: 0.362, rx: 0.044, ry: 0.02, kind: 'eye' },
+      { cx: 0.502, cy: 0.453, rx: 0.072, ry: 0.022, kind: 'teeth' },
     ],
   },
   swept: {
@@ -161,8 +162,8 @@ const HEAD_SKIN_CONFIG: Record<Player['hairStyle'], HeadSkinConfig> = {
     y0: 0.2,
     y1: 0.47,
     exclude: [
-      { cx: 0.542, cy: 0.302, rx: 0.046, ry: 0.019 },
-      { cx: 0.704, cy: 0.312, rx: 0.044, ry: 0.019 },
+      { cx: 0.542, cy: 0.302, rx: 0.046, ry: 0.019, kind: 'eye' },
+      { cx: 0.704, cy: 0.312, rx: 0.044, ry: 0.019, kind: 'eye' },
     ],
   },
   floppy: {
@@ -171,9 +172,9 @@ const HEAD_SKIN_CONFIG: Record<Player['hairStyle'], HeadSkinConfig> = {
     y0: 0.16,
     y1: 0.35,
     exclude: [
-      { cx: 0.648, cy: 0.242, rx: 0.033, ry: 0.019 },
-      { cx: 0.728, cy: 0.258, rx: 0.031, ry: 0.018 },
-      { cx: 0.665, cy: 0.3, rx: 0.036, ry: 0.016 },
+      { cx: 0.648, cy: 0.242, rx: 0.033, ry: 0.019, kind: 'eye' },
+      { cx: 0.728, cy: 0.258, rx: 0.031, ry: 0.018, kind: 'eye' },
+      { cx: 0.665, cy: 0.3, rx: 0.044, ry: 0.022, kind: 'teeth' },
     ],
   },
   buzz: {
@@ -182,9 +183,9 @@ const HEAD_SKIN_CONFIG: Record<Player['hairStyle'], HeadSkinConfig> = {
     y0: 0.15,
     y1: 0.4,
     exclude: [
-      { cx: 0.324, cy: 0.268, rx: 0.036, ry: 0.017 },
-      { cx: 0.454, cy: 0.258, rx: 0.039, ry: 0.017 },
-      { cx: 0.415, cy: 0.348, rx: 0.054, ry: 0.017 },
+      { cx: 0.324, cy: 0.268, rx: 0.036, ry: 0.017, kind: 'eye' },
+      { cx: 0.454, cy: 0.258, rx: 0.039, ry: 0.017, kind: 'eye' },
+      { cx: 0.412, cy: 0.349, rx: 0.062, ry: 0.022, kind: 'teeth' },
     ],
   },
 };
@@ -303,6 +304,7 @@ function buildChromaAndSkinMasks(
   const rawHair = new Float32Array(total);
   const skinEligible = new Uint8Array(total);
   const headSkinEligible = new Uint8Array(total);
+  const protectedMask = new Uint8Array(total);
   const headCfg = HEAD_SKIN_CONFIG[hairStyle] ?? HEAD_SKIN_CONFIG.spiky;
 
   for (let p = 0; p < total; p++) {
@@ -314,6 +316,32 @@ function buildChromaAndSkinMasks(
     const [hue, sat, val] = rgbToHsv(r, g, b);
     const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
 
+    const px = p % w;
+    const py = (p - px) / w;
+    const nx = px / w;
+    const ny = py / h;
+
+    // 0. PROTECT EYES & WHITE TEETH FROM ALL SKIN STAGES (flood-fill, head-box, close & feather)
+    let isProtected = false;
+    if (nx >= headCfg.x0 && nx <= headCfg.x1 && ny >= headCfg.y0 && ny <= headCfg.y1) {
+      for (let ei = 0; ei < headCfg.exclude.length; ei++) {
+        const ex = headCfg.exclude[ei];
+        if (isInsideEllipse(nx, ny, ex)) {
+          if (ex.kind === 'teeth') {
+            // Color-gated teeth shield: protects every bright/shaded tooth pixel while leaving surrounding lips/skin untouched!
+            if (sat < 0.22 && val > 0.45 && r - b < 42) {
+              isProtected = true;
+              protectedMask[p] = 1;
+            }
+          } else {
+            isProtected = true;
+            protectedMask[p] = 1;
+          }
+          if (isProtected) break;
+        }
+      }
+    }
+
     // 1. CHROMA-MAGENTA HAIR DETECTOR (100% isolated neon magenta #FF00AA)
     const magentaDominance = (Math.min(r, b * 1.45) - g) / 255;
     const isMagentaHue = (hue >= 268 && hue <= 360) || (hue <= 7 && b >= g - 4);
@@ -324,6 +352,8 @@ function buildChromaAndSkinMasks(
       rawHair[p] = Math.min(1, Math.max(hueW * satW, domW * hueW));
       if (rawHair[p] > 0.32) continue;
     }
+
+    if (isProtected) continue;
 
     // 2. SKIN PIXEL ELIGIBILITY FOR FLOOD-FILL:
     //    Includes bright forehead highlights (sat down to 0.04, val up to 0.99 when warm R > B + 6!)
@@ -346,28 +376,15 @@ function buildChromaAndSkinMasks(
 
     // 3. HEAD-ZONE AUTO-INCLUSION (catches isolated forehead pockets between bangs,
     //    eyebrow arches, and upper ear lobes cut off from cheek flood-fill by hair/ink lines!)
-    const px = p % w;
-    const py = (p - px) / w;
-    const nx = px / w;
-    const ny = py / h;
     if (nx >= headCfg.x0 && nx <= headCfg.x1 && ny >= headCfg.y0 && ny <= headCfg.y1) {
       const topCut = headCfg.topCutoff ? headCfg.topCutoff(nx) : headCfg.y0;
-      if (ny >= topCut) {
-        let excluded = false;
-        for (let ei = 0; ei < headCfg.exclude.length; ei++) {
-          if (isInsideEllipse(nx, ny, headCfg.exclude[ei])) {
-            excluded = true;
-            break;
-          }
-        }
-        if (!excluded && rawHair[p] < 0.32 && lum >= 0.14) {
-          const notWhite = !(val > 0.88 && sat < 0.06 && r - b < 8);
-          const notGoldBand = !(hairStyle === 'band' && ny < topCut + 0.022 && hue >= 36 && sat > 0.34);
-          // Allow slight warm/pink bounce light right between magenta hair bangs
-          const warmHead = r >= g - 1 && r - b >= 6 && g >= b - 10 && hue <= 45;
-          if (skinEligible[p] === 1 || (warmHead && notWhite && notGoldBand && sat >= 0.06 && sat <= 0.72)) {
-            headSkinEligible[p] = 1;
-          }
+      if (ny >= topCut && rawHair[p] < 0.32 && lum >= 0.14) {
+        const notWhite = !(val > 0.88 && sat < 0.06 && r - b < 8);
+        const notGoldBand = !(hairStyle === 'band' && ny < topCut + 0.022 && hue >= 36 && sat > 0.34);
+        // Allow slight warm/pink bounce light right between magenta hair bangs
+        const warmHead = r >= g - 1 && r - b >= 6 && g >= b - 10 && hue <= 45;
+        if (skinEligible[p] === 1 || (warmHead && notWhite && notGoldBand && sat >= 0.06 && sat <= 0.72)) {
+          headSkinEligible[p] = 1;
         }
       }
     }
@@ -466,11 +483,12 @@ function buildChromaAndSkinMasks(
   }
 
   // Morphological close (1px dilate inside warm skin borders + 3x3 feather) so thin neck hatching
-  // lines don't leave pale gaps around them, while crisp ink lines themselves stay dark via luminance!
+  // lines don't leave pale gaps around them, while crisp ink lines & protected eyes/teeth stay untouched!
   const closedSkin = new Uint8Array(total);
   for (let y = 1; y < h - 1; y++) {
     for (let x = 1; x < w - 1; x++) {
       const p = y * w + x;
+      if (protectedMask[p]) continue;
       if (rawSkin[p]) {
         closedSkin[p] = 1;
         continue;
@@ -490,13 +508,14 @@ function buildChromaAndSkinMasks(
   const skinMask = new Float32Array(total);
   for (let y = 1; y < h - 1; y++) {
     for (let x = 1; x < w - 1; x++) {
+      const p = y * w + x;
+      if (protectedMask[p]) continue;
       let sum = 0;
       for (let dy = -1; dy <= 1; dy++) {
         for (let dx = -1; dx <= 1; dx++) {
           sum += closedSkin[(y + dy) * w + (x + dx)];
         }
       }
-      const p = y * w + x;
       skinMask[p] = (sum / 9) * (1 - hairMask[p]);
     }
   }
@@ -510,7 +529,7 @@ function loadPortraitSource(
   targetW: number,
   targetH: number,
 ): Promise<CachedPortrait> {
-  const key = `${url}_${hairStyle}_v3`;
+  const key = `${url}_${hairStyle}_v4`;
   const cached = portraitCache.get(key);
   if (cached) return Promise.resolve(cached);
 
