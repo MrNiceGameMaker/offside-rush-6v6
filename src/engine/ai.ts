@@ -119,6 +119,68 @@ function updateGoalkeeperAI(
     return;
   }
 
+  // 2b. Close-Range 1v1 Smother & Boom Clearance:
+  //     If an opposing attacker dribbles right up to the goalkeeper (trying to walk around/behind GK),
+  //     the keeper rushes in, snatches the ball off their feet, and booms it clear upfield!
+  //     (Respects gkReactionTimer so successful Fake-Shot / skill moves still beat the keeper cleanly.)
+  const carrier = ball.ownerId ? state.players.find((p) => p.id === ball.ownerId) ?? null : null;
+  if (carrier && carrier.team !== gk.team && gk.gkReactionTimer <= 0) {
+    const gkDistToCarrier = dist(gk.pos, ball.pos);
+    const carrierDistFromGoal = Math.abs(ball.pos.x - goalLineX);
+    const inDangerBox = carrierDistFromGoal < 9.5 && Math.abs(ball.pos.y) < HALF_GOAL_WIDTH + 3.6;
+
+    // Contact smother range -> snatch & immediately clear upfield!
+    const smotherReach = 1.72 + clamp((gkSkill - 0.85) * 0.45, 0, 0.34);
+    if (gkDistToCarrier <= smotherReach && carrierDistFromGoal < 12.0) {
+      carrier.recoveryTimer = Math.max(carrier.recoveryTimer, 0.42);
+      ball.ownerId = null;
+      ball.lastTouchId = gk.id;
+      ball.lastTouchTeam = gk.team;
+      ball.passTargetId = null;
+      ball.isPowerShot = false;
+      ball.wallBouncedSinceTouch = false;
+      ball.pickupCooldown = 0.26;
+      ball.z = 0.25;
+      ball.vz = 5.6 + gkSkill * 1.25;
+      const sideSign = ball.pos.y >= 0 ? 1 : -1;
+      const clearSpeed = 22.5 + gkSkill * 4.5;
+      ball.vel = {
+        x: dir * clearSpeed,
+        y: sideSign * (4.2 + Math.min(5.5, Math.abs(ball.pos.y) * 0.55)),
+      };
+      gk.kickAnimTimer = 0.28;
+      gk.facing = { x: dir, y: sideSign * 0.2 };
+      gk.matchSaves += 1;
+      gk.matchRating = clamp(gk.matchRating + 0.18, 4.0, 9.6);
+      state.events.push({
+        type: 'save',
+        actorId: gk.id,
+        team: gk.team,
+        time: state.simTimeMs,
+      });
+      state.popups.push({
+        text: 'GK CLEAR!!',
+        x: gk.pos.x,
+        y: gk.pos.y,
+        z: 2.3,
+        color: '#38bdf8',
+        life: 0.9,
+        maxLife: 0.9,
+        scale: 1.05,
+      });
+      return;
+    }
+
+    // Attacker trying to walk straight into the 6-yard area / behind GK -> rush directly to smother!
+    if (inDangerBox && gkDistToCarrier <= 5.6) {
+      const toCarrier = sub(ball.pos, gk.pos);
+      const rushSpeed = gk.maxSpeed * (1.04 + Math.max(0, gkSkill - 0.95) * 0.15);
+      movePlayerTowardVelocity(gk, scale(normalize(toCarrier), rushSpeed), dt, false);
+      gk.facing = normalize(toCarrier);
+      return;
+    }
+  }
+
   // 3. Sweeper-Keeper Rush-Out: come decisively off the line to claim loose balls in/near the box!
   const ballDistFromGoalLine = Math.abs(ball.pos.x - goalLineX);
   const ballInSweepZone =

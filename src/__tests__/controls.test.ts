@@ -1181,4 +1181,29 @@ describe('Section 7 — 180ms Single-Button Control System', () => {
     expect(s.lastGoalKind).toBe('clutch_winner');
     expect(s.phaseTimer).toBeGreaterThanOrEqual(3.0);
   });
+
+  it('makes the goalkeeper rush, snatch, and boom-clear the ball when an attacker dribbles straight into him', () => {
+    const s = createMatchState('full', { opponentTier: 3 });
+    const user = getUserPlayer(s);
+    const awayGk = s.players.find((p) => p.team === 'away' && p.role === 'GK')!;
+
+    // Half 1: home attacks +x (away goal at +HALF_LENGTH)
+    awayGk.pos = { x: HALF_LENGTH - 2.2, y: 0 };
+    awayGk.gkReactionTimer = 0;
+    awayGk.gkDiveTimer = 0;
+
+    // User tries to dribble straight up to / behind the goalkeeper
+    user.pos = { x: HALF_LENGTH - 3.6, y: 0.2 };
+    s.ball.ownerId = user.id;
+    s.ball.pos = { x: HALF_LENGTH - 2.8, y: 0.2 };
+
+    updateAllBotAI(s, 1 / 60);
+
+    // GK immediately snatches the ball and blasts it clear toward -x (away from goal)!
+    expect(s.ball.ownerId).toBeNull();
+    expect(s.ball.lastTouchId).toBe(awayGk.id);
+    expect(s.ball.vel.x).toBeLessThan(-18);
+    expect(s.ball.vz).toBeGreaterThan(4);
+    expect(s.popups.some((p) => p.text === 'GK CLEAR!!')).toBe(true);
+  });
 });
