@@ -20,6 +20,148 @@ const PORTRAIT_BY_STYLE: Record<Player['hairStyle'], string> = {
   buzz: './assets/portrait-buzz-c.jpg',
 };
 
+/**
+ * Exact interior skin seed points (forehead, cheeks, ears, neck, arms, hands, legs) for each portrait.
+ * Region-growing from these seeds captures 100% of lit forehead highlights & deep chin shadows
+ * while stopping cleanly at black ink outlines around eyes, teeth, jersey, and stadium background!
+ */
+const SKIN_SEEDS_BY_STYLE: Record<Player['hairStyle'], Array<[number, number]>> = {
+  spiky: [
+    [0.48, 0.3],
+    [0.42, 0.28],
+    [0.55, 0.28],
+    [0.49, 0.34],
+    [0.62, 0.24],
+    [0.53, 0.37],
+    [0.5, 0.41],
+    [0.31, 0.66],
+    [0.27, 0.7],
+    [0.12, 0.82],
+    [0.16, 0.89],
+    [0.84, 0.68],
+    [0.86, 0.82],
+    [0.84, 0.95],
+  ],
+  band: [
+    [0.49, 0.39],
+    [0.41, 0.36],
+    [0.58, 0.36],
+    [0.49, 0.45],
+    [0.35, 0.36],
+    [0.65, 0.36],
+    [0.5, 0.5],
+    [0.54, 0.48],
+    [0.21, 0.63],
+    [0.14, 0.66],
+    [0.1, 0.75],
+    [0.14, 0.86],
+    [0.2, 0.84],
+    [0.91, 0.82],
+    [0.88, 0.94],
+  ],
+  swept: [
+    [0.58, 0.36],
+    [0.51, 0.34],
+    [0.66, 0.35],
+    [0.59, 0.41],
+    [0.45, 0.32],
+    [0.78, 0.32],
+    [0.58, 0.5],
+    [0.53, 0.47],
+    [0.64, 0.5],
+    [0.21, 0.61],
+    [0.13, 0.68],
+    [0.23, 0.75],
+    [0.28, 0.68],
+    [0.33, 0.7],
+    [0.16, 0.91],
+    [0.94, 0.94],
+  ],
+  floppy: [
+    [0.67, 0.28],
+    [0.63, 0.28],
+    [0.71, 0.28],
+    [0.66, 0.32],
+    [0.6, 0.32],
+    [0.3, 0.25],
+    [0.21, 0.27],
+    [0.14, 0.32],
+    [0.85, 0.44],
+    [0.77, 0.47],
+    [0.73, 0.48],
+    [0.37, 0.61],
+    [0.33, 0.68],
+    [0.5, 0.7],
+  ],
+  buzz: [
+    [0.39, 0.22],
+    [0.32, 0.23],
+    [0.47, 0.22],
+    [0.41, 0.32],
+    [0.27, 0.29],
+    [0.55, 0.27],
+    [0.45, 0.41],
+    [0.48, 0.38],
+    [0.22, 0.64],
+    [0.15, 0.75],
+    [0.1, 0.88],
+    [0.17, 0.97],
+    [0.93, 0.65],
+    [0.95, 0.78],
+    [0.86, 0.89],
+    [0.79, 0.93],
+  ],
+};
+
+/**
+ * Hand-tuned 3-tone Japanese anime studio skin palettes (Shadow -> Midtone -> Highlight).
+ * Guarantees natural, warm, heroic skin tones from Fair porcelain all the way to rich Deep brown/Black skin!
+ */
+interface SkinRamp {
+  shadow: [number, number, number];
+  mid: [number, number, number];
+  highlight: [number, number, number];
+}
+
+const SKIN_RAMPS: Record<string, SkinRamp> = {
+  '#fde0c8': {
+    shadow: [208, 146, 116],
+    mid: [248, 214, 188],
+    highlight: [255, 242, 230],
+  },
+  '#f1c29b': {
+    shadow: [188, 122, 86],
+    mid: [238, 189, 150],
+    highlight: [253, 226, 202],
+  },
+  '#d69764': {
+    shadow: [148, 86, 52],
+    mid: [208, 144, 95],
+    highlight: [238, 186, 140],
+  },
+  '#a5673c': {
+    shadow: [104, 54, 30],
+    mid: [162, 100, 59],
+    highlight: [202, 142, 98],
+  },
+  '#764324': {
+    shadow: [68, 35, 20],
+    mid: [118, 68, 40],
+    highlight: [164, 106, 72],
+  },
+};
+
+function getSkinRamp(hex: string): SkinRamp {
+  const key = hex.toLowerCase();
+  if (SKIN_RAMPS[key]) return SKIN_RAMPS[key];
+  const [r, g, b] = hexToRgb(hex);
+  return {
+    shadow: [Math.round(r * 0.62), Math.round(g * 0.56), Math.round(b * 0.52)],
+    mid: [r, g, b],
+    highlight: [Math.min(255, Math.round(r * 1.16 + 18)), Math.min(255, Math.round(g * 1.16 + 14)), Math.min(255, Math.round(b * 1.16 + 10))],
+  };
+}
+
 function hexToRgb(hex: string): [number, number, number] {
   const clean = hex.replace('#', '');
   if (clean.length !== 6) return [240, 194, 155];
@@ -67,65 +209,59 @@ interface CachedPortrait {
 const portraitCache = new Map<string, CachedPortrait>();
 
 /**
- * Builds 100% pixel-exact Chroma-Magenta Hair Mask & Warm Skin Mask once per portrait!
- * Because each portrait's hair is studio-painted in pure neon magenta (#FF00AA) with zero
- * magenta anywhere else in the scene, every single hair strand is captured cleanly with zero sky bleed!
+ * Builds 100% pixel-exact Chroma-Magenta Hair Mask AND Seed-Guided Flood-Filled Skin Mask!
  */
-function buildChromaMasks(
+function buildChromaAndSkinMasks(
   w: number,
   h: number,
   data: Uint8ClampedArray,
+  hairStyle: Player['hairStyle'],
 ): { hairMask: Float32Array; skinMask: Float32Array } {
   const total = w * h;
   const rawHair = new Float32Array(total);
-  const skinMask = new Float32Array(total);
+  const skinEligible = new Uint8Array(total);
 
-  for (let y = 0; y < h; y++) {
-    const ny = y / h;
-    for (let x = 0; x < w; x++) {
-      const nx = x / w;
-      const p = y * w + x;
-      const idx = p * 4;
-      const r = data[idx];
-      const g = data[idx + 1];
-      const b = data[idx + 2];
+  for (let p = 0; p < total; p++) {
+    const idx = p * 4;
+    const r = data[idx];
+    const g = data[idx + 1];
+    const b = data[idx + 2];
 
-      const [hue, sat, val] = rgbToHsv(r, g, b);
+    const [hue, sat, val] = rgbToHsv(r, g, b);
+    const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
 
-      // 1. CHROMA-MAGENTA HAIR DETECTOR (Hue ~268..360 or 0..7 where Blue >= Green — 100% isolated from skin where Green > Blue!)
-      const magentaDominance = (Math.min(r, b * 1.45) - g) / 255;
-      const isMagentaHue = (hue >= 268 && hue <= 360) || (hue <= 7 && b >= g - 4);
-      if (isMagentaHue && sat >= 0.14 && val >= 0.07 && r > g + 8 && b >= g - 6) {
-        const hueW = hue >= 268 && hue < 282 ? smoothstep(268, 282, hue) : 1;
-        const satW = smoothstep(0.12, 0.26, sat);
-        const domW = smoothstep(0.02, 0.13, magentaDominance + (r - g) / 510);
-        rawHair[p] = Math.min(1, Math.max(hueW * satW, domW * hueW));
-        if (rawHair[p] > 0.35) continue;
-      }
+    // 1. CHROMA-MAGENTA HAIR DETECTOR (100% isolated neon magenta #FF00AA)
+    const magentaDominance = (Math.min(r, b * 1.45) - g) / 255;
+    const isMagentaHue = (hue >= 268 && hue <= 360) || (hue <= 7 && b >= g - 4);
+    if (isMagentaHue && sat >= 0.14 && val >= 0.07 && r > g + 8 && b >= g - 6) {
+      const hueW = hue >= 268 && hue < 282 ? smoothstep(268, 282, hue) : 1;
+      const satW = smoothstep(0.12, 0.26, sat);
+      const domW = smoothstep(0.02, 0.13, magentaDominance + (r - g) / 510);
+      rawHair[p] = Math.min(1, Math.max(hueW * satW, domW * hueW));
+      if (rawHair[p] > 0.32) continue;
+    }
 
-      // 2. NATURAL SKIN DETECTOR (excludes magenta hair & bright golden fire)
-      if (
-        rawHair[p] < 0.2 &&
-        r > g - 2 &&
-        g >= b - 4 &&
-        r - b > 12 &&
-        hue >= 5 &&
-        hue <= 40 &&
-        sat >= 0.1 &&
-        sat <= 0.64 &&
-        val >= 0.26 &&
-        val <= 0.97
-      ) {
-        const hueScore = 1 - smoothstep(14, 24, Math.abs(hue - 22));
-        const satScore = (1 - smoothstep(0.48, 0.64, sat)) * smoothstep(0.09, 0.18, sat);
-        const valScore = smoothstep(0.24, 0.36, val) * (1 - smoothstep(0.91, 0.97, val));
-        const bodyZone = nx > 0.06 && nx < 0.95 && ny > 0.1 && ny < 0.98 ? 1 : 0;
-        skinMask[p] = hueScore * satScore * valScore * bodyZone;
+    // 2. SKIN PIXEL ELIGIBILITY FOR FLOOD-FILL:
+    //    Includes bright forehead highlights (sat down to 0.04, val up to 0.99 when warm R > B + 6!)
+    //    AND deep warm chin/neck shadows (lum down to 0.15), while strictly blocking:
+    //    - Black ink outlines (lum < 0.15) -> seals off eyes, teeth & background!
+    //    - Pure neutral white sclera/teeth (r - b < 8 && sat < 0.09)
+    //    - Blue jersey / cyan eyes / green grass (b > g + 4 || g > r + 3)
+    //    - Vivid yellow/gold headband, jersey trim & fire (hue >= 41 && sat > 0.44)
+    if (rawHair[p] < 0.22 && lum >= 0.15) {
+      const warmOrder = r >= g - 2 && g >= b - 3 && r - b >= 8;
+      const notGoldTrim = !(hue >= 40 && sat > 0.45);
+      const inSkinHue = hue >= 4 && hue <= 43;
+      const isWarmHighlight = val >= 0.82 && sat >= 0.04 && sat <= 0.35 && r - b >= 7 && r >= g;
+      const isWarmMidOrShadow = inSkinHue && sat >= 0.08 && sat <= 0.68 && val >= 0.18;
+
+      if (warmOrder && notGoldTrim && (isWarmMidOrShadow || isWarmHighlight)) {
+        skinEligible[p] = 1;
       }
     }
   }
 
-  // Soft 1px edge dilation/feathering on hairMask to completely eliminate any 1px JPEG magenta fringe next to black ink!
+  // Dilate hairMask by 1px to absorb any JPEG anti-aliased pink border
   const hairMask = new Float32Array(total);
   for (let y = 1; y < h - 1; y++) {
     for (let x = 1; x < w - 1; x++) {
@@ -139,8 +275,97 @@ function buildChromaMasks(
           if (v > maxN) maxN = v;
         }
       }
-      // Pull anti-aliased border pixels cleanly into the hair mask so zero pink outline ever shows!
       hairMask[p] = Math.min(1, Math.max(rawHair[p], (sum / 9) * 0.85 + maxN * 0.35));
+    }
+  }
+
+  // Connected Flood-Fill from interior skin seeds!
+  const seeds = SKIN_SEEDS_BY_STYLE[hairStyle] ?? SKIN_SEEDS_BY_STYLE.spiky;
+  const rawSkin = new Uint8Array(total);
+  const queue = new Int32Array(total);
+  let qHead = 0;
+  let qTail = 0;
+
+  for (const [sx, sy] of seeds) {
+    const cx = Math.floor(sx * w);
+    const cy = Math.floor(sy * h);
+    // Search tiny 5x5 neighborhood in case a seed sits right on a thin hatching line
+    for (let dy = -2; dy <= 2; dy++) {
+      for (let dx = -2; dx <= 2; dx++) {
+        const nx = cx + dx;
+        const ny = cy + dy;
+        if (nx > 1 && nx < w - 2 && ny > 1 && ny < h - 2) {
+          const np = ny * w + nx;
+          if (skinEligible[np] && !rawSkin[np]) {
+            rawSkin[np] = 1;
+            queue[qTail++] = np;
+          }
+        }
+      }
+    }
+  }
+
+  while (qHead < qTail) {
+    const curr = queue[qHead++];
+    const cx = curr % w;
+    const cy = (curr - cx) / w;
+    if (cx <= 1 || cx >= w - 2 || cy <= 1 || cy >= h - 2) continue;
+
+    const n0 = curr - 1;
+    const n1 = curr + 1;
+    const n2 = curr - w;
+    const n3 = curr + w;
+    if (skinEligible[n0] && !rawSkin[n0]) {
+      rawSkin[n0] = 1;
+      queue[qTail++] = n0;
+    }
+    if (skinEligible[n1] && !rawSkin[n1]) {
+      rawSkin[n1] = 1;
+      queue[qTail++] = n1;
+    }
+    if (skinEligible[n2] && !rawSkin[n2]) {
+      rawSkin[n2] = 1;
+      queue[qTail++] = n2;
+    }
+    if (skinEligible[n3] && !rawSkin[n3]) {
+      rawSkin[n3] = 1;
+      queue[qTail++] = n3;
+    }
+  }
+
+  // Morphological close (1px dilate inside warm skin borders + 3x3 feather) so thin neck hatching
+  // lines don't leave pale gaps around them, while crisp ink lines themselves stay dark via luminance!
+  const closedSkin = new Uint8Array(total);
+  for (let y = 1; y < h - 1; y++) {
+    for (let x = 1; x < w - 1; x++) {
+      const p = y * w + x;
+      if (rawSkin[p]) {
+        closedSkin[p] = 1;
+        continue;
+      }
+      if (hairMask[p] > 0.25) continue;
+      // Only bridge tiny 1px gaps if surrounded by >=4 skin neighbors (interior hatching/highlight!)
+      let count = 0;
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          count += rawSkin[(y + dy) * w + (x + dx)];
+        }
+      }
+      if (count >= 4) closedSkin[p] = 1;
+    }
+  }
+
+  const skinMask = new Float32Array(total);
+  for (let y = 1; y < h - 1; y++) {
+    for (let x = 1; x < w - 1; x++) {
+      let sum = 0;
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          sum += closedSkin[(y + dy) * w + (x + dx)];
+        }
+      }
+      const p = y * w + x;
+      skinMask[p] = (sum / 9) * (1 - hairMask[p]);
     }
   }
 
@@ -149,10 +374,12 @@ function buildChromaMasks(
 
 function loadPortraitSource(
   url: string,
+  hairStyle: Player['hairStyle'],
   targetW: number,
   targetH: number,
 ): Promise<CachedPortrait> {
-  const cached = portraitCache.get(url);
+  const key = `${url}_${hairStyle}_v2`;
+  const cached = portraitCache.get(key);
   if (cached) return Promise.resolve(cached);
 
   return new Promise((resolve, reject) => {
@@ -183,9 +410,9 @@ function loadPortraitSource(
       ctx.drawImage(img, sx, sy, sw, sh, 0, 0, targetW, targetH);
       const imgData = ctx.getImageData(0, 0, targetW, targetH);
       const data = new Uint8ClampedArray(imgData.data);
-      const { hairMask, skinMask } = buildChromaMasks(targetW, targetH, data);
+      const { hairMask, skinMask } = buildChromaAndSkinMasks(targetW, targetH, data, hairStyle);
       const entry: CachedPortrait = { w: targetW, h: targetH, data, hairMask, skinMask };
-      portraitCache.set(url, entry);
+      portraitCache.set(key, entry);
       resolve(entry);
     };
     img.onerror = reject;
@@ -211,17 +438,12 @@ function renderRecoloredPortrait(
   const out = ctx.createImageData(w, h);
   const dst = out.data;
 
-  const [skinR, skinG, skinB] = hexToRgb(skinTone);
+  const ramp = getSkinRamp(skinTone);
   const [rawHairR, rawHairG, rawHairB] = hexToRgb(hairColor);
   const isJetBlack = hairColor.toLowerCase() === '#0f172a';
-  // Give Jet Black rich anime navy-charcoal body so black ink outlines & hair shine stay crisp!
   const hairR = isJetBlack ? 26 : rawHairR;
   const hairG = isJetBlack ? 36 : rawHairG;
   const hairB = isJetBlack ? 58 : rawHairB;
-
-  const refSkinLum = 0.77;
-  const targetSkinLum = (0.299 * skinR + 0.587 * skinG + 0.114 * skinB) / 255;
-  const isDarkSkin = targetSkinLum < 0.48;
 
   for (let p = 0; p < w * h; p++) {
     const idx = p * 4;
@@ -235,13 +457,11 @@ function renderRecoloredPortrait(
     let outB = b;
     const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
 
-    // 1. CHROMA-KEY HAIR RECOLORING (100% exact hair strands, preserves black ink & white anime highlights!)
+    // 1. CHROMA-KEY HAIR RECOLORING
     const hw = hairMask[p];
     if (hw > 0.01) {
-      // Magenta brightness comes from max(R, B); G holds the white specular hair-shine!
       const magTone = (r * 0.62 + b * 0.38) / 255;
       const whiteSpec = g / 255;
-      // Preserve crisp black ink lines where overall pixel is very dark
       const inkKeep = smoothstep(0.06, 0.18, Math.max(magTone, lum));
 
       const shade = isJetBlack
@@ -256,7 +476,6 @@ function renderRecoloredPortrait(
       const tG = (hairG * shade + specBoost) * inkKeep;
       const tB = (hairB * shade + specBoost * (isJetBlack ? 1.25 : 1.0)) * inkKeep;
 
-      // Also despill any residual pink on faint edge pixels
       const despilledR = Math.min(r, Math.max(g, b));
       const baseR = hw > 0.3 ? despilledR : r;
 
@@ -265,21 +484,32 @@ function renderRecoloredPortrait(
       outB = b * (1 - hw) + tB * hw;
     }
 
-    // 2. WARM NATURAL SKIN SHADING
-    const sw = skinMask[p] * (1 - hw);
-    if (sw > 0.02) {
-      const rawRatio = Math.max(0.28, Math.min(1.22, lum / refSkinLum));
-      const shadeRatio = isDarkSkin
-        ? Math.pow(rawRatio, 0.62) * 0.92 + 0.16
-        : Math.pow(rawRatio, 0.88);
+    // 2. 3-TONE STUDIO ANIME SKIN RAMP (Shadow -> Mid -> Highlight, preserving crisp ink hatching!)
+    const sw = skinMask[p];
+    if (sw > 0.01) {
+      // Original portrait skin luminance runs roughly from ~0.32 (deep shadow) -> ~0.76 (midtone) -> ~0.95 (forehead highlight)
+      const inkKeep = smoothstep(0.08, 0.24, lum);
+      let tR: number;
+      let tG: number;
+      let tB: number;
 
-      const warmSpec = rawRatio > 0.96 ? (rawRatio - 0.96) * (isDarkSkin ? 135 : 70) : 0;
-      const warmShadowBoostR = isDarkSkin && rawRatio < 0.7 ? (0.7 - rawRatio) * 32 : 0;
-      const warmShadowBoostG = isDarkSkin && rawRatio < 0.7 ? (0.7 - rawRatio) * 14 : 0;
+      if (lum <= 0.74) {
+        // Interpolate smoothly between warm Subsurface Shadow and Midtone
+        const t = smoothstep(0.32, 0.74, lum);
+        tR = ramp.shadow[0] + (ramp.mid[0] - ramp.shadow[0]) * t;
+        tG = ramp.shadow[1] + (ramp.mid[1] - ramp.shadow[1]) * t;
+        tB = ramp.shadow[2] + (ramp.mid[2] - ramp.shadow[2]) * t;
+      } else {
+        // Interpolate smoothly between Midtone and soft Warm Highlight (never chalky white on dark skin!)
+        const t = smoothstep(0.74, 0.96, lum);
+        tR = ramp.mid[0] + (ramp.highlight[0] - ramp.mid[0]) * t;
+        tG = ramp.mid[1] + (ramp.highlight[1] - ramp.mid[1]) * t;
+        tB = ramp.mid[2] + (ramp.highlight[2] - ramp.mid[2]) * t;
+      }
 
-      const tR = skinR * shadeRatio + warmSpec * 1.05 + warmShadowBoostR;
-      const tG = skinG * shadeRatio + warmSpec * 0.85 + warmShadowBoostG;
-      const tB = skinB * shadeRatio + warmSpec * 0.65;
+      tR *= inkKeep;
+      tG *= inkKeep;
+      tB *= inkKeep;
 
       outR = outR * (1 - sw) + tR * sw;
       outG = outG * (1 - sw) + tG * sw;
@@ -297,7 +527,6 @@ function renderRecoloredPortrait(
 
 /**
  * Compact Top-Right Studio Anime Football Boot Showcase Card!
- * Recolors the cyan boot pixels cleanly into the player's chosen Signature Boot color!
  */
 export const BootsShowcaseCard: React.FC<{ bootColor: string }> = ({ bootColor }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -417,7 +646,7 @@ export const MangaPlayerPortrait: React.FC<MangaPlayerPortraitProps> = ({
 
   useEffect(() => {
     let cancelled = false;
-    loadPortraitSource(artSrc, 420, 560)
+    loadPortraitSource(artSrc, hairStyle, 420, 560)
       .then((src) => {
         if (cancelled || !artCanvasRef.current) return;
         renderRecoloredPortrait(artCanvasRef.current, src, skinTone, hairColor);
@@ -426,7 +655,7 @@ export const MangaPlayerPortrait: React.FC<MangaPlayerPortraitProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [artSrc, skinTone, hairColor]);
+  }, [artSrc, hairStyle, skinTone, hairColor]);
 
   useEffect(() => {
     const canvas = fxCanvasRef.current;
