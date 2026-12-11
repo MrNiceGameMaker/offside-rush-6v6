@@ -810,6 +810,7 @@ export const App: React.FC = () => {
         <MaraPelePressScreen
           profile={(draftProfile ?? career!.profile)!}
           stats={finalStats}
+          startingClubName={getClub('harbor_fc').name}
           onContinue={handleWakeUpFromDream}
         />
       )}
@@ -822,6 +823,8 @@ export const App: React.FC = () => {
         <DebutNewspaperScreen
           profile={career.profile}
           clubName={getClub(career.clubId).name}
+          clubColor={getClub(career.clubId).kit.primary}
+          wage={career.wage}
           onStartDebut={() => startLeagueMatch(career)}
         />
       )}
