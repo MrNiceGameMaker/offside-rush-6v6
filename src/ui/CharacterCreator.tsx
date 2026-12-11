@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { WORLD_COUNTRIES } from '../career/countries';
 import { PlayerProfile } from '../career/types';
 import { Player } from '../engine/types';
-import { MangaPlayerPortrait } from './MangaPlayerPortrait';
+import { BootsShowcaseCard, MangaPlayerPortrait } from './MangaPlayerPortrait';
 
 interface CharacterCreatorProps {
   onComplete: (profile: PlayerProfile) => void;
@@ -11,9 +11,9 @@ interface CharacterCreatorProps {
 const SKIN_TONES = [
   { hex: '#fde0c8', label: 'Fair' },
   { hex: '#f1c29b', label: 'Light' },
-  { hex: '#d99b6c', label: 'Tan' },
-  { hex: '#a86b42', label: 'Brown' },
-  { hex: '#6e4228', label: 'Deep' },
+  { hex: '#d69764', label: 'Tan' },
+  { hex: '#a5673c', label: 'Brown' },
+  { hex: '#764324', label: 'Deep' },
 ];
 
 const HAIR_STYLES: Array<{ id: Player['hairStyle']; label: string; tag: string }> = [
@@ -87,7 +87,7 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({ onComplete }
         </div>
 
         <div className="creator-manga-grid">
-          {/* Left Showcase: High-Detail Manga Striker Portrait */}
+          {/* Left Showcase: High-Detail Manga Striker Portrait + Live Recolored Boots */}
           <div className="creator-showcase-col">
             <MangaPlayerPortrait
               name={name}
@@ -98,6 +98,7 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({ onComplete }
               hairColor={hairColor}
               bootColor={bootColor}
             />
+            <BootsShowcaseCard bootColor={bootColor} />
           </div>
 
           {/* Right Panel: Crisp Manga Customization Controls */}

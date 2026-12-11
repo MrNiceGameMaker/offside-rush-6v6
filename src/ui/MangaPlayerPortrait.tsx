@@ -20,45 +20,85 @@ const PORTRAIT_BY_STYLE: Record<Player['hairStyle'], string> = {
   buzz: './assets/portrait-buzz.jpg',
 };
 
-/** Calibrated normalized hair & face bounding ellipses for each studio portrait */
-const STYLE_REGIONS: Record<
+/**
+ * Exact normalized seed points INSIDE each portrait's hair locks + tight outer bounding box.
+ * Flood-filling from interior hair seeds stops cleanly at the black manga ink outline,
+ * coloring ONLY the hair locks with ZERO sky/background bleed!
+ */
+const HAIR_FLOOD_CONFIG: Record<
   Player['hairStyle'],
   {
-    hairEllipses: Array<{ cx: number; cy: number; rx: number; ry: number }>;
-    excludeEllipses?: Array<{ cx: number; cy: number; rx: number; ry: number }>;
-    hairMaxVal: number;
+    seeds: Array<[number, number]>;
+    bounds: { x0: number; x1: number; y0: number; y1: number };
+    /** Pixels inside the face/eye area that flood-fill must never enter */
+    faceBlock: { cx: number; cy: number; rx: number; ry: number };
+    maxLum: number;
   }
 > = {
   spiky: {
-    hairEllipses: [{ cx: 0.47, cy: 0.16, rx: 0.19, ry: 0.135 }],
-    excludeEllipses: [{ cx: 0.49, cy: 0.235, rx: 0.1, ry: 0.065 }],
-    hairMaxVal: 0.45,
+    seeds: [
+      [0.47, 0.12],
+      [0.41, 0.14],
+      [0.54, 0.14],
+      [0.48, 0.08],
+      [0.37, 0.19],
+      [0.59, 0.18],
+    ],
+    bounds: { x0: 0.28, x1: 0.67, y0: 0.04, y1: 0.27 },
+    faceBlock: { cx: 0.49, cy: 0.245, rx: 0.105, ry: 0.07 },
+    maxLum: 0.48,
   },
   band: {
-    hairEllipses: [
-      { cx: 0.54, cy: 0.19, rx: 0.18, ry: 0.12 },
-      { cx: 0.77, cy: 0.23, rx: 0.15, ry: 0.11 }, // headband ribbon
+    seeds: [
+      [0.54, 0.16],
+      [0.48, 0.18],
+      [0.61, 0.18],
+      [0.56, 0.12],
+      [0.44, 0.22],
+      [0.65, 0.22],
     ],
-    excludeEllipses: [{ cx: 0.53, cy: 0.305, rx: 0.11, ry: 0.065 }],
-    hairMaxVal: 0.46,
+    bounds: { x0: 0.36, x1: 0.72, y0: 0.09, y1: 0.31 },
+    faceBlock: { cx: 0.53, cy: 0.31, rx: 0.11, ry: 0.075 },
+    maxLum: 0.46,
   },
   swept: {
-    hairEllipses: [{ cx: 0.56, cy: 0.19, rx: 0.165, ry: 0.115 }],
-    excludeEllipses: [{ cx: 0.57, cy: 0.255, rx: 0.095, ry: 0.06 }],
-    hairMaxVal: 0.44,
+    seeds: [
+      [0.56, 0.14],
+      [0.5, 0.17],
+      [0.62, 0.17],
+      [0.46, 0.21],
+      [0.65, 0.2],
+      [0.57, 0.11],
+    ],
+    bounds: { x0: 0.4, x1: 0.72, y0: 0.08, y1: 0.29 },
+    faceBlock: { cx: 0.57, cy: 0.26, rx: 0.095, ry: 0.068 },
+    maxLum: 0.46,
   },
   floppy: {
-    hairEllipses: [
-      { cx: 0.57, cy: 0.2, rx: 0.18, ry: 0.135 },
-      { cx: 0.39, cy: 0.155, rx: 0.22, ry: 0.115 },
+    seeds: [
+      [0.58, 0.14],
+      [0.52, 0.16],
+      [0.65, 0.17],
+      [0.44, 0.14],
+      [0.36, 0.14],
+      [0.69, 0.22],
+      [0.47, 0.2],
     ],
-    excludeEllipses: [{ cx: 0.6, cy: 0.245, rx: 0.085, ry: 0.055 }],
-    hairMaxVal: 0.52,
+    bounds: { x0: 0.2, x1: 0.76, y0: 0.05, y1: 0.35 },
+    faceBlock: { cx: 0.6, cy: 0.248, rx: 0.082, ry: 0.058 },
+    maxLum: 0.54,
   },
   buzz: {
-    hairEllipses: [{ cx: 0.385, cy: 0.145, rx: 0.145, ry: 0.095 }],
-    excludeEllipses: [{ cx: 0.38, cy: 0.235, rx: 0.11, ry: 0.07 }],
-    hairMaxVal: 0.42,
+    seeds: [
+      [0.38, 0.11],
+      [0.33, 0.13],
+      [0.43, 0.12],
+      [0.47, 0.15],
+      [0.3, 0.16],
+    ],
+    bounds: { x0: 0.24, x1: 0.53, y0: 0.05, y1: 0.21 },
+    faceBlock: { cx: 0.38, cy: 0.23, rx: 0.115, ry: 0.075 },
+    maxLum: 0.44,
   },
 };
 
@@ -98,15 +138,186 @@ function smoothstep(edge0: number, edge1: number, x: number): number {
   return t * t * (3 - 2 * t);
 }
 
-// Cache decoded source pixels per portrait URL so color switches happen in ~5ms!
-const sourcePixelCache = new Map<string, { w: number; h: number; data: Uint8ClampedArray }>();
+interface CachedPortrait {
+  w: number;
+  h: number;
+  data: Uint8ClampedArray;
+  hairMask: Float32Array;
+  skinMask: Float32Array;
+}
+
+const portraitCache = new Map<string, CachedPortrait>();
+
+/**
+ * Computes clean, anti-aliased skin & flood-filled hair masks ONCE per portrait image!
+ */
+function buildPortraitMasks(
+  w: number,
+  h: number,
+  data: Uint8ClampedArray,
+  hairStyle: Player['hairStyle'],
+): { hairMask: Float32Array; skinMask: Float32Array } {
+  const total = w * h;
+  const skinMask = new Float32Array(total);
+  const lumArr = new Float32Array(total);
+  const satArr = new Float32Array(total);
+  const valArr = new Float32Array(total);
+
+  // 1. Precompute HSV/Luminance + soft Skin Mask (including shadowed warm skin on neck/arms/legs!)
+  for (let y = 0; y < h; y++) {
+    const ny = y / h;
+    for (let x = 0; x < w; x++) {
+      const nx = x / w;
+      const p = y * w + x;
+      const idx = p * 4;
+      const r = data[idx];
+      const g = data[idx + 1];
+      const b = data[idx + 2];
+
+      const [hue, sat, val] = rgbToHsv(r, g, b);
+      const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+      lumArr[p] = lum;
+      satArr[p] = sat;
+      valArr[p] = val;
+
+      // Broad warm skin detector covering lit skin + warm cel-shaded skin shadows, excluding bright gold fire!
+      if (
+        r > g - 2 &&
+        g >= b - 4 &&
+        r - b > 12 &&
+        hue >= 5 &&
+        hue <= 40 &&
+        sat >= 0.1 &&
+        sat <= 0.64 &&
+        val >= 0.26 &&
+        val <= 0.97
+      ) {
+        const hueScore = 1 - smoothstep(14, 24, Math.abs(hue - 22));
+        const satScore = (1 - smoothstep(0.48, 0.64, sat)) * smoothstep(0.09, 0.18, sat);
+        const valScore = smoothstep(0.24, 0.36, val) * (1 - smoothstep(0.91, 0.97, val));
+        const bodyZone = nx > 0.08 && nx < 0.95 && ny > 0.11 && ny < 0.98 ? 1 : 0;
+        skinMask[p] = hueScore * satScore * valScore * bodyZone;
+      }
+    }
+  }
+
+  // 2. Flood-Fill Hair Mask from interior hair seeds!
+  //    Stops cleanly at black ink outlines, face skin, bright eyes, and glowing energy wisps!
+  const cfg = HAIR_FLOOD_CONFIG[hairStyle] ?? HAIR_FLOOD_CONFIG.spiky;
+  const visited = new Uint8Array(total);
+  const rawHair = new Uint8Array(total);
+  const queue = new Int32Array(total);
+  let qHead = 0;
+  let qTail = 0;
+
+  const minX = Math.max(1, Math.floor(cfg.bounds.x0 * w));
+  const maxX = Math.min(w - 2, Math.floor(cfg.bounds.x1 * w));
+  const minY = Math.max(1, Math.floor(cfg.bounds.y0 * h));
+  const maxY = Math.min(h - 2, Math.floor(cfg.bounds.y1 * h));
+
+  // Sample average hair color at seed points so we never leak into noticeably different sky pixels!
+  let avgR = 0;
+  let avgG = 0;
+  let avgB = 0;
+  let seedCount = 0;
+  for (const [sx, sy] of cfg.seeds) {
+    const px = Math.floor(sx * w);
+    const py = Math.floor(sy * h);
+    const idx = (py * w + px) * 4;
+    avgR += data[idx];
+    avgG += data[idx + 1];
+    avgB += data[idx + 2];
+    seedCount += 1;
+  }
+  avgR /= Math.max(1, seedCount);
+  avgG /= Math.max(1, seedCount);
+  avgB /= Math.max(1, seedCount);
+
+  const isEligibleHair = (px: number, py: number): boolean => {
+    if (px < minX || px > maxX || py < minY || py > maxY) return false;
+    const p = py * w + px;
+    if (skinMask[p] > 0.22) return false;
+
+    // Protect face & eyes
+    const fdx = (px / w - cfg.faceBlock.cx) / cfg.faceBlock.rx;
+    const fdy = (py / h - cfg.faceBlock.cy) / cfg.faceBlock.ry;
+    if (fdx * fdx + fdy * fdy < 1.0) return false;
+
+    const lum = lumArr[p];
+    const sat = satArr[p];
+    const val = valArr[p];
+    // Stop at pure black manga ink outlines and bright white/cyan lights!
+    if (lum < 0.055 || val > cfg.maxLum) return false;
+    if (sat > 0.62 && val > 0.3) return false;
+
+    // Color similarity to the portrait's hair locks (keeps flood-fill inside hair even if an outline is thin!)
+    const idx = p * 4;
+    const dr = data[idx] - avgR;
+    const dg = data[idx + 1] - avgG;
+    const db = data[idx + 2] - avgB;
+    const colorDist = Math.sqrt(dr * dr + dg * dg + db * db);
+    return colorDist < 78;
+  };
+
+  for (const [sx, sy] of cfg.seeds) {
+    const px = Math.floor(sx * w);
+    const py = Math.floor(sy * h);
+    const p = py * w + px;
+    if (!visited[p]) {
+      visited[p] = 1;
+      rawHair[p] = 1;
+      queue[qTail++] = p;
+    }
+  }
+
+  while (qHead < qTail) {
+    const curr = queue[qHead++];
+    const cx = curr % w;
+    const cy = (curr - cx) / w;
+
+    const neighbors = [
+      [cx - 1, cy],
+      [cx + 1, cy],
+      [cx, cy - 1],
+      [cx, cy + 1],
+    ];
+    for (const [nx, ny] of neighbors) {
+      const np = ny * w + nx;
+      if (visited[np]) continue;
+      if (isEligibleHair(nx, ny)) {
+        visited[np] = 1;
+        rawHair[np] = 1;
+        queue[qTail++] = np;
+      }
+    }
+  }
+
+  // Slight 1-pass box blur on rawHair so hair edges stay silky-smooth & anti-aliased!
+  const hairMask = new Float32Array(total);
+  for (let y = minY; y <= maxY; y++) {
+    for (let x = minX; x <= maxX; x++) {
+      let sum = 0;
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          sum += rawHair[(y + dy) * w + (x + dx)];
+        }
+      }
+      const p = y * w + x;
+      hairMask[p] = skinMask[p] > 0.25 ? 0 : sum / 9;
+    }
+  }
+
+  return { hairMask, skinMask };
+}
 
 function loadPortraitSource(
   url: string,
+  hairStyle: Player['hairStyle'],
   targetW: number,
   targetH: number,
-): Promise<{ w: number; h: number; data: Uint8ClampedArray }> {
-  const cached = sourcePixelCache.get(url);
+): Promise<CachedPortrait> {
+  const key = `${url}_${hairStyle}`;
+  const cached = portraitCache.get(key);
   if (cached) return Promise.resolve(cached);
 
   return new Promise((resolve, reject) => {
@@ -121,7 +332,6 @@ function loadPortraitSource(
         reject(new Error('No 2D context'));
         return;
       }
-      // Cover-crop cleanly aligned to top-center
       const imgRatio = img.naturalWidth / Math.max(1, img.naturalHeight);
       const boxRatio = targetW / targetH;
       let sx = 0;
@@ -137,8 +347,10 @@ function loadPortraitSource(
       }
       ctx.drawImage(img, sx, sy, sw, sh, 0, 0, targetW, targetH);
       const imgData = ctx.getImageData(0, 0, targetW, targetH);
-      const entry = { w: targetW, h: targetH, data: new Uint8ClampedArray(imgData.data) };
-      sourcePixelCache.set(url, entry);
+      const data = new Uint8ClampedArray(imgData.data);
+      const { hairMask, skinMask } = buildPortraitMasks(targetW, targetH, data, hairStyle);
+      const entry: CachedPortrait = { w: targetW, h: targetH, data, hairMask, skinMask };
+      portraitCache.set(key, entry);
       resolve(entry);
     };
     img.onerror = reject;
@@ -148,15 +360,14 @@ function loadPortraitSource(
 
 function renderRecoloredPortrait(
   canvas: HTMLCanvasElement,
-  src: { w: number; h: number; data: Uint8ClampedArray },
-  hairStyle: Player['hairStyle'],
+  src: CachedPortrait,
   skinTone: string,
   hairColor: string,
 ): void {
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
 
-  const { w, h, data } = src;
+  const { w, h, data, hairMask, skinMask } = src;
   if (canvas.width !== w || canvas.height !== h) {
     canvas.width = w;
     canvas.height = h;
@@ -168,115 +379,179 @@ function renderRecoloredPortrait(
   const [skinR, skinG, skinB] = hexToRgb(skinTone);
   const [hairR, hairG, hairB] = hexToRgb(hairColor);
   const isDefaultBlackHair = hairColor.toLowerCase() === '#0f172a';
-  const region = STYLE_REGIONS[hairStyle] ?? STYLE_REGIONS.spiky;
-
-  // Reference skin luminance of the studio anime portraits (~light peach #f1c29b)
-  const refSkinLum = 0.78;
+  const refSkinLum = 0.77;
   const targetSkinLum = (0.299 * skinR + 0.587 * skinG + 0.114 * skinB) / 255;
+  const isDarkSkin = targetSkinLum < 0.48;
 
-  for (let y = 0; y < h; y++) {
-    const ny = y / h;
-    for (let x = 0; x < w; x++) {
-      const nx = x / w;
-      const idx = (y * w + x) * 4;
-      const r = data[idx];
-      const g = data[idx + 1];
-      const b = data[idx + 2];
-      const a = data[idx + 3];
+  for (let p = 0; p < w * h; p++) {
+    const idx = p * 4;
+    const r = data[idx];
+    const g = data[idx + 1];
+    const b = data[idx + 2];
+    const a = data[idx + 3];
 
-      let outR = r;
-      let outG = g;
-      let outB = b;
+    let outR = r;
+    let outG = g;
+    let outB = b;
+    const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
 
-      const [hue, sat, val] = rgbToHsv(r, g, b);
-      const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+    // 1. NATURAL WARM SKIN SHADING (uses gentle gamma curve + warm undertone so deep brown/Black skin looks rich & realistic!)
+    const sw = skinMask[p];
+    if (sw > 0.02) {
+      const rawRatio = Math.max(0.28, Math.min(1.22, lum / refSkinLum));
+      // For rich dark skin tones, compress shadow contrast softly & add warm golden-chestnut speculars
+      // so the character looks naturally warm & heroic (never gray/black villain-shaded)!
+      const shadeRatio = isDarkSkin
+        ? Math.pow(rawRatio, 0.62) * 0.92 + 0.16
+        : Math.pow(rawRatio, 0.88);
 
-      // 1. SOFT SKIN MASK (face, neck, arms, legs — preserves cel-shading & excludes bright gold fire!)
-      let skinW = 0;
-      if (r > g && g >= b - 4 && r - b > 14 && hue >= 8 && hue <= 38 && sat >= 0.12 && sat <= 0.62 && val >= 0.36 && val <= 0.96) {
-        const hueScore = 1 - smoothstep(14, 22, Math.abs(hue - 23));
-        const satScore = (1 - smoothstep(0.46, 0.62, sat)) * smoothstep(0.11, 0.2, sat);
-        const valScore = smoothstep(0.35, 0.48, val) * (1 - smoothstep(0.9, 0.97, val));
-        // Avoid tinting stadium crowd/grass at extreme outer corners
-        const bodyZone = nx > 0.08 && nx < 0.94 && ny > 0.12 && ny < 0.98 ? 1 : 0;
-        skinW = hueScore * satScore * valScore * bodyZone;
-      }
+      const warmSpec =
+        rawRatio > 0.96
+          ? (rawRatio - 0.96) * (isDarkSkin ? 135 : 70)
+          : 0;
+      const warmShadowBoostR = isDarkSkin && rawRatio < 0.7 ? (0.7 - rawRatio) * 32 : 0;
+      const warmShadowBoostG = isDarkSkin && rawRatio < 0.7 ? (0.7 - rawRatio) * 14 : 0;
 
-      if (skinW > 0.02) {
-        // Preserve original studio cel-shading ratio relative to reference skin tone!
-        const shadeRatio = Math.max(0.32, Math.min(1.22, lum / refSkinLum));
-        // Blend dark tones smoothly without crushing highlights
-        const highlightLift = shadeRatio > 1.0 ? (shadeRatio - 1.0) * 65 * (0.45 + targetSkinLum * 0.55) : 0;
-        const tR = skinR * shadeRatio + highlightLift;
-        const tG = skinG * shadeRatio + highlightLift;
-        const tB = skinB * shadeRatio + highlightLift;
+      const tR = skinR * shadeRatio + warmSpec * 1.05 + warmShadowBoostR;
+      const tG = skinG * shadeRatio + warmSpec * 0.85 + warmShadowBoostG;
+      const tB = skinB * shadeRatio + warmSpec * 0.65;
 
-        outR = r * (1 - skinW) + tR * skinW;
-        outG = g * (1 - skinW) + tG * skinW;
-        outB = b * (1 - skinW) + tB * skinW;
-      }
-
-      // 2. SOFT HAIR MASK (calibrated per portrait, preserves black ink lines & studio hair shine!)
-      if (!isDefaultBlackHair && skinW < 0.3 && ny < 0.44) {
-        let inHairZone = 0;
-        for (const el of region.hairEllipses) {
-          const dx = (nx - el.cx) / el.rx;
-          const dy = (ny - el.cy) / el.ry;
-          const d2 = dx * dx + dy * dy;
-          if (d2 < 1.15) {
-            const wEl = 1 - smoothstep(0.72, 1.15, d2);
-            if (wEl > inHairZone) inHairZone = wEl;
-          }
-        }
-        if (inHairZone > 0.02 && region.excludeEllipses) {
-          for (const ex of region.excludeEllipses) {
-            const dx = (nx - ex.cx) / ex.rx;
-            const dy = (ny - ex.cy) / ex.ry;
-            const d2 = dx * dx + dy * dy;
-            if (d2 < 1.0) {
-              inHairZone *= smoothstep(0.55, 1.0, d2);
-            }
-          }
-        }
-
-        // Hair pixels are dark-to-mid values (exclude bright white sky/spotlights and pure black ink)
-        if (inHairZone > 0.02 && val < region.hairMaxVal && lum > 0.045) {
-          // Exclude bright golden/cyan energy aura wisps crossing near hair
-          const isBrightAura = sat > 0.58 && val > 0.34;
-          if (!isBrightAura) {
-            const inkPreserve = smoothstep(0.045, 0.12, lum);
-            const brightFalloff = 1 - smoothstep(region.hairMaxVal - 0.1, region.hairMaxVal, val);
-            const hairW = inHairZone * inkPreserve * brightFalloff * 0.92;
-            if (hairW > 0.02) {
-              // Remap dark anime hair luminance [0.06..0.38] into rich cel-shaded hair range!
-              const shade = Math.max(0.24, Math.min(1.22, (lum - 0.04) / 0.27));
-              const spec = shade > 0.95 ? (shade - 0.95) * 95 : 0;
-              const tR = hairR * shade + spec;
-              const tG = hairG * shade + spec;
-              const tB = hairB * shade + spec;
-
-              outR = outR * (1 - hairW) + tR * hairW;
-              outG = outG * (1 - hairW) + tG * hairW;
-              outB = outB * (1 - hairW) + tB * hairW;
-            }
-          }
-        }
-      }
-
-      dst[idx] = clampByte(outR);
-      dst[idx + 1] = clampByte(outG);
-      dst[idx + 2] = clampByte(outB);
-      dst[idx + 3] = a;
+      outR = r * (1 - sw) + tR * sw;
+      outG = g * (1 - sw) + tG * sw;
+      outB = b * (1 - sw) + tB * sw;
     }
+
+    // 2. FLOOD-FILLED HAIR LOCKS RECOLORING (crisp cel-shaded hair with zero sky bleed!)
+    const hw = hairMask[p];
+    if (!isDefaultBlackHair && hw > 0.02) {
+      // Preserve dark ink crevices while giving the hair body full rich luminance
+      const inkWeight = smoothstep(0.05, 0.11, lum);
+      const effW = hw * inkWeight * 0.94;
+      if (effW > 0.02) {
+        const normalizedHairLum = Math.max(0, Math.min(1.25, (lum - 0.06) / 0.24));
+        const shade = 0.42 + normalizedHairLum * 0.72;
+        const shine = normalizedHairLum > 0.82 ? (normalizedHairLum - 0.82) * 120 : 0;
+        const tR = hairR * shade + shine;
+        const tG = hairG * shade + shine;
+        const tB = hairB * shade + shine;
+
+        outR = outR * (1 - effW) + tR * effW;
+        outG = outG * (1 - effW) + tG * effW;
+        outB = outB * (1 - effW) + tB * effW;
+      }
+    }
+
+    dst[idx] = clampByte(outR);
+    dst[idx + 1] = clampByte(outG);
+    dst[idx + 2] = clampByte(outB);
+    dst[idx + 3] = a;
   }
 
   ctx.putImageData(out, 0, 0);
 }
 
 /**
+ * Live-recoloring Studio Anime Football Boot Showcase Card!
+ * Recolors the cyan boot pixels cleanly into the player's chosen Signature Boot color!
+ */
+export const BootsShowcaseCard: React.FC<{ bootColor: string }> = ({ bootColor }) => {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const srcRef = useRef<{ w: number; h: number; data: Uint8ClampedArray } | null>(null);
+
+  useEffect(() => {
+    const paint = (src: { w: number; h: number; data: Uint8ClampedArray }) => {
+      const canvas = canvasRef.current;
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+      canvas.width = src.w;
+      canvas.height = src.h;
+      const out = ctx.createImageData(src.w, src.h);
+      const dst = out.data;
+      const [br, bg, bb] = hexToRgb(bootColor);
+
+      for (let i = 0; i < src.data.length; i += 4) {
+        const r = src.data[i];
+        const g = src.data[i + 1];
+        const b = src.data[i + 2];
+        const a = src.data[i + 3];
+        const [hue, sat, val] = rgbToHsv(r, g, b);
+
+        // Target the vivid cyan/blue upper of the anime studio boot!
+        let mask = 0;
+        if (hue >= 165 && hue <= 232 && sat >= 0.24 && val >= 0.2) {
+          const hScore = 1 - smoothstep(22, 36, Math.abs(hue - 196));
+          const sScore = smoothstep(0.22, 0.42, sat);
+          const vScore = smoothstep(0.18, 0.3, val);
+          mask = hScore * sScore * vScore;
+        }
+
+        if (mask > 0.02) {
+          const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+          const shade = 0.25 + Math.min(1.2, lum * 1.45) * 0.85;
+          const spec = lum > 0.72 ? (lum - 0.72) * 180 : 0;
+          dst[i] = clampByte(r * (1 - mask) + (br * shade + spec) * mask);
+          dst[i + 1] = clampByte(g * (1 - mask) + (bg * shade + spec) * mask);
+          dst[i + 2] = clampByte(b * (1 - mask) + (bb * shade + spec) * mask);
+        } else {
+          dst[i] = r;
+          dst[i + 1] = g;
+          dst[i + 2] = b;
+        }
+        dst[i + 3] = a;
+      }
+      ctx.putImageData(out, 0, 0);
+    };
+
+    if (srcRef.current) {
+      paint(srcRef.current);
+      return;
+    }
+
+    let cancelled = false;
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      if (cancelled) return;
+      const w = 320;
+      const h = 148;
+      const off = document.createElement('canvas');
+      off.width = w;
+      off.height = h;
+      const octx = off.getContext('2d', { willReadFrequently: true });
+      if (!octx) return;
+      octx.drawImage(img, 0, 0, w, h);
+      const id = octx.getImageData(0, 0, w, h);
+      const entry = { w, h, data: new Uint8ClampedArray(id.data) };
+      srcRef.current = entry;
+      paint(entry);
+    };
+    img.src = './assets/boots-showcase.jpg';
+    return () => {
+      cancelled = true;
+    };
+  }, [bootColor]);
+
+  return (
+    <div
+      className="boots-showcase-card"
+      style={{
+        borderColor: bootColor,
+        boxShadow: `5px 5px 0 #050814, 0 0 20px ${bootColor}55`,
+      }}
+    >
+      <canvas ref={canvasRef} className="boots-showcase-canvas" />
+      <span className="boots-showcase-tag" style={{ color: bootColor }}>
+        ⚡ SIGNATURE BOOTS
+      </span>
+    </div>
+  );
+};
+
+/**
  * Living AAA Anime Striker Card:
- * Pairs studio-grade Blue Lock-style character art with real-time pixel-level Skin Tone & Hair Color
- * recoloring, 60fps Canvas energy embers, lightning crackles, holographic sweep & 3D tilt!
+ * Pairs studio-grade Blue Lock-style character art with flood-filled Hair Color & warm natural
+ * Skin Tone recoloring, 60fps Canvas energy embers, lightning crackles, holographic sweep & 3D tilt!
  */
 export const MangaPlayerPortrait: React.FC<MangaPlayerPortraitProps> = ({
   name,
@@ -298,18 +573,16 @@ export const MangaPlayerPortrait: React.FC<MangaPlayerPortraitProps> = ({
   const displayNum = Math.max(1, Math.min(99, number || 10));
   const artSrc = PORTRAIT_BY_STYLE[hairStyle] ?? PORTRAIT_BY_STYLE.spiky;
 
-  // Trigger dramatic manga flash whenever the player customizes their look!
   useEffect(() => {
     setFlashKey((k) => k + 1);
   }, [hairStyle, hairColor, skinTone, bootColor]);
 
-  // Real-time studio-grade Skin Tone & Hair Color pixel recoloring onto the portrait canvas!
   useEffect(() => {
     let cancelled = false;
-    loadPortraitSource(artSrc, 420, 560)
+    loadPortraitSource(artSrc, hairStyle, 420, 560)
       .then((src) => {
         if (cancelled || !artCanvasRef.current) return;
-        renderRecoloredPortrait(artCanvasRef.current, src, hairStyle, skinTone, hairColor);
+        renderRecoloredPortrait(artCanvasRef.current, src, skinTone, hairColor);
         setArtLoaded(true);
       })
       .catch(() => {
@@ -320,7 +593,6 @@ export const MangaPlayerPortrait: React.FC<MangaPlayerPortraitProps> = ({
     };
   }, [artSrc, hairStyle, skinTone, hairColor]);
 
-  // 60fps live energy embers, speed sparks, and Blue Lock lightning arcs!
   useEffect(() => {
     const canvas = fxCanvasRef.current;
     if (!canvas) return;
@@ -454,55 +726,27 @@ export const MangaPlayerPortrait: React.FC<MangaPlayerPortraitProps> = ({
       onPointerMove={handlePointerMove}
       onPointerLeave={() => setTilt({ rx: 0, ry: 0 })}
     >
-      {/* Fallback raw image while first canvas decode runs */}
       {!artLoaded && (
-        <img
-          src={artSrc}
-          alt={`Anime striker ${displayName}`}
-          className="living-manga-art"
-        />
+        <img src={artSrc} alt={`Anime striker ${displayName}`} className="living-manga-art" />
       )}
-
-      {/* Real-time recolored studio anime portrait canvas with breathing animation! */}
       <canvas ref={artCanvasRef} className="living-manga-art" />
 
-      {/* Dynamic boots/aura energy glow */}
       <div
         className="living-aura-wash"
         style={{
           background: `radial-gradient(circle at 50% 85%, ${bootColor}58 0%, transparent 52%)`,
         }}
       />
-
-      {/* Holographic foil shimmer sweep */}
       <div className="living-holo-sweep" />
-
-      {/* 60fps Canvas embers & lightning */}
       <canvas ref={fxCanvasRef} className="living-fx-canvas" />
-
-      {/* Crisp Manga Impact Flash on customization change */}
       <div key={flashKey} className="living-impact-flash" />
 
-      {/* Top HUD Pills: Jersey # & Custom Boot Swatch */}
       <div className="living-card-top">
         <span className="living-num-badge" style={{ borderColor: bootColor }}>
           #{displayNum}
         </span>
-        <span className="living-style-pill" style={{ borderColor: bootColor }}>
-          <svg width="20" height="12" viewBox="0 0 24 14" aria-hidden="true">
-            <path
-              d="M2 11 L16 11 C20 11 23 9.5 23 7 L16 6 L10 2 L3 4 Z"
-              fill={bootColor}
-              stroke="#050814"
-              strokeWidth="1.8"
-              strokeLinejoin="round"
-            />
-          </svg>
-          BOOTS
-        </span>
       </div>
 
-      {/* Bottom Manga Nameplate */}
       <div className="living-card-footer">
         <span className="living-kicker">{badgeText}</span>
         <strong className="living-name">{displayName}</strong>
