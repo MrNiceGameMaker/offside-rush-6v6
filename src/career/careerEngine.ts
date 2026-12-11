@@ -816,7 +816,8 @@ export function completeLeagueMatch(career: CareerState, stats: MatchStats): Car
     (best, r) => (!best || r.rating > best.rating ? r : best),
     null,
   );
-  if (motmRow?.isUser) {
+  const wonMvp = Boolean(motmRow?.isUser);
+  if (wonMvp) {
     next.seasonStats.mvpAwards = (next.seasonStats.mvpAwards ?? 0) + 1;
   }
   next.seasonStats.wallPlays += stats.userWallPasses;
@@ -824,9 +825,11 @@ export function completeLeagueMatch(career: CareerState, stats: MatchStats): Car
   next.seasonStats.passesCompleted += stats.userPassesCompleted;
 
   const coachGoalMet = evaluateCoachGoal(club, stats);
+  const mvpCoachTrustBonus = wonMvp ? 8 : 0;
   const coachTrustDelta =
     (coachGoalMet ? 10 : -3) +
-    (stats.userRating >= 7.2 ? 8 : stats.userRating < 6.0 ? -7 : 2);
+    (stats.userRating >= 7.2 ? 8 : stats.userRating < 6.0 ? -7 : 2) +
+    mvpCoachTrustBonus;
   next.coachTrust = Math.max(0, Math.min(100, (next.coachTrust ?? 65) + coachTrustDelta));
 
   const wasBenchedThisMatch = Boolean(next.benchedNextMatch);
@@ -868,7 +871,10 @@ export function completeLeagueMatch(career: CareerState, stats: MatchStats): Car
       leagueBonusScale,
   );
   const mediaAppearBonus = Math.round((socialMult - 1) * 90 * leagueBonusScale);
-  const coinsEarned = Math.round(next.wage + winBonus + contribBonus + goalBonus + mediaAppearBonus);
+  const mvpCoinsBonus = wonMvp ? Math.round(75 * leagueBonusScale) : 0;
+  const coinsEarned = Math.round(
+    next.wage + winBonus + contribBonus + goalBonus + mediaAppearBonus + mvpCoinsBonus,
+  );
 
   // Slow, long-term career curve (Age 16 -> 34, ~15-16 elite seasons to reach 200 OVR around age 31-32):
   // First senior match ever grants a flat +5 TP debut boost so you can immediately customize your build!
@@ -878,11 +884,15 @@ export function completeLeagueMatch(career: CareerState, stats: MatchStats): Car
     (stats.userRating >= 7.0 ? 1 : 0) +
     (stats.userRating >= 8.0 ? 1 : 0) +
     (result === 'W' ? 1 : 0);
-  const tpEarned = isCareerDebut ? 5 : baseTp;
+  const mvpTpBonus = wonMvp ? 2 : 0;
+  const tpEarned = (isCareerDebut ? 5 : baseTp) + mvpTpBonus;
 
   const fancyGoals = stats.userFancyGoals ?? 0;
   const hatTrickViral = stats.userGoals >= 3 ? 280 : 0;
   const fameGrowthScale = 1 + Math.min(25, Math.pow(Math.max(1, next.followers / 400), 0.55));
+  const mvpFollowersBonus = wonMvp
+    ? Math.round(180 * (leagueBonusScale * 0.5 + 0.5) * Math.min(10, fameGrowthScale))
+    : 0;
   const rawFollowers =
     (result === 'W' ? 35 : result === 'D' ? 14 : 6) +
     stats.userGoals * 55 +
@@ -890,7 +900,9 @@ export function completeLeagueMatch(career: CareerState, stats: MatchStats): Car
     hatTrickViral +
     stats.userAssists * 35 +
     stats.userWallPasses * 18;
-  const followersDelta = Math.round(rawFollowers * (leagueBonusScale * 0.5 + 0.5) * Math.min(18, fameGrowthScale));
+  const followersDelta =
+    Math.round(rawFollowers * (leagueBonusScale * 0.5 + 0.5) * Math.min(18, fameGrowthScale)) +
+    mvpFollowersBonus;
 
   next.coins += coinsEarned;
   next.trainingPoints += tpEarned;
@@ -1003,6 +1015,16 @@ export function completeLeagueMatch(career: CareerState, stats: MatchStats): Car
     scoutUpdate: roleChangedNote ?? scoutUpdate,
     coachGoalMet,
     coachTrustDelta,
+    mvpAward: wonMvp
+      ? {
+          won: true,
+          rating: motmRow?.rating ?? stats.userRating,
+          coinsBonus: mvpCoinsBonus,
+          followersBonus: mvpFollowersBonus,
+          tpBonus: mvpTpBonus,
+          coachTrustBonus: mvpCoachTrustBonus,
+        }
+      : undefined,
   };
 
   next.currentRound = round + 1;
@@ -1100,23 +1122,44 @@ export function completeCupMatch(career: CareerState, stats: MatchStats): Career
 
   const scoredAgainstGiant = opp.leagueId === 'div1' && stats.userGoals > 0;
   const upsetResult = userAdvanced;
+  const cupRows = stats.playerStats ?? [];
+  const cupMotm = cupRows.reduce<(typeof cupRows)[number] | null>(
+    (best, r) => (!best || r.rating > best.rating ? r : best),
+    null,
+  );
+  const wonCupMvp = Boolean(cupMotm?.isUser);
+  if (wonCupMvp) {
+    next.seasonStats.mvpAwards = (next.seasonStats.mvpAwards ?? 0) + 1;
+  }
+  const cupScale =
+    next.leagueId === 'div1' ? 10 : next.leagueId === 'div2' ? 4 : next.leagueId === 'div3' ? 2 : 1;
+  const mvpCoinsBonus = wonCupMvp ? Math.round(120 * cupScale) : 0;
+  const mvpTpBonus = wonCupMvp ? 2 : 0;
+  const mvpFollowersBonus = wonCupMvp ? Math.round(280 * cupScale) : 0;
+  const mvpCoachTrustBonus = wonCupMvp ? 10 : 0;
+  if (wonCupMvp) {
+    next.coachTrust = Math.max(0, Math.min(100, (next.coachTrust ?? 65) + mvpCoachTrustBonus));
+  }
 
   const coinsEarned =
     next.wage +
     (scoredAgainstGiant ? 150 + (stats.userGoals - 1) * 60 : stats.userGoals * 50) +
     (upsetResult ? 220 : 0) +
-    (wonTrophy ? 800 : 0);
+    (wonTrophy ? 800 : 0) +
+    mvpCoinsBonus;
   const tpEarned =
     1 +
     (scoredAgainstGiant ? 3 : 0) +
     (upsetResult ? 2 : 0) +
     (wonTrophy ? 4 : 0) +
-    (stats.userRating >= 7.5 ? 1 : 0);
+    (stats.userRating >= 7.5 ? 1 : 0) +
+    mvpTpBonus;
   const followersDelta =
     25 +
     (scoredAgainstGiant ? 450 + (stats.userGoals - 1) * 180 : stats.userGoals * 80) +
     (upsetResult ? 500 : 0) +
-    (wonTrophy ? 2500 : 0);
+    (wonTrophy ? 2500 : 0) +
+    mvpFollowersBonus;
 
   next.coins += coinsEarned;
   next.trainingPoints += tpEarned;
@@ -1278,6 +1321,16 @@ export function completeCupMatch(career: CareerState, stats: MatchStats): Career
     tpEarned,
     followersDelta,
     scoutUpdate: wonTrophy ? '🏆 ARENA CUP WINNERS!!' : scoutUpdate,
+    mvpAward: wonCupMvp
+      ? {
+          won: true,
+          rating: cupMotm?.rating ?? stats.userRating,
+          coinsBonus: mvpCoinsBonus,
+          followersBonus: mvpFollowersBonus,
+          tpBonus: mvpTpBonus,
+          coachTrustBonus: mvpCoachTrustBonus,
+        }
+      : undefined,
     isCup: true,
   };
 

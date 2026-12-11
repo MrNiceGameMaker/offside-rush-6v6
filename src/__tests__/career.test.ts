@@ -380,4 +380,43 @@ describe('Stage 2 — Career Mode', () => {
     expect(c.cupMatch?.active).toBe(false);
     expect(c.cupTrophies).toBe(1);
   });
+
+  it('grants explicit extra Coins, Followers, Training Points & Coach Trust when winning Man of the Match (MVP)', () => {
+    const base = createNewCareer('Yossi');
+    const noMvp = completeLeagueMatch(
+      base,
+      makeStats({
+        homeScore: 2,
+        awayScore: 1,
+        userGoals: 1,
+        userRating: 8.2,
+        playerStats: [
+          { id: 'u', name: 'Yossi', number: 9, ovr: 20, team: 'home', role: 'ST', isUser: true, goals: 1, assists: 0, shots: 3, passes: 4, tackles: 1, saves: 0, distanceM: 420, rating: 8.2 },
+          { id: 'tm', name: 'Teammate', number: 8, ovr: 28, team: 'home', role: 'CM', isUser: false, goals: 1, assists: 1, shots: 2, passes: 8, tackles: 2, saves: 0, distanceM: 410, rating: 8.9 },
+        ],
+      }),
+    );
+    const withMvp = completeLeagueMatch(
+      base,
+      makeStats({
+        homeScore: 2,
+        awayScore: 1,
+        userGoals: 1,
+        userRating: 8.2,
+        playerStats: [
+          { id: 'u', name: 'Yossi', number: 9, ovr: 20, team: 'home', role: 'ST', isUser: true, goals: 1, assists: 0, shots: 3, passes: 4, tackles: 1, saves: 0, distanceM: 420, rating: 8.9 },
+          { id: 'tm', name: 'Teammate', number: 8, ovr: 28, team: 'home', role: 'CM', isUser: false, goals: 1, assists: 1, shots: 2, passes: 8, tackles: 2, saves: 0, distanceM: 410, rating: 7.4 },
+        ],
+      }),
+    );
+
+    expect(noMvp.lastMatchReward?.mvpAward).toBeUndefined();
+    expect(withMvp.lastMatchReward?.mvpAward?.won).toBe(true);
+    expect(withMvp.lastMatchReward!.mvpAward!.coinsBonus).toBeGreaterThanOrEqual(75);
+    expect(withMvp.lastMatchReward!.mvpAward!.followersBonus).toBeGreaterThanOrEqual(180);
+    expect(withMvp.lastMatchReward!.mvpAward!.tpBonus).toBe(2);
+    expect(withMvp.coins - noMvp.coins).toBe(withMvp.lastMatchReward!.mvpAward!.coinsBonus);
+    expect(withMvp.trainingPoints - noMvp.trainingPoints).toBe(2);
+    expect(withMvp.followers - noMvp.followers).toBe(withMvp.lastMatchReward!.mvpAward!.followersBonus);
+  });
 });

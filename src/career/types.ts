@@ -132,6 +132,15 @@ export interface SeasonStats {
   passesCompleted: number;
 }
 
+export interface MvpAwardReward {
+  won: boolean;
+  rating: number;
+  coinsBonus: number;
+  followersBonus: number;
+  tpBonus: number;
+  coachTrustBonus: number;
+}
+
 export interface LastMatchReward {
   round: number;
   opponentName: string;
@@ -145,6 +154,7 @@ export interface LastMatchReward {
   scoutUpdate: string | null;
   coachGoalMet?: boolean;
   coachTrustDelta?: number;
+  mvpAward?: MvpAwardReward;
   isTrial?: boolean;
   isCup?: boolean;
 }

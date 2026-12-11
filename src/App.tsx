@@ -873,6 +873,8 @@ export const App: React.FC = () => {
             stats={finalStats}
             homeName={stateRef.current.config.homeClub?.name}
             awayName={stateRef.current.config.awayClub?.name}
+            playerProfile={career.profile}
+            mvpAward={career.lastMatchReward?.mvpAward}
             careerContinue={() => {
               setScreen('career');
               if (career.pendingTransfers) {

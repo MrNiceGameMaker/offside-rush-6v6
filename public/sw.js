@@ -1,7 +1,13 @@
-const CACHE_NAME = 'offside-rush-6v6-v4';
+const CACHE_NAME = 'offside-rush-6v6-v5';
+const CORE_SHELL = ['./', './index.html', './manifest.webmanifest', './icon-192.png'];
 
-self.addEventListener('install', () => {
-  self.skipWaiting();
+self.addEventListener('install', (event) => {
+  event.waitUntil(
+    caches
+      .open(CACHE_NAME)
+      .then((cache) => cache.addAll(CORE_SHELL).catch(() => {}))
+      .then(() => self.skipWaiting()),
+  );
 });
 
 self.addEventListener('activate', (event) => {
@@ -13,41 +19,96 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-// Always fetch fresh from network (no-store) for code & HTML; only cache static images as offline fallback
+/** Strip redirect flag on navigation responses so Android/Safari PWA launchers never abort! */
+async function cleanNavigationResponse(response) {
+  if (!response || !response.redirected) return response;
+  const body = await response.arrayBuffer();
+  return new Response(body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers: response.headers,
+  });
+}
+
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   const url = new URL(event.request.url);
+  if (url.origin !== self.location.origin) return;
 
-  // Never cache Vite dev modules, HTML navigation, or JS/CSS bundles so mobile ALWAYS gets live updates!
-  const isCodeOrHtml =
-    event.request.mode === 'navigate' ||
-    url.pathname.startsWith('/src/') ||
-    url.pathname.startsWith('/@') ||
-    url.pathname.startsWith('/node_modules/') ||
-    url.pathname.endsWith('.js') ||
-    url.pathname.endsWith('.ts') ||
-    url.pathname.endsWith('.tsx') ||
-    url.pathname.endsWith('.css') ||
-    url.pathname === '/' ||
-    url.pathname.endsWith('.html');
-
-  if (isCodeOrHtml) {
+  // 1. HTML / App Navigation (PWA launch!): Network-first, cache latest copy, NEVER return undefined!
+  if (event.request.mode === 'navigate' || url.pathname.endsWith('.html') || url.pathname.endsWith('/')) {
     event.respondWith(
-      fetch(event.request, { cache: 'no-store' }).catch(() => caches.match(event.request)),
+      (async () => {
+        try {
+          const networkResp = await fetch(event.request, { cache: 'no-store' });
+          if (networkResp && networkResp.ok) {
+            const clean = await cleanNavigationResponse(networkResp);
+            const copy = clean.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put('./index.html', copy)).catch(() => {});
+            return clean;
+          }
+        } catch {
+          // Fall through to cached app shell
+        }
+        const cached =
+          (await caches.match(event.request)) ||
+          (await caches.match('./index.html')) ||
+          (await caches.match('./'));
+        if (cached) return cached;
+        return new Response('Offline — please reconnect to launch Offside Rush 6v6.', {
+          status: 503,
+          headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+        });
+      })(),
     );
     return;
   }
 
-  // Static images/icons: network-first with cache fallback
-  event.respondWith(
-    fetch(event.request)
-      .then((response) => {
-        if (response && response.status === 200 && response.type === 'basic') {
-          const clone = response.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone)).catch(() => {});
+  // 2. JS/CSS bundles: Network-first (no-store) so mobile always gets latest updates, with safe cache fallback
+  const isCode =
+    url.pathname.includes('/src/') ||
+    url.pathname.includes('/@') ||
+    url.pathname.includes('/node_modules/') ||
+    url.pathname.endsWith('.js') ||
+    url.pathname.endsWith('.ts') ||
+    url.pathname.endsWith('.tsx') ||
+    url.pathname.endsWith('.css');
+
+  if (isCode) {
+    event.respondWith(
+      (async () => {
+        try {
+          const resp = await fetch(event.request, { cache: 'no-store' });
+          if (resp && resp.ok && resp.type === 'basic') {
+            const copy = resp.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy)).catch(() => {});
+          }
+          return resp;
+        } catch {
+          const cached = await caches.match(event.request);
+          if (cached) return cached;
+          return new Response('', { status: 504 });
         }
-        return response;
-      })
-      .catch(() => caches.match(event.request)),
+      })(),
+    );
+    return;
+  }
+
+  // 3. Static images/icons: Network-first with cache fallback
+  event.respondWith(
+    (async () => {
+      try {
+        const resp = await fetch(event.request);
+        if (resp && resp.ok && resp.type === 'basic') {
+          const copy = resp.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy)).catch(() => {});
+        }
+        return resp;
+      } catch {
+        const cached = await caches.match(event.request);
+        if (cached) return cached;
+        return new Response('', { status: 404 });
+      }
+    })(),
   );
 });

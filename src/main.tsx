@@ -63,23 +63,21 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
   </React.StrictMode>,
 );
 
-// Register PWA Service Worker & automatically check for updates on every launch!
+// Register PWA Service Worker & safely update on new versions (no cold-launch reload loop!)
 if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
   window.addEventListener('load', () => {
+    let swReloaded = false;
+    const hadController = Boolean(navigator.serviceWorker.controller);
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (hadController && !swReloaded) {
+        swReloaded = true;
+        window.location.reload();
+      }
+    });
     navigator.serviceWorker
-      .register('./sw.js')
+      .register('./sw.js', { scope: './' })
       .then((reg) => {
         reg.update().catch(() => {});
-        reg.addEventListener('updatefound', () => {
-          const installing = reg.installing;
-          if (!installing) return;
-          installing.addEventListener('statechange', () => {
-            if (installing.state === 'installed' && navigator.serviceWorker.controller) {
-              // New version ready — reload cleanly so the user always plays the latest build!
-              window.location.reload();
-            }
-          });
-        });
       })
       .catch(() => {});
   });

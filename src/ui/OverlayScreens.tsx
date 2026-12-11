@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
+import { MvpAwardReward, PlayerProfile } from '../career/types';
 import { getOpponentTierProfile, HALF_LENGTH, HALF_WIDTH, HOME_CLUB } from '../engine/constants';
 import { MatchMode, MatchStats, OpponentTier } from '../engine/types';
+import { MangaPlayerPortrait } from './MangaPlayerPortrait';
 
 interface TitleScreenProps {
   hasCareerSave: boolean;
@@ -122,6 +124,8 @@ interface FulltimeScreenProps {
   stats: MatchStats;
   homeName?: string;
   awayName?: string;
+  playerProfile?: PlayerProfile;
+  mvpAward?: MvpAwardReward | null;
   careerContinue: () => void;
   careerRewardLine?: string | null;
 }
@@ -132,6 +136,8 @@ export const FulltimeScreen: React.FC<FulltimeScreenProps> = ({
   stats,
   homeName,
   awayName,
+  playerProfile,
+  mvpAward,
   careerContinue,
   careerRewardLine,
 }) => {
@@ -150,10 +156,115 @@ export const FulltimeScreen: React.FC<FulltimeScreenProps> = ({
     null,
   );
   const motmId = motmRow?.id;
-  const isUserMvp = Boolean(motmRow?.isUser);
+  const isUserMvp = Boolean(motmRow?.isUser || mvpAward?.won);
+  const [showMvpCeremony, setShowMvpCeremony] = useState<boolean>(isUserMvp);
   const homeRows = allPlayers.filter((p) => p.team === 'home');
   const awayRows = allPlayers.filter((p) => p.team === 'away');
   const highlights = stats.highlights ?? [];
+
+  const mvpName = playerProfile?.name ?? motmRow?.name ?? 'YOU';
+  const mvpRating = mvpAward?.rating ?? motmRow?.rating ?? stats.userRating;
+  const mvpCoins = mvpAward?.coinsBonus ?? 75;
+  const mvpFollowers = mvpAward?.followersBonus ?? 180;
+  const mvpTp = mvpAward?.tpBonus ?? 2;
+  const mvpTrust = mvpAward?.coachTrustBonus ?? 8;
+
+  if (showMvpCeremony && isUserMvp) {
+    return (
+      <div className="manga-intro-backdrop mvp-ceremony-backdrop">
+        <img src="./assets/manga-mvp.jpg" alt="" className="manga-intro-bg" />
+        <div className="manga-intro-vignette" />
+        <div className="manga-halftone-layer" />
+        <div className="manga-speedlines-layer" />
+
+        <div className="mvp-ceremony-shell">
+          {playerProfile && (
+            <div className="mvp-ceremony-portrait">
+              <MangaPlayerPortrait
+                name={playerProfile.name}
+                number={playerProfile.number}
+                nationality={playerProfile.nationality}
+                skinTone={playerProfile.skinTone}
+                hairStyle={playerProfile.hairStyle}
+                hairColor={playerProfile.hairColor}
+                bootColor={playerProfile.bootColor}
+                badgeText={`★ MAN OF THE MATCH · ${mvpRating.toFixed(1)}`}
+              />
+            </div>
+          )}
+
+          <div className="mvp-ceremony-card">
+            <div className="mvp-ceremony-stamp">🏆 MVP AWARD!!</div>
+
+            <div className="mvp-ceremony-kicker">
+              ★ MAN OF THE MATCH · {homeName ?? HOME_CLUB.name} {stats.homeScore}–{stats.awayScore}{' '}
+              {awayName ?? awayProfile.clubName}
+            </div>
+
+            <h1 className="mvp-ceremony-headline">
+              <span className="manga-hero-name-highlight">{mvpName.toUpperCase()}</span> WINS MAN
+              OF THE MATCH!!
+            </h1>
+
+            <div className="mvp-ceremony-perf-strip">
+              <span>⭐ Rating <strong>{mvpRating.toFixed(1)}</strong></span>
+              <span>⚽ Goals <strong>{stats.userGoals}</strong></span>
+              <span>🎯 Assists <strong>{stats.userAssists}</strong></span>
+            </div>
+
+            <div className="mvp-rewards-title">★ EXTRA MVP REWARDS UNLOCKED</div>
+            <div className="mvp-rewards-grid">
+              <div className="mvp-reward-tile reward-coins">
+                <span className="mvp-reward-icon">💰</span>
+                <div>
+                  <strong>+{mvpCoins.toLocaleString()} Coins</strong>
+                  <small>MVP Cash Bonus</small>
+                </div>
+              </div>
+              <div className="mvp-reward-tile reward-fans">
+                <span className="mvp-reward-icon">📣</span>
+                <div>
+                  <strong>+{mvpFollowers.toLocaleString()} Followers</strong>
+                  <small>Viral MVP Fame Boost</small>
+                </div>
+              </div>
+              <div className="mvp-reward-tile reward-tp">
+                <span className="mvp-reward-icon">⚡</span>
+                <div>
+                  <strong>+{mvpTp} Training Points</strong>
+                  <small>Boost Your Abilities!</small>
+                </div>
+              </div>
+              <div className="mvp-reward-tile reward-trust">
+                <span className="mvp-reward-icon">🤝</span>
+                <div>
+                  <strong>+{mvpTrust}% Coach Trust</strong>
+                  <small>Lock In Starting Role</small>
+                </div>
+              </div>
+            </div>
+
+            <div className="mvp-ceremony-actions">
+              <button
+                type="button"
+                className="manga-cta-btn"
+                onClick={() => setShowMvpCeremony(false)}
+              >
+                📊 View Full Match Stats &amp; Heat Map →
+              </button>
+              <button
+                type="button"
+                className="secondary-btn"
+                onClick={careerContinue}
+              >
+                ⚡ Claim Rewards &amp; Continue Career
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="overlay-backdrop">
@@ -174,14 +285,14 @@ export const FulltimeScreen: React.FC<FulltimeScreenProps> = ({
         </div>
 
         {isUserMvp && motmRow ? (
-          <div className="manga-mvp-banner">
+          <div className="manga-mvp-banner" onClick={() => setShowMvpCeremony(true)} style={{ cursor: 'pointer' }}>
             <img src="./assets/manga-mvp.jpg" alt="Match MVP" className="manga-mvp-img" />
             <div className="manga-mvp-scrim" />
             <div className="manga-mvp-content">
-              <span className="manga-mvp-kicker">★ MAN OF THE MATCH · MVP ★</span>
+              <span className="manga-mvp-kicker">★ MAN OF THE MATCH · MVP BONUS EARNED ★</span>
               <strong className="manga-mvp-name">{motmRow.name}</strong>
               <span className="manga-mvp-meta">
-                Awarded Match MVP · Rating {motmRow.rating.toFixed(1)} · {stats.userGoals}G {stats.userAssists}A
+                💰 +{mvpCoins.toLocaleString()} Coins · 📣 +{mvpFollowers.toLocaleString()} Fans · ⚡ +{mvpTp} TP · 🤝 +{mvpTrust}% Trust
               </span>
             </div>
           </div>
