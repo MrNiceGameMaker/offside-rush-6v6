@@ -1,0 +1,383 @@
+import { describe, expect, it } from 'vitest';
+import {
+  acceptTransferChoice,
+  applyTrainingUpgrade,
+  buyOrEquipShopItem,
+  completeCupMatch,
+  completeLeagueMatch,
+  completeTrialMatch,
+  createNewCareer,
+  generate7ClubSchedule,
+  getCareerSocials,
+  getNextUserFixture,
+  getSocialContractMultiplier,
+  getUserClubSquad,
+} from '../career/careerEngine';
+import {
+  colorDistance,
+  getClub,
+  getClubRosterAttributes,
+  getClubRosterNames,
+  INITIAL_LEAGUE_CLUBS,
+  LEAGUE_ORDER,
+  SHOP_ITEMS,
+  resolveContrastingAwayKit,
+} from '../career/clubs';
+import { CareerState } from '../career/types';
+import {
+  createMaraPeleAttributes,
+  getAttributeUpgradeCost,
+  getOverallRating,
+  getUserOverallRating,
+} from '../engine/attributes';
+import { MatchStats } from '../engine/types';
+
+function makeStats(over: Partial<MatchStats> = {}): MatchStats {
+  return {
+    homeScore: 2,
+    awayScore: 1,
+    userGoals: 1,
+    userAssists: 1,
+    userPassesCompleted: 5,
+    userPassesAttempted: 7,
+    userShots: 3,
+    userShotsOnTarget: 2,
+    userTacklesWon: 1,
+    userWallPasses: 1,
+    userPassCalls: 2,
+    userRating: 7.8,
+    userDistanceM: 320,
+    userHeatGrid: new Array<number>(24).fill(0),
+    userShotMap: [],
+    playerStats: [],
+    highlights: [],
+    ...over,
+  };
+}
+
+function playFullSeason(start: CareerState, stats: MatchStats): CareerState {
+  let c = start;
+  let guard = 0;
+  while (c.currentRound <= 14 && guard < 20) {
+    c = completeLeagueMatch(c, stats);
+    guard++;
+  }
+  return c;
+}
+
+describe('Stage 2 — Career Mode', () => {
+  it('builds a 14-round schedule where each of 7 clubs plays 12 matches (home & away) with 2 byes', () => {
+    const ids = INITIAL_LEAGUE_CLUBS.div4;
+    const schedule = generate7ClubSchedule(ids);
+    expect(schedule).toHaveLength(14);
+
+    for (const id of ids) {
+      const games = schedule.flatMap((r) => r.matches).filter((m) => m.homeClubId === id || m.awayClubId === id);
+      const homes = games.filter((m) => m.homeClubId === id);
+      const byes = schedule.filter((r) => r.byeClubId === id);
+      expect(games).toHaveLength(12);
+      expect(homes).toHaveLength(6);
+      expect(byes).toHaveLength(2);
+      const opps = new Set(games.map((m) => (m.homeClubId === id ? m.awayClubId : m.homeClubId)));
+      expect(opps.size).toBe(6);
+    }
+  });
+
+  it('starts in Division 4 at Harbor FC and records the trial in the career log', () => {
+    const c0 = createNewCareer();
+    expect(c0.leagueId).toBe('div4');
+    expect(c0.clubId).toBe('harbor_fc');
+    expect(c0.trialCompleted).toBe(false);
+
+    const c1 = completeTrialMatch(c0, makeStats({ homeScore: 1, awayScore: 1, userGoals: 0, userAssists: 0 }));
+    expect(c1.trialCompleted).toBe(true);
+    expect(c1.trialSummary).toContain('1-1');
+    expect(c1.coins).toBeGreaterThan(0);
+  });
+
+  it('closes each round exactly once, updates standings, and grants wage/TP/followers', () => {
+    const c0 = completeTrialMatch(createNewCareer(), makeStats());
+    const fix = getNextUserFixture(c0)!;
+    expect(fix).not.toBeNull();
+
+    const c1 = completeLeagueMatch(c0, makeStats());
+    const userRow = c1.leagues.div4.standings.find((r) => r.clubId === 'harbor_fc')!;
+    expect(userRow.played).toBe(1);
+    expect(userRow.points).toBe(3);
+    expect(c1.coins).toBeGreaterThan(c0.coins);
+    expect(c1.trainingPoints).toBeGreaterThan(c0.trainingPoints);
+    expect(c1.feed.length).toBeGreaterThan(c0.feed.length);
+    expect(c1.currentRound).toBeGreaterThan(c0.currentRound);
+
+    // Re-applying the same closed round (e.g. stale save) must not double count
+    const replay = completeLeagueMatch({ ...c1, currentRound: c0.currentRound }, makeStats());
+    expect(replay.leagues.div4.standings.find((r) => r.clubId === 'harbor_fc')!.played).toBe(1);
+
+    // All other clubs' matches in that round were simulated too
+    const rd = c1.leagues.div4.schedule[fix.round - 1];
+    expect(rd.matches.every((m) => m.played)).toBe(true);
+  });
+
+  it('completes a full 12-match season, promotes the champion, and offers a Division 3 transfer to a star', () => {
+    const c0 = completeTrialMatch(createNewCareer(), makeStats());
+    const end = playFullSeason(c0, makeStats({ homeScore: 4, awayScore: 0, userGoals: 2, userRating: 8.2 }));
+
+    expect(end.currentRound).toBe(15);
+    expect(end.seasonStats.appearances).toBe(12);
+    expect(end.lastSeasonSummary!.promotions.some((p) => p.clubId === 'harbor_fc' && p.toLeague === 'div3')).toBe(true);
+    expect(end.lastSeasonSummary!.userClubPromoted).toBe(true);
+
+    const offers = end.pendingTransfers!;
+    expect(offers.some((o) => o.isStayOption)).toBe(true);
+    expect(offers.length).toBeLessThanOrEqual(3); // stay + up to 2 offers
+    // Stay option follows the promoted club into Div 3; a scout offer comes from Div 3 (one level up)
+    expect(offers.find((o) => o.isStayOption)!.leagueId).toBe('div3');
+    expect(offers.some((o) => !o.isStayOption && o.leagueId === 'div3')).toBe(true);
+
+    const s2 = acceptTransferChoice(end, offers[0].id);
+    expect(s2.season).toBe(2);
+    expect(s2.leagueId).toBe('div3');
+    expect(s2.leagues.div3.clubIds).toContain('harbor_fc');
+    expect(s2.leagues.div4.clubIds).not.toContain('harbor_fc');
+    expect(s2.clubHistory).toHaveLength(1);
+  });
+
+  it('lets a player without offers still stay and play the next season', () => {
+    const c0 = completeTrialMatch(createNewCareer(), makeStats());
+    const end = playFullSeason(
+      c0,
+      makeStats({ homeScore: 0, awayScore: 2, userGoals: 0, userAssists: 0, userRating: 5.6 }),
+    );
+    const offers = end.pendingTransfers!;
+    expect(offers).toHaveLength(1);
+    expect(offers[0].isStayOption).toBe(true);
+
+    const s2 = acceptTransferChoice(end, offers[0].id);
+    expect(s2.season).toBe(2);
+    expect(s2.currentRound).toBeGreaterThanOrEqual(1);
+    expect(getNextUserFixture(s2)).not.toBeNull();
+  });
+
+  it('starts at exact 20 OVR, grants +5 TP on debut, and enforces a slow age 16-34 curve to 200 OVR', () => {
+    const c0 = createNewCareer();
+    expect(getUserOverallRating(c0.attributes)).toBe(20);
+    expect(c0.trainingPoints).toBe(0);
+
+    // First senior league match grants +5 TP debut boost
+    const afterDebut = completeLeagueMatch(c0, makeStats());
+    expect(afterDebut.trainingPoints).toBe(5);
+
+    // Total TP cost from 20 OVR to 200 OVR is 630 TP (~15-16 elite seasons -> age 31-32!)
+    let totalCostToMax = 0;
+    for (let v = 2; v < 20; v++) {
+      totalCostToMax += getAttributeUpgradeCost(v) * 10;
+    }
+    expect(totalCostToMax).toBe(630);
+
+    // Spend TP on finishing and coins on shop item
+    const funded = { ...afterDebut, coins: 200 };
+    const up = applyTrainingUpgrade(funded, 'finishing');
+    expect(up.attributes.finishing).toBe(3);
+    expect(getUserOverallRating(up.attributes)).toBe(21);
+    expect(up.trainingPoints).toBe(4);
+
+    const bought = buyOrEquipShopItem(up, 'boot_neon_cyan');
+    expect(bought.ownedItemIds).toContain('boot_neon_cyan');
+    expect(bought.profile.bootColor).toBe('#22d3ee');
+    expect(bought.coins).toBe(90);
+
+    // Can't afford premium item
+    const fail = buyOrEquipShopItem(bought, 'boot_phantom_pink');
+    expect(fail.ownedItemIds).not.toContain('boot_phantom_pink');
+
+    // Enforces age cap: a 16-year-old cannot raise any single attribute past 7
+    let capped = { ...c0, trainingPoints: 50 };
+    for (let i = 0; i < 10; i++) {
+      capped = applyTrainingUpgrade(capped, 'pace');
+    }
+    expect(capped.attributes.pace).toBe(7);
+  });
+
+  it('has 4 leagues (28 clubs) with ~15-point OVR overlap and team-budget roster distribution', () => {
+    expect(LEAGUE_ORDER).toHaveLength(4);
+    for (const lid of LEAGUE_ORDER) {
+      expect(INITIAL_LEAGUE_CLUBS[lid]).toHaveLength(7);
+    }
+
+    // Check overlap: strongest Div 4 club budget > weakest Div 3 club budget
+    const div4Budgets = INITIAL_LEAGUE_CLUBS.div4.map((id) => getClub(id).teamBudget);
+    const div4Max = Math.max(...div4Budgets);
+    const div4Min = Math.min(...div4Budgets);
+    const div3Min = Math.min(...INITIAL_LEAGUE_CLUBS.div3.map((id) => getClub(id).teamBudget));
+    expect(div4Max).toBeGreaterThan(div3Min);
+    // Starting club Harbor FC is the weakest underdog in Division 4!
+    expect(getClub('harbor_fc').teamBudget).toBe(div4Min);
+
+    // Every club gets its own distinct 6-player roster names (no duplicate names across clubs!)
+    const hrbNames = getClubRosterNames('harbor_fc');
+    const dkrNames = getClubRosterNames('dockside_rovers');
+    expect(new Set(hrbNames).size).toBe(6);
+    expect(hrbNames).not.toEqual(dkrNames);
+
+    // Check 6-player roster sums closely to teamBudget and has spiky player variance
+    const roster = getClubRosterAttributes('nova_galacticos');
+    const ovrs = roster.map(getOverallRating);
+    const total = ovrs.reduce((a, b) => a + b, 0);
+    expect(Math.abs(total - getClub('nova_galacticos').teamBudget)).toBeLessThanOrEqual(12);
+    expect(Math.max(...ovrs) - Math.min(...ovrs)).toBeGreaterThanOrEqual(10);
+  });
+
+  it('resolves kit clashes with high visual contrast and builds MaraPele at 200/200 OVR', () => {
+    // Blue (Harbor FC) vs Indigo (Westgate SC) -> must auto-swap to high-contrast away kit!
+    const home = getClub('harbor_fc').kit;
+    const clashingAway = getClub('westgate_sc').kit;
+    const resolved = resolveContrastingAwayKit(home, clashingAway);
+    expect(colorDistance(home.primary, resolved.primary)).toBeGreaterThanOrEqual(220);
+
+    // MaraPele has 20 in every single attribute (200/200 OVR)
+    const mara = createMaraPeleAttributes();
+    expect(getUserOverallRating(mara)).toBe(200);
+    expect(Object.values(mara).every((v) => v === 20)).toBe(true);
+
+    // 16yo Wonderkid starts with age 16, nationality, and the "not another flop" headline
+    const c = createNewCareer('Yossi', { nationality: '🇮🇱 Israel', skinTone: '#d99b6c' });
+    expect(c.profile.age).toBe(16);
+    expect(c.profile.nationality).toBe('🇮🇱 Israel');
+    expect(c.feed.some((p) => p.body.includes('not another flop'))).toBe(true);
+  });
+
+  it('triggers an Arena Cup tie vs a Division 1 giant after 5 league games and rewards scoring massively', () => {
+    let c = createNewCareer('Yossi');
+    for (let i = 0; i < 5; i++) {
+      c = completeLeagueMatch(c, makeStats({ homeScore: 1, awayScore: 1, userGoals: 0, userRating: 6.4 }));
+    }
+
+    expect(c.cupMatch).not.toBeNull();
+    expect(c.cupMatch!.active).toBe(true);
+    const cupOpp = getClub(c.cupMatch!.opponentClubId);
+    expect(cupOpp.leagueId).toBe('div1');
+    expect(cupOpp.teamBudget).toBeGreaterThanOrEqual(990);
+
+    // Even in a 1-5 Cup defeat, scoring 1 goal against a Div 1 powerhouse triggers huge hype, TP, coins & scout watch!
+    const coinsBefore = c.coins;
+    const tpBefore = c.trainingPoints;
+    const fansBefore = c.followers;
+    const afterCup = completeCupMatch(
+      c,
+      makeStats({ homeScore: 1, awayScore: 5, userGoals: 1, userAssists: 0, userRating: 7.4 }),
+    );
+
+    expect(afterCup.cupMatch!.active).toBe(false);
+    expect(afterCup.cupMatch!.playedThisSeason).toBe(true);
+    expect(afterCup.coins - coinsBefore).toBeGreaterThanOrEqual(190);
+    expect(afterCup.trainingPoints - tpBefore).toBeGreaterThanOrEqual(4);
+    expect(afterCup.followers - fansBefore).toBeGreaterThanOrEqual(450);
+    expect(afterCup.scoutInterest.active).toBe(true);
+    expect(afterCup.feed[0].body).toContain('GIANT-KILLER');
+  });
+
+  it('tracks Squad OVR, League Top Scorers, Coach Goal bonuses, and Impact Sub promotion via Coach Trust', () => {
+    let c = createNewCareer('Yossi');
+    // Force Impact Sub role with 55% trust; meeting Coach Goal + good rating should promote to Starter (>=70)!
+    c = { ...c, squadRole: 'sub', coachTrust: 55 };
+
+    const squad = getUserClubSquad(c);
+    expect(squad).toHaveLength(6);
+    expect(squad.find((p) => p.isUser)!.ovr).toBe(20);
+
+    const after = completeLeagueMatch(
+      c,
+      makeStats({ homeScore: 3, awayScore: 1, userGoals: 2, userPassesCompleted: 4, userRating: 7.6 }),
+    );
+    expect(after.lastMatchReward!.coachGoalMet).toBe(true);
+    expect(after.coachTrust).toBeGreaterThanOrEqual(70);
+    expect(after.squadRole).toBe('starter');
+
+    // User's 2 goals appear in League Top Scorers
+    const scorers = after.leagues[after.leagueId].topScorers;
+    const userRow = scorers.find((s) => s.isUser)!;
+    expect(userRow).toBeDefined();
+    expect(userRow.goals).toBe(2);
+  });
+
+  it('starts with Parents House & Bicycle, grows 4 social networks on fancy goals, and scales contracts & lifestyle purchases', () => {
+    let c = createNewCareer('Yossi');
+    expect(c.activeHomeId).toBe('home_parents');
+    expect(c.activeRideId).toBe('car_bicycle');
+    expect(SHOP_ITEMS.length).toBeGreaterThanOrEqual(45);
+
+    const s0 = getCareerSocials(c);
+    expect(s0.instaPitch + s0.kickTok + s0.chirpX + s0.pitchTube).toBe(c.followers);
+
+    // Fancy bicycle-kick goals boost KickTok & total followers significantly more than plain 0-goal draws
+    const afterNormal = completeLeagueMatch(
+      c,
+      makeStats({ homeScore: 1, awayScore: 0, userGoals: 1, userFancyGoals: 0, userRating: 7.2 }),
+    );
+    const afterFancy = completeLeagueMatch(
+      c,
+      makeStats({ homeScore: 2, awayScore: 0, userGoals: 2, userFancyGoals: 3, userRating: 8.4 }),
+    );
+    expect(getCareerSocials(afterFancy).kickTok).toBeGreaterThan(getCareerSocials(afterNormal).kickTok);
+
+    // Buying a luxury ride updates activeRideId & boosts InstaPitch followers!
+    c = { ...c, coins: 2000 };
+    const fansBefore = c.followers;
+    const afterCar = buyOrEquipShopItem(c, 'car_hatchback');
+    expect(afterCar.activeRideId).toBe('car_hatchback');
+    expect(afterCar.followers).toBeGreaterThan(fansBefore);
+    expect(afterCar.coins).toBe(2000 - 1650);
+
+    // Higher follower counts scale contract wage multiplier up substantially!
+    expect(getSocialContractMultiplier(100)).toBe(1.0);
+    expect(getSocialContractMultiplier(10_000)).toBeGreaterThan(2.5);
+    expect(getSocialContractMultiplier(1_000_000)).toBeGreaterThan(7.0);
+  });
+
+  it('benches a starter for exactly 1 match after 2 consecutive poor ratings (<6.0) and never 2 in a row', () => {
+    let c = createNewCareer('Yossi');
+    expect(c.squadRole).toBe('starter');
+    expect(c.benchedNextMatch).toBeFalsy();
+
+    // 1st poor match (<6.0) -> warning streak = 1, not benched yet
+    c = completeLeagueMatch(c, makeStats({ homeScore: 0, awayScore: 2, userGoals: 0, userRating: 5.4 }));
+    expect(c.poorFormStreak).toBe(1);
+    expect(c.benchedNextMatch).toBeFalsy();
+
+    // 2nd consecutive poor match (<6.0) -> benched for next match!
+    c = completeLeagueMatch(c, makeStats({ homeScore: 0, awayScore: 3, userGoals: 0, userRating: 5.2 }));
+    expect(c.benchedNextMatch).toBe(true);
+
+    // After serving the 1-match benching, benchedNextMatch MUST reset to false (never 2 in a row!)
+    c = completeLeagueMatch(c, makeStats({ homeScore: 1, awayScore: 1, userGoals: 0, userRating: 5.8 }));
+    expect(c.benchedNextMatch).toBe(false);
+    expect(c.poorFormStreak).toBe(0);
+  });
+
+  it('builds a full 8-club Arena Cup bracket (Div 1 giant in QF -> open draw SF -> Final trophy)', () => {
+    let c = createNewCareer('Yossi');
+    for (let i = 0; i < 5; i++) {
+      c = completeLeagueMatch(c, makeStats({ homeScore: 1, awayScore: 1, userGoals: 0, userRating: 6.6 }));
+    }
+    expect(c.cupMatch?.active).toBe(true);
+    expect(c.cupMatch?.quarterFinals).toHaveLength(4);
+    expect(getClub(c.cupMatch!.opponentClubId).leagueId).toBe('div1');
+
+    // Win QF -> advances to Semi-Final against open-draw winner!
+    c = completeCupMatch(c, makeStats({ homeScore: 2, awayScore: 1, userGoals: 1, userRating: 8.1 }));
+    expect(c.cupMatch?.active).toBe(true);
+    expect(c.cupMatch?.stageIndex).toBe(1);
+    expect(c.cupMatch?.semiFinals).toHaveLength(2);
+
+    // Win SF -> advances to FINAL!
+    c = completeCupMatch(c, makeStats({ homeScore: 3, awayScore: 2, userGoals: 2, userRating: 8.6 }));
+    expect(c.cupMatch?.active).toBe(true);
+    expect(c.cupMatch?.stageIndex).toBe(2);
+    expect(c.cupMatch?.finalMatch).not.toBeNull();
+
+    // Win FINAL -> lifts Arena Cup trophy!
+    c = completeCupMatch(c, makeStats({ homeScore: 2, awayScore: 0, userGoals: 1, userRating: 8.8 }));
+    expect(c.cupMatch?.active).toBe(false);
+    expect(c.cupTrophies).toBe(1);
+  });
+});

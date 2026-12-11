@@ -1,0 +1,904 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  acceptTransferChoice,
+  applyTrainingUpgrade,
+  buyOrEquipShopItem,
+  clearSavedCareer,
+  completeCupMatch,
+  completeLeagueMatch,
+  createNewCareer,
+  getNextUserFixture,
+  getUserLeaguePosition,
+  loadCareer,
+  replyToFeedPost,
+  saveCareer,
+  simulateFirstHalfForSub,
+  updatePlayerProfile,
+} from './career/careerEngine';
+import {
+  getClub,
+  getClubRosterAttributes,
+  getClubRosterNames,
+  resolveContrastingAwayKit,
+} from './career/clubs';
+import { CareerState, ClubInfo, PlayerProfile, UpgradeKey } from './career/types';
+import { createMaraPeleAttributes, getUserOverallRating } from './engine/attributes';
+import { SoundEngine } from './engine/audio';
+import { DEFAULT_PASS_HOLD_THRESHOLD_MS, FIXED_DT } from './engine/constants';
+import { getUserPlayer } from './engine/controls';
+import { createMatchState, stepMatch } from './engine/matchEngine';
+import { triggerUserBurst } from './engine/tricks';
+import {
+  InputState,
+  MatchClubVisual,
+  MatchConfig,
+  MatchMode,
+  MatchState,
+  MatchStats,
+  Vec2,
+} from './engine/types';
+import { renderMatch } from './render/renderer';
+import { CareerHub } from './ui/CareerHub';
+import { CharacterCreator } from './ui/CharacterCreator';
+import {
+  DebutNewspaperScreen,
+  MaraPeleMontage,
+  MaraPelePressScreen,
+} from './ui/MaraPeleIntro';
+import { HudSnapshot, MatchHud } from './ui/MatchHud';
+import { MobileControls } from './ui/MobileControls';
+import { FulltimeScreen, TitleScreen } from './ui/OverlayScreens';
+import { TransferWindow } from './ui/TransferWindow';
+
+type AppScreen =
+  | 'title'
+  | 'marapele_montage'
+  | 'marapele_press'
+  | 'character_creator'
+  | 'debut_newspaper'
+  | 'career'
+  | 'match';
+
+type MatchContext = 'marapele_finale' | 'career_league' | 'career_cup';
+
+const ACTIVE_MATCH_STORAGE_KEY = 'offside_rush_active_match_v1';
+
+interface SavedActiveMatch {
+  context: MatchContext;
+  state: MatchState;
+}
+
+function saveActiveMatch(context: MatchContext, state: MatchState): void {
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      const payload: SavedActiveMatch = { context, state };
+      window.localStorage.setItem(ACTIVE_MATCH_STORAGE_KEY, JSON.stringify(payload));
+    }
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+function loadActiveMatch(): SavedActiveMatch | null {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return null;
+    const raw = window.localStorage.getItem(ACTIVE_MATCH_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as SavedActiveMatch;
+    if (!parsed?.state?.players || parsed.state.phase === 'fulltime') return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function clearActiveMatch(): void {
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      window.localStorage.removeItem(ACTIVE_MATCH_STORAGE_KEY);
+    }
+  } catch {
+    // Ignore
+  }
+}
+
+function buildVenueName(club: ClubInfo): string {
+  const suffix =
+    club.leagueId === 'div1'
+      ? 'Mega-Dome'
+      : club.leagueId === 'div2'
+        ? 'City Arena'
+        : club.leagueId === 'div3'
+          ? 'Indoor Hall'
+          : 'Community Cage';
+  return `${club.name} ${suffix}`;
+}
+
+function toClubVisual(
+  club: ClubInfo,
+  kitOverride?: ClubInfo['kit'],
+  venueClub?: ClubInfo,
+): MatchClubVisual {
+  const host = venueClub ?? club;
+  return {
+    name: club.name,
+    short: club.short,
+    style: club.style,
+    leagueId: host.leagueId,
+    venueName: buildVenueName(host),
+    venueSeed: host.rosterSeed,
+    ...(kitOverride ?? club.kit),
+  };
+}
+
+function buildMaraPeleMatchConfig(holdMs: number): Partial<MatchConfig> {
+  const homeKit: MatchClubVisual = {
+    name: 'Legends XI',
+    short: 'LGD',
+    primary: '#facc15',
+    stripe: '#fef08a',
+    shorts: '#0f172a',
+    socks: '#facc15',
+    gkColor: '#22c55e',
+  };
+  const awayKit: MatchClubVisual = {
+    name: 'World Rivals',
+    short: 'WRL',
+    primary: '#0f172a',
+    stripe: '#ef4444',
+    shorts: '#f8fafc',
+    socks: '#ef4444',
+    gkColor: '#38bdf8',
+  };
+  return {
+    passHoldThresholdMs: holdMs,
+    trialDurationSec: 30,
+    initialScore: { home: 6, away: 0 },
+    userTier: 5,
+    homeTier: 5,
+    opponentTier: 3,
+    homeClub: homeKit,
+    awayClub: awayKit,
+    homeRosterAttrs: getClubRosterAttributes('olympus_elite'),
+    awayRosterAttrs: getClubRosterAttributes('cobalt_rovers'),
+    homeRosterNames: getClubRosterNames('olympus_elite'),
+    awayRosterNames: getClubRosterNames('cobalt_rovers'),
+    userAttrs: createMaraPeleAttributes(),
+    userProfile: {
+      name: 'MaraPele',
+      number: 10,
+      bootColor: '#facc15',
+      hairColor: '#0f172a',
+      hairStyle: 'band',
+      skinTone: '#d99b6c',
+    },
+  };
+}
+
+function buildCareerMatchConfig(
+  career: CareerState,
+  holdMs: number,
+  cupOpponentId?: string,
+): Partial<MatchConfig> {
+  const club = getClub(career.clubId);
+  const fix = getNextUserFixture(career);
+  const opp = cupOpponentId
+    ? getClub(cupOpponentId)
+    : fix
+      ? fix.opponent
+      : getClub('dockside_rovers');
+  const resolvedAwayKit = resolveContrastingAwayKit(club.kit, opp.kit);
+
+  const isSubEntry = !cupOpponentId && (career.squadRole === 'sub' || Boolean(career.benchedNextMatch));
+  const subFirstHalf = isSubEntry
+    ? simulateFirstHalfForSub(club, opp, career.season * 100 + career.currentRound * 17)
+    : undefined;
+
+  const venueClub = cupOpponentId ? opp : fix && !fix.isHome ? opp : club;
+
+  return {
+    passHoldThresholdMs: holdMs,
+    userTier: 3,
+    homeTier: club.tier,
+    opponentTier: opp.tier,
+    startAtHalf2: isSubEntry,
+    initialScore: subFirstHalf,
+    homeClub: toClubVisual(club, undefined, venueClub),
+    awayClub: toClubVisual(opp, resolvedAwayKit, venueClub),
+    homeRosterAttrs: getClubRosterAttributes(club.id),
+    awayRosterAttrs: getClubRosterAttributes(opp.id),
+    homeRosterNames: getClubRosterNames(club.id),
+    awayRosterNames: getClubRosterNames(opp.id),
+    userAttrs: { ...career.attributes },
+    userProfile: { ...career.profile },
+  };
+}
+
+function detectTouchDevice(): boolean {
+  if (typeof window === 'undefined') return false;
+  return (
+    window.matchMedia?.('(pointer: coarse)').matches ||
+    'ontouchstart' in window ||
+    navigator.maxTouchPoints > 0
+  );
+}
+
+function snapshotHud(state: MatchState): HudSnapshot {
+  return {
+    mode: state.config.mode,
+    userTier: state.config.userTier,
+    homeTier: state.config.homeTier,
+    opponentTier: state.config.opponentTier,
+    phase: state.phase,
+    phaseTimer: state.phaseTimer,
+    half: state.half,
+    clockSec: state.clockSec,
+    addedTimeSec: state.addedTimeSec,
+    homeScore: state.stats.homeScore,
+    awayScore: state.stats.awayScore,
+    actionLabel: state.controls.actionLabel,
+    isShooting: state.controls.shotMeter.active,
+    shotPower: state.controls.shotMeter.power,
+    userRating: state.stats.userRating,
+    userStamina: getUserPlayer(state).stamina,
+    lastScorerName: state.lastScorerName,
+    lastGoalByUser: state.lastGoalByUser,
+    lastGoalKind: state.lastGoalKind,
+    lastGoalCount: state.lastGoalCount,
+    venueName: state.config.homeClub?.venueName,
+    subBannerText: state.subBannerText,
+    userSubbedOff: Boolean(state.stats.userSubbedOff),
+    homeShort: state.config.homeClub?.short,
+    homeColor: state.config.homeClub?.primary,
+    awayShort: state.config.awayClub?.short,
+    awayColor: state.config.awayClub?.primary,
+    isCareerMatch: true,
+  };
+}
+
+export const App: React.FC = () => {
+  const savedMatchInit = useRef<SavedActiveMatch | null | undefined>(undefined);
+  if (savedMatchInit.current === undefined) {
+    savedMatchInit.current = loadActiveMatch();
+  }
+
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const stateRef = useRef<MatchState>(savedMatchInit.current?.state ?? createMatchState('trial'));
+  const soundRef = useRef<SoundEngine>(new SoundEngine());
+
+  const keysRef = useRef<Set<string>>(new Set());
+  const touchMoveRef = useRef<Vec2>({ x: 0, y: 0 });
+  const touchActionRef = useRef<boolean>(false);
+
+  const [career, setCareer] = useState<CareerState | null>(() => loadCareer());
+  const careerRef = useRef<CareerState | null>(career);
+  careerRef.current = career;
+  const [screen, setScreen] = useState<AppScreen>(() =>
+    savedMatchInit.current ? 'match' : 'title',
+  );
+  const [paused, setPaused] = useState<boolean>(() => Boolean(savedMatchInit.current));
+  const [transferOpen, setTransferOpen] = useState<boolean>(false);
+  const matchContextRef = useRef<MatchContext>(savedMatchInit.current?.context ?? 'marapele_finale');
+  const careerAppliedRef = useRef<boolean>(false);
+
+  const [holdThresholdMs, setHoldThresholdMs] = useState<number>(DEFAULT_PASS_HOLD_THRESHOLD_MS);
+  const [muted, setMuted] = useState<boolean>(false);
+  const [showTouchControls, setShowTouchControls] = useState<boolean>(() => detectTouchDevice());
+  const [isPortraitMobile, setIsPortraitMobile] = useState<boolean>(false);
+  const [dismissedRotate, setDismissedRotate] = useState<boolean>(false);
+  const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
+  const [forceCssLandscape, setForceCssLandscape] = useState<boolean>(false);
+  const [calibrationOpen, setCalibrationOpen] = useState<boolean>(false);
+  const [benchSpeed, setBenchSpeed] = useState<1 | 3>(3);
+  const benchSpeedRef = useRef<1 | 3>(3);
+  const [installPrompt, setInstallPrompt] = useState<{ prompt: () => Promise<void> } | null>(null);
+  const [updateStatus, setUpdateStatus] = useState<string | null>(null);
+  const [hud, setHud] = useState<HudSnapshot>(() => snapshotHud(stateRef.current));
+  const [finalStats, setFinalStats] = useState<MatchStats | null>(null);
+
+  const commitCareer = useCallback((next: CareerState) => {
+    careerRef.current = next;
+    setCareer(next);
+    saveCareer(next);
+  }, []);
+
+  const startMaraPeleFinale = useCallback(() => {
+    const nextState = createMatchState('trial', buildMaraPeleMatchConfig(holdThresholdMs));
+    nextState.phase = 'countdown';
+    nextState.phaseTimer = 3.0;
+    nextState.trialPrompt = {
+      step: 'move_and_call',
+      visible: true,
+      text: 'You are MaraPele (200/200 OVR)! Score & lift the Cup!',
+    };
+    matchContextRef.current = 'marapele_finale';
+    careerAppliedRef.current = false;
+    stateRef.current = nextState;
+    setFinalStats(null);
+    setPaused(false);
+    setHud(snapshotHud(nextState));
+    setCalibrationOpen(false);
+    saveActiveMatch('marapele_finale', nextState);
+    setScreen('match');
+  }, [holdThresholdMs]);
+
+  const startLeagueMatch = useCallback(
+    (c: CareerState) => {
+      const mode: MatchMode = 'full';
+      const isCup = Boolean(c.cupMatch?.active);
+      const nextState = createMatchState(
+        mode,
+        buildCareerMatchConfig(c, holdThresholdMs, isCup ? c.cupMatch!.opponentClubId : undefined),
+      );
+      nextState.phase = 'countdown';
+      nextState.phaseTimer = 3.0;
+      const ctxType: MatchContext = isCup ? 'career_cup' : 'career_league';
+      matchContextRef.current = ctxType;
+      careerAppliedRef.current = false;
+      stateRef.current = nextState;
+      setFinalStats(null);
+      setPaused(false);
+      setHud(snapshotHud(nextState));
+      setCalibrationOpen(false);
+      saveActiveMatch(ctxType, nextState);
+      setScreen('match');
+    },
+    [holdThresholdMs],
+  );
+
+  const handleOpenCareer = useCallback(() => {
+    if (career) {
+      setScreen('career');
+    } else {
+      // Brand new player -> start with MaraPele's legendary retirement montage!
+      stateRef.current = createMatchState('trial', buildMaraPeleMatchConfig(holdThresholdMs));
+      setScreen('marapele_montage');
+    }
+  }, [career, holdThresholdMs]);
+
+  const handleCompleteCharacterCreation = useCallback(
+    (profile: PlayerProfile) => {
+      const created = createNewCareer(profile.name, profile);
+      created.trialCompleted = true;
+      created.trialSummary = `Witnessed MaraPele's 6-0 Cup farewell before joining Harbor FC at age 16.`;
+      commitCareer(created);
+      setScreen('debut_newspaper');
+    },
+    [commitCareer],
+  );
+
+  // Handle full time for both MaraPele finale & league/cup matches
+  useEffect(() => {
+    if (!finalStats || careerAppliedRef.current) return;
+    careerAppliedRef.current = true;
+    clearActiveMatch();
+    if (matchContextRef.current === 'marapele_finale') {
+      setScreen('marapele_press');
+      return;
+    }
+    if (career) {
+      try {
+        commitCareer(
+          matchContextRef.current === 'career_cup'
+            ? completeCupMatch(career, finalStats)
+            : completeLeagueMatch(career, finalStats),
+        );
+      } catch (err) {
+        console.error('Failed to commit career match result:', err);
+      }
+    }
+  }, [finalStats, career, commitCareer]);
+
+  const handleTogglePause = useCallback(() => {
+    setPaused((prev) => {
+      const next = !prev;
+      if (next && stateRef.current.phase !== 'fulltime') {
+        saveActiveMatch(matchContextRef.current, stateRef.current);
+      }
+      return next;
+    });
+  }, []);
+
+  // Persist active match immediately on browser Refresh / tab close!
+  useEffect(() => {
+    const onBeforeUnload = () => {
+      if (screen === 'match' && stateRef.current.phase !== 'fulltime') {
+        saveActiveMatch(matchContextRef.current, stateRef.current);
+      }
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  }, [screen]);
+
+  const handleChangeThreshold = useCallback((ms: number) => {
+    setHoldThresholdMs(ms);
+    stateRef.current.config.passHoldThresholdMs = ms;
+  }, []);
+
+  const enterFullscreenAndLandscape = useCallback(async () => {
+    try {
+      const el = document.documentElement as HTMLElement & {
+        webkitRequestFullscreen?: () => Promise<void>;
+      };
+      if (!document.fullscreenElement) {
+        if (el.requestFullscreen) {
+          await el.requestFullscreen();
+        } else if (el.webkitRequestFullscreen) {
+          await el.webkitRequestFullscreen();
+        }
+      }
+    } catch {
+      // Some mobile browsers (e.g. iOS Safari) block requestFullscreen
+    }
+
+    try {
+      const orient = window.screen.orientation as ScreenOrientation & {
+        lock?: (orientation: string) => Promise<void>;
+      };
+      if (orient?.lock) {
+        await orient.lock('landscape');
+        setForceCssLandscape(false);
+        setDismissedRotate(true);
+        return;
+      }
+    } catch {
+      // Fallback to CSS 90deg landscape rotation if orientation lock is unavailable
+    }
+
+    if (window.innerHeight > window.innerWidth) {
+      setForceCssLandscape(true);
+      setDismissedRotate(true);
+    }
+  }, []);
+
+  const handleToggleFullscreen = useCallback(async () => {
+    if (document.fullscreenElement) {
+      try {
+        await document.exitFullscreen();
+      } catch {
+        // Ignore
+      }
+      setForceCssLandscape(false);
+    } else {
+      await enterFullscreenAndLandscape();
+    }
+  }, [enterFullscreenAndLandscape]);
+
+  const handleTouchMove = useCallback((v: Vec2) => {
+    touchMoveRef.current = v;
+  }, []);
+
+  const handleTouchAction = useCallback((down: boolean) => {
+    touchActionRef.current = down;
+  }, []);
+
+  const handleQuickBurst = useCallback((dir: Vec2) => {
+    const state = stateRef.current;
+    if (state.phase !== 'playing') return;
+    const user = getUserPlayer(state);
+    triggerUserBurst(state, user, dir);
+  }, []);
+
+  const handleToggleMute = useCallback(() => {
+    setMuted((prev) => {
+      const next = !prev;
+      soundRef.current.muted = next;
+      return next;
+    });
+  }, []);
+
+  const handleToggleBenchSpeed = useCallback(() => {
+    setBenchSpeed((prev) => {
+      const next: 1 | 3 = prev === 3 ? 1 : 3;
+      benchSpeedRef.current = next;
+      return next;
+    });
+  }, []);
+
+  const handleSkipToFulltime = useCallback(() => {
+    const state = stateRef.current;
+    if (state.phase === 'fulltime') return;
+    const neutral: InputState = { move: { x: 0, y: 0 }, actionDown: false };
+    let guard = 0;
+    while ((state.phase as string) !== 'fulltime' && guard < 12000) {
+      stepMatch(state, neutral, FIXED_DT);
+      guard += 1;
+    }
+    clearActiveMatch();
+    setHud(snapshotHud(state));
+    setFinalStats({
+      ...state.stats,
+      userHeatGrid: [...(state.stats.userHeatGrid ?? [])],
+      userShotMap: (state.stats.userShotMap ?? []).map((s) => ({ ...s })),
+      playerStats: (state.stats.playerStats ?? []).map((r) => ({ ...r })),
+      highlights: [...(state.stats.highlights ?? [])],
+    });
+  }, []);
+
+  // Capture PWA Install prompt on mobile browsers (Android Chrome/Edge)
+  useEffect(() => {
+    const onBeforeInstall = (e: Event) => {
+      e.preventDefault();
+      setInstallPrompt(e as unknown as { prompt: () => Promise<void> });
+    };
+    window.addEventListener('beforeinstallprompt', onBeforeInstall);
+    return () => window.removeEventListener('beforeinstallprompt', onBeforeInstall);
+  }, []);
+
+  const handleInstallApp = useCallback(async () => {
+    if (!installPrompt) return;
+    try {
+      await installPrompt.prompt();
+      setInstallPrompt(null);
+    } catch {
+      // Ignore
+    }
+  }, [installPrompt]);
+
+  const handleUpdateApp = useCallback(async () => {
+    setUpdateStatus('Updating to latest version...');
+    clearActiveMatch();
+    try {
+      if ('serviceWorker' in navigator) {
+        const regs = await navigator.serviceWorker.getRegistrations();
+        await Promise.all(regs.map((r) => r.unregister()));
+      }
+      if ('caches' in window) {
+        const keys = await caches.keys();
+        await Promise.all(keys.map((k) => caches.delete(k)));
+      }
+    } catch {
+      // Ignore
+    }
+    const base = window.location.href.split('?')[0];
+    window.location.replace(`${base}?u=${Date.now()}`);
+  }, []);
+
+  useEffect(() => {
+    const checkOrientation = () => {
+      const touch = detectTouchDevice();
+      const portrait = window.innerHeight > window.innerWidth && window.innerWidth < 900;
+      setIsPortraitMobile(touch && portrait);
+      if (touch) setShowTouchControls(true);
+      if (!portrait) setForceCssLandscape(false);
+    };
+    const onFsChange = () => {
+      setIsFullscreen(Boolean(document.fullscreenElement));
+    };
+    checkOrientation();
+    window.addEventListener('resize', checkOrientation);
+    window.addEventListener('orientationchange', checkOrientation);
+    document.addEventListener('fullscreenchange', onFsChange);
+    return () => {
+      window.removeEventListener('resize', checkOrientation);
+      window.removeEventListener('orientationchange', checkOrientation);
+      document.removeEventListener('fullscreenchange', onFsChange);
+    };
+  }, []);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) {
+        return;
+      }
+      if (e.code === 'Escape' || e.code === 'KeyP') {
+        setPaused((prev) => {
+          const next = !prev;
+          if (next && stateRef.current.phase !== 'fulltime') {
+            saveActiveMatch(matchContextRef.current, stateRef.current);
+          }
+          return next;
+        });
+        return;
+      }
+      if (
+        e.code === 'Space' ||
+        e.code === 'ArrowUp' ||
+        e.code === 'ArrowDown' ||
+        e.code === 'ArrowLeft' ||
+        e.code === 'ArrowRight'
+      ) {
+        e.preventDefault();
+      }
+      keysRef.current.add(e.code);
+    };
+
+    const onKeyUp = (e: KeyboardEvent) => {
+      keysRef.current.delete(e.code);
+    };
+
+    const onBlur = () => {
+      keysRef.current.clear();
+      touchActionRef.current = false;
+      touchMoveRef.current = { x: 0, y: 0 };
+    };
+
+    window.addEventListener('keydown', onKeyDown, { passive: false });
+    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', onBlur);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', onBlur);
+    };
+  }, []);
+
+  useEffect(() => {
+    let rafId = 0;
+    let lastTime = performance.now();
+    let accumulator = 0;
+    let lastHudSync = 0;
+    let lastAutoSave = 0;
+
+    const readInput = (): InputState => {
+      const keys = keysRef.current;
+      let kx = 0;
+      let ky = 0;
+      if (keys.has('KeyA') || keys.has('ArrowLeft')) kx -= 1;
+      if (keys.has('KeyD') || keys.has('ArrowRight')) kx += 1;
+      if (keys.has('KeyW') || keys.has('ArrowUp')) ky -= 1;
+      if (keys.has('KeyS') || keys.has('ArrowDown')) ky += 1;
+
+      const tMove = touchMoveRef.current;
+      const useTouchMove = Math.hypot(tMove.x, tMove.y) > 0.05;
+      const move: Vec2 = useTouchMove ? tMove : { x: kx, y: ky };
+      const actionDown = keys.has('Space') || touchActionRef.current;
+
+      return { move, actionDown };
+    };
+
+    const frame = (now: number) => {
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+
+      const canvas = canvasRef.current;
+      if (canvas) {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const cssW = canvas.clientWidth;
+        const cssH = canvas.clientHeight;
+        const targetW = Math.max(1, Math.floor(cssW * dpr));
+        const targetH = Math.max(1, Math.floor(cssH * dpr));
+        if (canvas.width !== targetW || canvas.height !== targetH) {
+          canvas.width = targetW;
+          canvas.height = targetH;
+        }
+
+        const state = stateRef.current;
+        if (screen === 'match' && !paused) {
+          const simMult = state.stats.userSubbedOff ? benchSpeedRef.current : 1;
+          accumulator += dt * simMult;
+          const input = readInput();
+          while (accumulator >= FIXED_DT) {
+            const prevPhase = state.phase;
+            stepMatch(state, input, FIXED_DT);
+            if (state.events.length > 0) {
+              soundRef.current.playEvents(state.events);
+            }
+            if (prevPhase !== 'fulltime' && state.phase === 'fulltime') {
+              clearActiveMatch();
+              setHud(snapshotHud(state));
+              setFinalStats({
+                ...state.stats,
+                userHeatGrid: [...(state.stats.userHeatGrid ?? [])],
+                userShotMap: (state.stats.userShotMap ?? []).map((s) => ({ ...s })),
+                playerStats: (state.stats.playerStats ?? []).map((r) => ({ ...r })),
+                highlights: [...(state.stats.highlights ?? [])],
+              });
+            }
+            accumulator -= FIXED_DT;
+          }
+
+          if (now - lastHudSync > 70) {
+            lastHudSync = now;
+            setHud(snapshotHud(state));
+          }
+          if (now - lastAutoSave > 1500 && state.phase !== 'fulltime') {
+            lastAutoSave = now;
+            saveActiveMatch(matchContextRef.current, state);
+          }
+        }
+
+        // Skip continuous 60fps canvas repaints while fulltime or menu overlays are open
+        // (prevents mobile GPU compositor black-screen bugs & saves battery!)
+        if (screen === 'match' && state.phase !== 'fulltime') {
+          const ctx = canvas.getContext('2d');
+          if (ctx) {
+            ctx.save();
+            ctx.scale(dpr, dpr);
+            renderMatch(ctx, cssW, cssH, state);
+            ctx.restore();
+          }
+        }
+      }
+
+      rafId = requestAnimationFrame(frame);
+    };
+
+    rafId = requestAnimationFrame(frame);
+    return () => cancelAnimationFrame(rafId);
+  }, [screen, paused]);
+
+  const noopTier = useCallback(() => {}, []);
+
+  return (
+    <div className={`game-shell ${forceCssLandscape ? 'force-landscape' : ''}`}>
+      <canvas ref={canvasRef} className="pitch-canvas" />
+
+      {screen === 'match' && (
+        <>
+          <MatchHud
+            hud={hud}
+            muted={muted}
+            paused={paused}
+            isFullscreen={isFullscreen}
+            showTouchControls={showTouchControls}
+            holdThresholdMs={holdThresholdMs}
+            calibrationOpen={calibrationOpen}
+            onToggleMute={handleToggleMute}
+            onTogglePause={handleTogglePause}
+            onToggleFullscreen={handleToggleFullscreen}
+            onToggleCalibration={() => setCalibrationOpen((v) => !v)}
+            onToggleTouchControls={() => setShowTouchControls((v) => !v)}
+            onChangeHoldThreshold={handleChangeThreshold}
+            onSelectUserTier={noopTier}
+            onSelectHomeTier={noopTier}
+            onSelectTier={noopTier}
+            onRestart={noopTier}
+            onReturnTitle={noopTier}
+            benchSpeed={benchSpeed}
+            onToggleBenchSpeed={handleToggleBenchSpeed}
+            onSkipToFulltime={handleSkipToFulltime}
+          />
+
+          <MobileControls
+            visible={showTouchControls && hud.phase === 'playing' && !paused && !hud.userSubbedOff}
+            rotated90={forceCssLandscape}
+            actionLabel={hud.actionLabel}
+            isShooting={hud.isShooting}
+            shotPower={hud.shotPower}
+            onMoveChange={handleTouchMove}
+            onActionChange={handleTouchAction}
+            onQuickBurst={handleQuickBurst}
+          />
+        </>
+      )}
+
+      {screen === 'title' && (
+        <TitleScreen
+          hasCareerSave={Boolean(career)}
+          careerLabel={
+            career
+              ? `${career.profile.name} (${career.profile.nationality}, Age ${career.profile.age}) · ${getClub(career.clubId).name} · ${career.leagues[career.leagueId].shortName} · S${career.season} · ${getUserOverallRating(career.attributes)}/200 OVR · #${getUserLeaguePosition(career)}`
+              : null
+          }
+          onCareer={handleOpenCareer}
+          canInstallApp={Boolean(installPrompt)}
+          onInstallApp={handleInstallApp}
+          onUpdateApp={handleUpdateApp}
+          updateStatus={updateStatus}
+        />
+      )}
+
+      {screen === 'marapele_montage' && (
+        <MaraPeleMontage onStartFinale={startMaraPeleFinale} />
+      )}
+
+      {screen === 'marapele_press' && finalStats && (
+        <MaraPelePressScreen
+          stats={finalStats}
+          onContinue={() => setScreen('character_creator')}
+        />
+      )}
+
+      {screen === 'character_creator' && (
+        <CharacterCreator onComplete={handleCompleteCharacterCreation} />
+      )}
+
+      {screen === 'debut_newspaper' && career && (
+        <DebutNewspaperScreen
+          profile={career.profile}
+          clubName={getClub(career.clubId).name}
+          onStartDebut={() => startLeagueMatch(career)}
+        />
+      )}
+
+      {screen === 'career' && career && (
+        <CareerHub
+          career={career}
+          onPlayNextMatch={() => startLeagueMatch(career)}
+          onOpenTransfers={() => setTransferOpen(true)}
+          onUpgrade={(key: UpgradeKey) => commitCareer(applyTrainingUpgrade(career, key))}
+          onBuyOrEquip={(itemId) => commitCareer(buyOrEquipShopItem(career, itemId))}
+          onReplyPost={(postId, replyId) => commitCareer(replyToFeedPost(career, postId, replyId))}
+          onUpdateProfile={(patch) => commitCareer(updatePlayerProfile(career, patch))}
+          onReturnTitle={() => setScreen('title')}
+          canInstallApp={Boolean(installPrompt)}
+          onInstallApp={handleInstallApp}
+          onUpdateApp={handleUpdateApp}
+          onResetCareer={() => {
+            if (window.confirm('Reset your career save? This will replay MaraPele’s farewell intro.')) {
+              clearSavedCareer();
+              setCareer(null);
+              setScreen('title');
+            }
+          }}
+        />
+      )}
+
+      {screen === 'career' && career && transferOpen && career.pendingTransfers && (
+        <TransferWindow
+          career={career}
+          onChooseOffer={(offerId) => {
+            commitCareer(acceptTransferChoice(career, offerId));
+            setTransferOpen(false);
+          }}
+        />
+      )}
+
+      {screen === 'match' &&
+        (matchContextRef.current === 'career_league' || matchContextRef.current === 'career_cup') &&
+        finalStats &&
+        career && (
+          <FulltimeScreen
+            mode={hud.mode}
+            opponentTier={hud.opponentTier}
+            stats={finalStats}
+            homeName={stateRef.current.config.homeClub?.name}
+            awayName={stateRef.current.config.awayClub?.name}
+            careerContinue={() => {
+              setScreen('career');
+              if (career.pendingTransfers) {
+                setTransferOpen(true);
+              }
+            }}
+            careerRewardLine={
+              career.lastMatchReward
+                ? `+${career.lastMatchReward.coinsEarned} Coins · +${career.lastMatchReward.tpEarned} TP · +${career.lastMatchReward.followersDelta} Fans${
+                    career.lastMatchReward.coachGoalMet ? ' · Coach Goal ✓ (+30)' : ''
+                  }${
+                    career.lastMatchReward.scoutUpdate ? ` · ${career.lastMatchReward.scoutUpdate}` : ''
+                  }`
+                : null
+            }
+          />
+        )}
+
+      {isPortraitMobile && !dismissedRotate && !forceCssLandscape && (
+        <div className="rotate-overlay">
+          <div className="rotate-card">
+            <div className="rotate-icon">📱↻</div>
+            <h2>Play in Fullscreen Landscape</h2>
+            <p>Tap below to enter Fullscreen and rotate automatically — no need to unlock phone rotation!</p>
+            <div className="cta-row">
+              <button
+                type="button"
+                className="primary-btn"
+                onClick={enterFullscreenAndLandscape}
+              >
+                ⛶ Fullscreen &amp; Rotate Landscape
+              </button>
+              <button
+                type="button"
+                className="secondary-btn"
+                onClick={() => {
+                  setForceCssLandscape(true);
+                  setDismissedRotate(true);
+                }}
+              >
+                ↻ Rotate In-App
+              </button>
+              <button
+                type="button"
+                className="ghost-btn"
+                onClick={() => setDismissedRotate(true)}
+              >
+                Play Portrait
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

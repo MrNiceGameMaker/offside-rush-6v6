@@ -1,0 +1,1507 @@
+import {
+  createRookieUserAttributes,
+  getAgeAttributeCap,
+  getAttributeUpgradeCost,
+  getOverallRating,
+  getUserOverallRating,
+} from '../engine/attributes';
+import { FORMATION_6V6 } from '../engine/constants';
+import { MatchStats } from '../engine/types';
+import {
+  getClub,
+  getClubRosterAttributes,
+  getClubRosterNames,
+  getHigherLeague,
+  INITIAL_LEAGUE_CLUBS,
+  LEAGUE_NAMES,
+  LEAGUE_ORDER,
+  SHOP_ITEMS,
+} from './clubs';
+import {
+  CareerState,
+  ClubInfo,
+  FeedPost,
+  FixtureMatch,
+  LeagueId,
+  LeagueMovement,
+  LeagueState,
+  PlayerProfile,
+  ScheduleRound,
+  SeasonSummary,
+  SocialNetworksState,
+  StandingRow,
+  TransferOffer,
+  UpgradeKey,
+} from './types';
+
+export function formatCompactCount(n: number): string {
+  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(n >= 10_000_000 ? 1 : 2)}M`;
+  if (n >= 1_000) return `${(n / 1_000).toFixed(1)}K`;
+  return `${Math.round(n)}`;
+}
+
+/**
+ * Social-media fame directly boosts contract wages & transfer offers:
+ * As you grow from 100 fans to millions across InstaPitch, KickTok, ChirpX & PitchTube,
+ * clubs pay far more for your commercial pull (and future sponsors!).
+ */
+export function getSocialContractMultiplier(followers: number): number {
+  if (followers <= 100) return 1.0;
+  const logStep = Math.log10(Math.max(100, followers)) - 2;
+  return Number(Math.min(16, 1 + logStep * 0.45 + logStep * logStep * 0.48).toFixed(2));
+}
+
+export function getSocialFameTier(followers: number): {
+  title: string;
+  contractPct: number;
+  nextAt: number | null;
+} {
+  const contractPct = Math.round((getSocialContractMultiplier(followers) - 1) * 100);
+  if (followers >= 5_000_000) return { title: 'GOAT Global Brand', contractPct, nextAt: null };
+  if (followers >= 1_000_000) return { title: 'Global Icon', contractPct, nextAt: 5_000_000 };
+  if (followers >= 200_000) return { title: 'National Sensation', contractPct, nextAt: 1_000_000 };
+  if (followers >= 25_000) return { title: 'Division Star', contractPct, nextAt: 200_000 };
+  if (followers >= 3_000) return { title: 'Viral Prospect', contractPct, nextAt: 25_000 };
+  if (followers >= 500) return { title: 'Local Buzz', contractPct, nextAt: 3_000 };
+  return { title: 'Unknown Rookie', contractPct, nextAt: 500 };
+}
+
+export function getCareerSocials(career: CareerState): SocialNetworksState {
+  if (career.socials) return career.socials;
+  const f = Math.max(0, career.followers || 0);
+  return {
+    instaPitch: Math.round(f * 0.34),
+    kickTok: Math.round(f * 0.32),
+    chirpX: Math.round(f * 0.2),
+    pitchTube: Math.max(0, f - Math.round(f * 0.34) - Math.round(f * 0.32) - Math.round(f * 0.2)),
+  };
+}
+
+function addSocialFollowers(
+  career: CareerState,
+  totalDelta: number,
+  weights: { insta: number; kick: number; chirp: number; tube: number } = {
+    insta: 0.32,
+    kick: 0.32,
+    chirp: 0.18,
+    tube: 0.18,
+  },
+): void {
+  const s = getCareerSocials(career);
+  const wSum = weights.insta + weights.kick + weights.chirp + weights.tube || 1;
+  const dInsta = Math.round((totalDelta * weights.insta) / wSum);
+  const dKick = Math.round((totalDelta * weights.kick) / wSum);
+  const dChirp = Math.round((totalDelta * weights.chirp) / wSum);
+  const dTube = Math.max(0, totalDelta - dInsta - dKick - dChirp);
+  career.socials = {
+    instaPitch: s.instaPitch + dInsta,
+    kickTok: s.kickTok + dKick,
+    chirpX: s.chirpX + dChirp,
+    pitchTube: s.pitchTube + dTube,
+  };
+  career.followers =
+    career.socials.instaPitch +
+    career.socials.kickTok +
+    career.socials.chirpX +
+    career.socials.pitchTube;
+}
+
+export const CAREER_SAVE_VERSION = 3;
+const CAREER_STORAGE_KEY = 'offside_rush_6v6_career_v3';
+
+function cloneCareer(career: CareerState): CareerState {
+  return JSON.parse(JSON.stringify(career)) as CareerState;
+}
+
+/**
+ * Generates a balanced 14-round double round-robin schedule for 7 clubs:
+ * Every club plays 12 matches (home & away vs 6 opponents) and has 2 bye rounds.
+ */
+export function generate7ClubSchedule(clubIds: string[]): ScheduleRound[] {
+  const list: Array<string | null> = [...clubIds, null];
+  const n = list.length;
+  const firstHalf: ScheduleRound[] = [];
+
+  const rot = [...list];
+  for (let r = 0; r < n - 1; r++) {
+    const matches: FixtureMatch[] = [];
+    let byeClubId = '';
+
+    for (let i = 0; i < n / 2; i++) {
+      const a = rot[i];
+      const b = rot[n - 1 - i];
+      if (a === null && b !== null) {
+        byeClubId = b;
+      } else if (b === null && a !== null) {
+        byeClubId = a;
+      } else if (a !== null && b !== null) {
+        const flip = (r + i) % 2 === 1;
+        matches.push({
+          homeClubId: flip ? b : a,
+          awayClubId: flip ? a : b,
+          played: false,
+        });
+      }
+    }
+
+    firstHalf.push({ round: r + 1, matches, byeClubId });
+    const last = rot.pop()!;
+    rot.splice(1, 0, last);
+  }
+
+  const secondHalf: ScheduleRound[] = firstHalf.map((rd, idx) => ({
+    round: idx + 8,
+    byeClubId: rd.byeClubId,
+    matches: rd.matches.map((m) => ({
+      homeClubId: m.awayClubId,
+      awayClubId: m.homeClubId,
+      played: false,
+    })),
+  }));
+
+  return [...firstHalf, ...secondHalf];
+}
+
+function createEmptyStandings(clubIds: string[]): StandingRow[] {
+  return clubIds.map((clubId) => ({
+    clubId,
+    played: 0,
+    won: 0,
+    drawn: 0,
+    lost: 0,
+    gf: 0,
+    ga: 0,
+    points: 0,
+  }));
+}
+
+export function sortStandings(rows: StandingRow[]): StandingRow[] {
+  return [...rows].sort((a, b) => {
+    if (b.points !== a.points) return b.points - a.points;
+    const gdA = a.gf - a.ga;
+    const gdB = b.gf - b.ga;
+    if (gdB !== gdA) return gdB - gdA;
+    if (b.gf !== a.gf) return b.gf - a.gf;
+    return getClub(a.clubId).name.localeCompare(getClub(b.clubId).name);
+  });
+}
+
+function createLeagueState(id: LeagueId, clubIds: string[]): LeagueState {
+  const meta = LEAGUE_NAMES[id];
+  return {
+    id,
+    name: meta.name,
+    shortName: meta.shortName,
+    rank: meta.rank,
+    clubIds: [...clubIds],
+    standings: createEmptyStandings(clubIds),
+    schedule: generate7ClubSchedule(clubIds),
+    topScorers: [],
+  };
+}
+
+const BOT_SCORER_SURNAMES = [
+  'Silva', 'Kovacs', 'Varga', 'Mendez', 'Takeda', 'Moreau', 'Costa',
+  'Novak', 'Sato', 'Bauer', 'Ramos', 'Lind', 'Bello', 'Okafor',
+];
+
+function addScorerGoals(
+  league: LeagueState,
+  playerId: string,
+  name: string,
+  clubId: string,
+  goals: number,
+  isUser = false,
+): void {
+  if (goals <= 0) return;
+  let row = league.topScorers.find((s) => s.playerId === playerId);
+  if (!row) {
+    row = { playerId, name, clubId, goals: 0, isUser };
+    league.topScorers.push(row);
+  }
+  row.goals += goals;
+  if (isUser) row.name = name;
+}
+
+function recordSimulatedGoalsForClub(
+  league: LeagueState,
+  clubId: string,
+  goals: number,
+  seed: number,
+): void {
+  if (goals <= 0) return;
+  const club = getClub(clubId);
+  for (let g = 0; g < goals; g++) {
+    const slot = (Math.floor(Math.abs(Math.sin(seed + g * 9.7)) * 100) % 3); // 0=ST, 1=W, 2=CM
+    const surname = BOT_SCORER_SURNAMES[(club.rosterSeed + slot * 5) % BOT_SCORER_SURNAMES.length];
+    const roleTag = slot === 0 ? 'ST' : slot === 1 ? 'W' : 'CM';
+    addScorerGoals(league, `${clubId}_${roleTag}`, `${surname} (${roleTag})`, clubId, 1, false);
+  }
+}
+
+/** Evaluates whether the user met their club's Coach Goal in a match */
+export function evaluateCoachGoal(club: ClubInfo, stats: MatchStats): boolean {
+  const g = club.coachGoal.toLowerCase();
+  if (g.includes('tackle')) return stats.userTacklesWon >= 1 || stats.userRating >= 7.2;
+  if (g.includes('board') || g.includes('wall')) return stats.userWallPasses >= 1 || stats.userGoals >= 1;
+  if (g.includes('pass') || g.includes('combination') || g.includes('tempo')) {
+    return stats.userPassesCompleted >= 3 || stats.userAssists >= 1;
+  }
+  if (g.includes('7.5')) return stats.userRating >= 7.5;
+  return stats.userGoals >= 1 || stats.userAssists >= 1 || stats.userPassesCompleted >= 3;
+}
+
+/** Simulates a realistic 1st-half scoreline when the user enters at halftime as an Impact Sub */
+export function simulateFirstHalfForSub(
+  homeClub: ClubInfo,
+  awayClub: ClubInfo,
+  seed: number,
+): { home: number; away: number } {
+  const full = simulateBotFixtureScore(homeClub, awayClub, seed);
+  return {
+    home: Math.floor(full.homeScore * 0.55),
+    away: Math.floor(full.awayScore * 0.55),
+  };
+}
+
+/** Returns the 6-player squad overview for the user's current club (showing only OVR/200 for bots!) */
+export function getUserClubSquad(
+  career: CareerState,
+): Array<{ name: string; role: string; number: number; ovr: number; isUser: boolean }> {
+  const rosterAttrs = getClubRosterAttributes(career.clubId);
+  const rosterNames = getClubRosterNames(career.clubId);
+  return FORMATION_6V6.map((slot, idx) => {
+    if (slot.isUser) {
+      return {
+        name: career.profile.name,
+        role: slot.role,
+        number: career.profile.number,
+        ovr: getUserOverallRating(career.attributes),
+        isUser: true,
+      };
+    }
+    return {
+      name: rosterNames[idx] ?? slot.homeName,
+      role: slot.role,
+      number: slot.number,
+      ovr: getOverallRating(rosterAttrs[idx]),
+      isUser: false,
+    };
+  });
+}
+
+function recordMatchIntoStandings(
+  standings: StandingRow[],
+  homeClubId: string,
+  awayClubId: string,
+  homeScore: number,
+  awayScore: number,
+): void {
+  const home = standings.find((r) => r.clubId === homeClubId);
+  const away = standings.find((r) => r.clubId === awayClubId);
+  if (!home || !away) return;
+
+  home.played += 1;
+  away.played += 1;
+  home.gf += homeScore;
+  home.ga += awayScore;
+  away.gf += awayScore;
+  away.ga += homeScore;
+
+  if (homeScore > awayScore) {
+    home.won += 1;
+    home.points += 3;
+    away.lost += 1;
+  } else if (awayScore > homeScore) {
+    away.won += 1;
+    away.points += 3;
+    home.lost += 1;
+  } else {
+    home.drawn += 1;
+    away.drawn += 1;
+    home.points += 1;
+    away.points += 1;
+  }
+}
+
+/** Deterministic-friendly indoor 6v6 score simulation weighted by club teamBudget */
+function simulateBotFixtureScore(
+  homeClub: ClubInfo,
+  awayClub: ClubInfo,
+  seed: number,
+): { homeScore: number; awayScore: number } {
+  const r1 = Math.abs(Math.sin(seed * 12.9898 + 1.23)) % 1;
+  const r2 = Math.abs(Math.sin(seed * 78.233 + 4.56)) % 1;
+  const budgetDiff = ((homeClub.teamBudget - awayClub.teamBudget) / 180) + 0.16;
+
+  const rawHome = 1.25 + Math.max(-0.85, Math.min(1.6, budgetDiff * 0.72)) + r1 * 2.55;
+  const rawAway = 1.15 + Math.max(-0.85, Math.min(1.6, -budgetDiff * 0.72)) + r2 * 2.45;
+  return {
+    homeScore: Math.max(0, Math.min(7, Math.floor(rawHome))),
+    awayScore: Math.max(0, Math.min(7, Math.floor(rawAway))),
+  };
+}
+
+export function getUserLeaguePosition(career: CareerState): number {
+  const league = career.leagues[career.leagueId];
+  const sorted = sortStandings(league.standings);
+  const idx = sorted.findIndex((r) => r.clubId === career.clubId);
+  return idx >= 0 ? idx + 1 : 1;
+}
+
+export function getNextUserFixture(
+  career: CareerState,
+): { round: number; fixture: FixtureMatch; opponent: ClubInfo; isHome: boolean } | null {
+  if (career.currentRound > 14) return null;
+  const league = career.leagues[career.leagueId];
+  const rd = league.schedule[career.currentRound - 1];
+  if (!rd) return null;
+  const fixture = rd.matches.find(
+    (m) => m.homeClubId === career.clubId || m.awayClubId === career.clubId,
+  );
+  if (!fixture) return null;
+  const isHome = fixture.homeClubId === career.clubId;
+  const opponentId = isHome ? fixture.awayClubId : fixture.homeClubId;
+  return {
+    round: rd.round,
+    fixture,
+    opponent: getClub(opponentId),
+    isHome,
+  };
+}
+
+function simulateRoundFixtures(
+  career: CareerState,
+  roundNum: number,
+  skipUserClubId: string | null,
+): void {
+  LEAGUE_ORDER.forEach((lid, lIdx) => {
+    const league = career.leagues[lid];
+    const rd = league.schedule[roundNum - 1];
+    if (!rd) return;
+
+    rd.matches.forEach((m, idx) => {
+      if (m.played) return;
+      if (
+        skipUserClubId &&
+        lid === career.leagueId &&
+        (m.homeClubId === skipUserClubId || m.awayClubId === skipUserClubId)
+      ) {
+        return;
+      }
+      const homeClub = getClub(m.homeClubId);
+      const awayClub = getClub(m.awayClubId);
+      const seed = career.season * 1000 + roundNum * 37 + idx * 13 + (lIdx + 1) * 7;
+      const { homeScore, awayScore } = simulateBotFixtureScore(homeClub, awayClub, seed);
+      m.homeScore = homeScore;
+      m.awayScore = awayScore;
+      m.played = true;
+      recordMatchIntoStandings(league.standings, m.homeClubId, m.awayClubId, homeScore, awayScore);
+      recordSimulatedGoalsForClub(league, m.homeClubId, homeScore, seed + 1);
+      recordSimulatedGoalsForClub(league, m.awayClubId, awayScore, seed + 2);
+    });
+  });
+}
+
+function advanceThroughByeRounds(career: CareerState): void {
+  while (career.currentRound <= 14) {
+    const league = career.leagues[career.leagueId];
+    const rd = league.schedule[career.currentRound - 1];
+    if (!rd || rd.byeClubId !== career.clubId) {
+      break;
+    }
+    simulateRoundFixtures(career, career.currentRound, null);
+    career.currentRound += 1;
+  }
+}
+
+function computePostSeasonMemberships(career: CareerState): {
+  nextClubs: Record<LeagueId, string[]>;
+  promotions: LeagueMovement[];
+  relegations: LeagueMovement[];
+} {
+  const sortedByLeague: Record<LeagueId, StandingRow[]> = {
+    div4: sortStandings(career.leagues.div4.standings),
+    div3: sortStandings(career.leagues.div3.standings),
+    div2: sortStandings(career.leagues.div2.standings),
+    div1: sortStandings(career.leagues.div1.standings),
+  };
+
+  const promotions: LeagueMovement[] = [];
+  const relegations: LeagueMovement[] = [];
+
+  const nextClubs: Record<LeagueId, string[]> = {
+    div4: [...career.leagues.div4.clubIds],
+    div3: [...career.leagues.div3.clubIds],
+    div2: [...career.leagues.div2.clubIds],
+    div1: [...career.leagues.div1.clubIds],
+  };
+
+  const pairs: Array<[LeagueId, LeagueId]> = [
+    ['div4', 'div3'],
+    ['div3', 'div2'],
+    ['div2', 'div1'],
+  ];
+
+  for (const [lower, upper] of pairs) {
+    const champ = sortedByLeague[lower][0].clubId;
+    const bottom = sortedByLeague[upper][sortedByLeague[upper].length - 1].clubId;
+    promotions.push({ fromLeague: lower, toLeague: upper, clubId: champ });
+    relegations.push({ fromLeague: upper, toLeague: lower, clubId: bottom });
+
+    nextClubs[lower] = nextClubs[lower].filter((id) => id !== champ).concat(bottom);
+    nextClubs[upper] = nextClubs[upper].filter((id) => id !== bottom).concat(champ);
+  }
+
+  return { nextClubs, promotions, relegations };
+}
+
+function buildEndOfSeasonTransfers(career: CareerState): {
+  summary: SeasonSummary;
+  offers: TransferOffer[];
+} {
+  const { nextClubs, promotions, relegations } = computePostSeasonMemberships(career);
+  const userLeagueSorted = sortStandings(career.leagues[career.leagueId].standings);
+  const userClubFinalPos = userLeagueSorted.findIndex((r) => r.clubId === career.clubId) + 1;
+  const userClubPromoted = promotions.some((p) => p.clubId === career.clubId);
+  const userClubRelegated = relegations.some((r) => r.clubId === career.clubId);
+  const userWonTopLeague = career.leagueId === 'div1' && userClubFinalPos === 1;
+
+  const nextLeagueOf = (cid: string): LeagueId => {
+    for (const lid of LEAGUE_ORDER) {
+      if (nextClubs[lid].includes(cid)) return lid;
+    }
+    return 'div4';
+  };
+
+  const currentClub = getClub(career.clubId);
+  const currentClubNextLeague = nextLeagueOf(career.clubId);
+
+  const avgRating =
+    career.seasonStats.appearances > 0
+      ? career.seasonStats.ratingSum / career.seasonStats.appearances
+      : 6.0;
+
+  const socialMult = getSocialContractMultiplier(career.followers);
+  const socialPct = Math.round((socialMult - 1) * 100);
+  const stayWage = Math.round(
+    (Math.max(career.wage, currentClub.baseWage) + (userClubPromoted ? 25 : avgRating >= 7.0 ? 15 : 5)) *
+      Math.max(1, Math.min(socialMult, 1.35 + (socialMult - 1) * 0.85)),
+  );
+
+  const offers: TransferOffer[] = [
+    {
+      id: `stay_${career.clubId}`,
+      clubId: career.clubId,
+      leagueId: currentClubNextLeague,
+      roleTitle: avgRating >= 7.2 ? 'Star Striker' : 'First-Team Forward',
+      squadRole: 'starter',
+      wage: stayWage,
+      style: currentClub.style,
+      reason: userWonTopLeague
+        ? `Division 1 Champions! Stay to defend the crown with ${currentClub.name}.${socialPct > 0 ? ` (+${socialPct}% social fame contract!)` : ''}`
+        : userClubPromoted
+          ? `Promoted! Stay to lead ${currentClub.name} into ${LEAGUE_NAMES[currentClubNextLeague].name}.${socialPct > 0 ? ` (+${socialPct}% fame boost)` : ''}`
+          : `Your current club values your contribution and wants you to lead the attack.${socialPct > 0 ? ` (+${socialPct}% social media value)` : ''}`,
+      isStayOption: true,
+    },
+  ];
+
+  const higherLeague = getHigherLeague(career.leagueId);
+  const viralAttention = career.followers >= 2500;
+  const qualifiesHigherLeague =
+    higherLeague !== null &&
+    ((career.seasonStats.appearances >= 8 && avgRating >= (viralAttention ? 6.8 : 7.2)) ||
+      (career.seasonStats.appearances >= 6 && career.seasonStats.goals >= (viralAttention ? 6 : 8)));
+
+  const qualifiesSameLeague =
+    career.seasonStats.appearances >= 4 &&
+    (avgRating >= (viralAttention ? 6.3 : 6.6) || career.seasonStats.goals + career.seasonStats.assists >= 4);
+
+  if (qualifiesHigherLeague && higherLeague) {
+    const candidates = nextClubs[higherLeague].filter((id) => id !== career.clubId);
+    const chosenId =
+      (career.scoutInterest.scoutClubId && candidates.includes(career.scoutInterest.scoutClubId)
+        ? career.scoutInterest.scoutClubId
+        : candidates[career.season % candidates.length]) ?? candidates[0];
+    if (chosenId) {
+      const c = getClub(chosenId);
+      const userOvr = getUserOverallRating(career.attributes);
+      const clubAvgOvr = c.teamBudget / 6;
+      // Moving up a division is tough: unless your OVR is already close to the new squad's average,
+      // you MUST start as a 2nd-half Impact Sub and fight for a starting spot!
+      const isStarterOffer = userOvr >= clubAvgOvr - 12 && avgRating >= 7.7;
+      const offerWage = Math.round((c.baseWage + 20) * socialMult);
+      offers.push({
+        id: `offer_up_${chosenId}`,
+        clubId: chosenId,
+        leagueId: higherLeague,
+        roleTitle: isStarterOffer ? 'Key Forward' : 'Impact Sub (2nd Half)',
+        squadRole: isStarterOffer ? 'starter' : 'sub',
+        wage: offerWage,
+        style: c.style,
+        reason: isStarterOffer
+          ? `Scouted after an elite ${avgRating.toFixed(1)} avg season${socialPct > 10 ? ` & viral ${formatCompactCount(career.followers)} fanbase (+${socialPct}% wage!)` : ''}. Immediate starting role in ${LEAGUE_NAMES[higherLeague].name}!`
+          : `Big step up to ${LEAGUE_NAMES[higherLeague].name} (Squad avg ${Math.round(clubAvgOvr)} OVR vs your ${userOvr} OVR). You start on the bench as an Impact Sub — earn 70+ Coach Trust to break into the Starting XI!`,
+      });
+    }
+  }
+
+  if (qualifiesSameLeague && offers.length < 3) {
+    const sameLeaguePool = nextClubs[career.leagueId].filter(
+      (id) => id !== career.clubId && !offers.some((o) => o.clubId === id),
+    );
+    const chosenId =
+      sameLeaguePool[(career.season + career.seasonStats.goals) % sameLeaguePool.length];
+    if (chosenId) {
+      const c = getClub(chosenId);
+      offers.push({
+        id: `offer_same_${chosenId}`,
+        clubId: chosenId,
+        leagueId: nextLeagueOf(chosenId),
+        roleTitle: 'Starting Striker',
+        squadRole: 'starter',
+        wage: Math.round(Math.max(career.wage + 10, c.baseWage + 8) * Math.max(1, socialMult * 0.9)),
+        style: c.style,
+        reason:
+          c.style === 'direct_wall'
+            ? `Wants a direct runner who uses the boards (Squad OVR ${c.teamBudget})${socialPct > 10 ? ` · +${socialPct}% social fame wage!` : ''}`
+            : `Looking for a sharp link-up striker (Squad OVR ${c.teamBudget})${socialPct > 10 ? ` · +${socialPct}% social fame wage!` : ''}`,
+      });
+    }
+  }
+
+  return {
+    summary: {
+      season: career.season,
+      promotions,
+      relegations,
+      userClubFinalPos,
+      userClubPromoted,
+      userClubRelegated,
+      userWonTopLeague,
+    },
+    offers,
+  };
+}
+
+export function createNewCareer(
+  customName = 'Wonderkid #9',
+  profilePatch?: Partial<PlayerProfile>,
+): CareerState {
+  const startClub = getClub('harbor_fc');
+  const profile: PlayerProfile = {
+    name: customName,
+    age: 16,
+    nationality: '🇮🇱 Israel',
+    number: 9,
+    skinTone: '#f1c29b',
+    hairStyle: 'spiky',
+    hairColor: '#0f172a',
+    bootColor: '#facc15',
+    ...profilePatch,
+  };
+
+  const ownedItemIds = new Set<string>([
+    'boot_gold',
+    'hair_spiky',
+    'color_ink',
+    'home_parents',
+    'car_bicycle',
+  ]);
+  for (const item of SHOP_ITEMS) {
+    if (
+      (item.category === 'boot' && item.value === profile.bootColor) ||
+      (item.category === 'hairStyle' && item.value === profile.hairStyle) ||
+      (item.category === 'hairColor' && item.value === profile.hairColor)
+    ) {
+      ownedItemIds.add(item.id);
+    }
+  }
+
+  const career: CareerState = {
+    saveVersion: CAREER_SAVE_VERSION,
+    trialCompleted: false,
+    trialSummary: null,
+    season: 1,
+    currentRound: 1,
+    lastClosedRoundKey: null,
+    clubId: startClub.id,
+    leagueId: 'div4',
+    wage: startClub.baseWage,
+    roleTitle: '16yo Youth Call-Up',
+    squadRole: 'starter',
+    coachTrust: 65,
+    coins: 0,
+    trainingPoints: 0,
+    followers: 85,
+    socials: {
+      instaPitch: 32,
+      kickTok: 26,
+      chirpX: 16,
+      pitchTube: 11,
+    },
+    activeHomeId: 'home_parents',
+    activeRideId: 'car_bicycle',
+    profile,
+    attributes: createRookieUserAttributes(),
+    ownedItemIds: [...ownedItemIds],
+    clubHistory: [],
+    seasonStats: {
+      appearances: 0,
+      goals: 0,
+      assists: 0,
+      ratingSum: 0,
+      bestRating: 0,
+      mvpAwards: 0,
+      hatTricks: 0,
+      wallPlays: 0,
+      tacklesWon: 0,
+      passesCompleted: 0,
+    },
+    scoutInterest: {
+      active: false,
+      scoutClubId: null,
+      scoutLeagueId: null,
+      note: 'Play consistent Division 4 matches (7.2+ avg) to attract Division 3 scouts.',
+    },
+    leagues: {
+      div4: createLeagueState('div4', INITIAL_LEAGUE_CLUBS.div4),
+      div3: createLeagueState('div3', INITIAL_LEAGUE_CLUBS.div3),
+      div2: createLeagueState('div2', INITIAL_LEAGUE_CLUBS.div2),
+      div1: createLeagueState('div1', INITIAL_LEAGUE_CLUBS.div1),
+    },
+    feed: [
+      {
+        id: 'wonderkid_callout',
+        author: 'Local Footy Wire',
+        handle: '@localfootywire',
+        role: 'media',
+        body: `Small note on page 12: 16-year-old wonderkid ${profile.name} (${profile.nationality}) promoted to ${startClub.name}'s senior squad in Division 4 — let's hope he's not another flop.`,
+        matchTag: 'YOUTH CALL-UP',
+        createdAtRound: 0,
+        season: 1,
+        replyOptions: [
+          { id: 'prove', text: "I'll let my feet do the talking.", followerBonus: 25 },
+          { id: 'goat', text: 'MaraPele started somewhere too.', followerBonus: 35 },
+        ],
+      },
+      {
+        id: 'marapele_retire_post',
+        author: 'World Arena News',
+        handle: '@worldarenanews',
+        role: 'media',
+        body: `END OF AN ERA: The legendary MaraPele (#10 · 200/200 OVR) retires after lifting the Cup in a 6-0 masterclass. Will football ever see another GOAT?`,
+        matchTag: 'LEGEND RETIRES',
+        createdAtRound: 0,
+        season: 1,
+      },
+    ],
+    pendingTransfers: null,
+    lastSeasonSummary: null,
+    lastMatchReward: null,
+    cupMatch: null,
+  };
+
+  advanceThroughByeRounds(career);
+  return career;
+}
+
+export function completeTrialMatch(career: CareerState, stats: MatchStats): CareerState {
+  const next: CareerState = cloneCareer(career);
+  const club = getClub(next.clubId);
+  const won = stats.homeScore > stats.awayScore;
+  const result: 'W' | 'D' | 'L' = won ? 'W' : stats.homeScore === stats.awayScore ? 'D' : 'L';
+  const coinsEarned = 45 + (won ? 20 : 0) + stats.userGoals * 15;
+  const tpEarned = 3 + (stats.userGoals > 0 || stats.userAssists > 0 ? 1 : 0);
+  const followersDelta = 35 + stats.userGoals * 40 + stats.userAssists * 25;
+
+  next.trialCompleted = true;
+  next.trialSummary = `Trial ${stats.homeScore}-${stats.awayScore} (${stats.userGoals}G, ${stats.userAssists}A, ${stats.userRating.toFixed(1)} rating)`;
+  next.coins += coinsEarned;
+  next.trainingPoints += tpEarned;
+  next.followers += followersDelta;
+  next.lastMatchReward = {
+    round: 0,
+    opponentName: 'Dockside Rovers (Trial)',
+    homeScore: stats.homeScore,
+    awayScore: stats.awayScore,
+    result,
+    rating: stats.userRating,
+    coinsEarned,
+    tpEarned,
+    followersDelta,
+    scoutUpdate: null,
+    isTrial: true,
+  };
+
+  const trialPost: FeedPost = {
+    id: `trial_s${next.season}_${Date.now()}`,
+    author: club.name,
+    handle: `@${club.short.toLowerCase()}indoor`,
+    role: 'club',
+    body:
+      stats.userGoals > 0
+        ? `${next.profile.name} (#${next.profile.number}, ${getUserOverallRating(next.attributes)} OVR) buries a clutch trial goal in a ${stats.homeScore}-${stats.awayScore} finish! Welcome to the Division 4 squad.`
+        : `${next.profile.name} (#${next.profile.number}) completes the Harbor Arena trial (${stats.homeScore}-${stats.awayScore}). Squad number confirmed for Round 1!`,
+    matchTag: `TRIAL ${stats.homeScore}-${stats.awayScore}`,
+    createdAtRound: 0,
+    season: next.season,
+    replyOptions: [
+      { id: 'r1', text: 'Ready for Round 1!', followerBonus: 18 },
+      { id: 'r2', text: 'Just getting warmed up.', followerBonus: 24 },
+    ],
+  };
+
+  next.feed = [trialPost, ...next.feed].slice(0, 20);
+  return next;
+}
+
+export function completeLeagueMatch(career: CareerState, stats: MatchStats): CareerState {
+  const roundKey = `S${career.season}-R${career.currentRound}`;
+  if (career.lastClosedRoundKey === roundKey || career.currentRound > 14) {
+    return career;
+  }
+
+  const next: CareerState = cloneCareer(career);
+  const nextFix = getNextUserFixture(next);
+  if (!nextFix) return career;
+
+  const { round, fixture, opponent, isHome } = nextFix;
+  const club = getClub(next.clubId);
+  const prevPos = getUserLeaguePosition(next);
+
+  const userGoalsTeam = stats.homeScore;
+  const oppGoalsTeam = stats.awayScore;
+  const fixHomeScore = isHome ? userGoalsTeam : oppGoalsTeam;
+  const fixAwayScore = isHome ? oppGoalsTeam : userGoalsTeam;
+
+  fixture.homeScore = fixHomeScore;
+  fixture.awayScore = fixAwayScore;
+  fixture.played = true;
+
+  recordMatchIntoStandings(
+    next.leagues[next.leagueId].standings,
+    fixture.homeClubId,
+    fixture.awayClubId,
+    fixHomeScore,
+    fixAwayScore,
+  );
+
+  // Record user's goals + teammate/opponent goals in League Top Scorers
+  const userLeague = next.leagues[next.leagueId];
+  if (stats.userGoals > 0) {
+    addScorerGoals(userLeague, 'user', next.profile.name, next.clubId, stats.userGoals, true);
+  }
+  const mateGoals = Math.max(0, userGoalsTeam - stats.userGoals);
+  recordSimulatedGoalsForClub(userLeague, next.clubId, mateGoals, next.season * 100 + round);
+  recordSimulatedGoalsForClub(userLeague, opponent.id, oppGoalsTeam, next.season * 100 + round + 50);
+
+  simulateRoundFixtures(next, round, next.clubId);
+
+  const newPos = getUserLeaguePosition(next);
+  const result: 'W' | 'D' | 'L' =
+    userGoalsTeam > oppGoalsTeam ? 'W' : userGoalsTeam === oppGoalsTeam ? 'D' : 'L';
+
+  next.seasonStats.appearances += 1;
+  next.seasonStats.goals += stats.userGoals;
+  next.seasonStats.assists += stats.userAssists;
+  next.seasonStats.ratingSum += stats.userRating;
+  next.seasonStats.bestRating = Math.max(next.seasonStats.bestRating ?? 0, stats.userRating);
+  if (stats.userGoals >= 3) {
+    next.seasonStats.hatTricks = (next.seasonStats.hatTricks ?? 0) + 1;
+  }
+  const allRows = stats.playerStats ?? [];
+  const motmRow = allRows.reduce<(typeof allRows)[number] | null>(
+    (best, r) => (!best || r.rating > best.rating ? r : best),
+    null,
+  );
+  if (motmRow?.isUser) {
+    next.seasonStats.mvpAwards = (next.seasonStats.mvpAwards ?? 0) + 1;
+  }
+  next.seasonStats.wallPlays += stats.userWallPasses;
+  next.seasonStats.tacklesWon += stats.userTacklesWon;
+  next.seasonStats.passesCompleted += stats.userPassesCompleted;
+
+  const coachGoalMet = evaluateCoachGoal(club, stats);
+  const coachTrustDelta =
+    (coachGoalMet ? 10 : -3) +
+    (stats.userRating >= 7.2 ? 8 : stats.userRating < 6.0 ? -7 : 2);
+  next.coachTrust = Math.max(0, Math.min(100, (next.coachTrust ?? 65) + coachTrustDelta));
+
+  const wasBenchedThisMatch = Boolean(next.benchedNextMatch);
+  if (wasBenchedThisMatch) {
+    // Never bench a starter for more than 1 match in a row!
+    next.benchedNextMatch = false;
+    next.poorFormStreak = 0;
+  } else if (stats.userRating < 6.0) {
+    next.poorFormStreak = (next.poorFormStreak ?? 0) + 1;
+  } else {
+    next.poorFormStreak = 0;
+  }
+
+  let roleChangedNote: string | null = null;
+  if (next.squadRole === 'sub' && next.coachTrust >= 70) {
+    next.squadRole = 'starter';
+    next.roleTitle = 'Starting Striker';
+    next.benchedNextMatch = false;
+    next.poorFormStreak = 0;
+    roleChangedNote = `PROMOTED TO STARTING XI! Coach Trust reached ${next.coachTrust}%!`;
+  } else if (next.squadRole === 'starter' && next.coachTrust < 25) {
+    next.squadRole = 'sub';
+    next.roleTitle = 'Impact Sub (2nd Half)';
+    next.benchedNextMatch = false;
+    next.poorFormStreak = 0;
+    roleChangedNote = `Dropped to the bench (Impact Sub) — rebuild Coach Trust to start again.`;
+  } else if (next.squadRole === 'starter' && !wasBenchedThisMatch && (next.poorFormStreak ?? 0) >= 2) {
+    next.benchedNextMatch = true;
+    roleChangedNote = `BENCHED FOR NEXT MATCH after 2 straight poor games (<6.0) — come on in the 2nd half to bounce back!`;
+  }
+
+  const leagueBonusScale =
+    next.leagueId === 'div1' ? 18 : next.leagueId === 'div2' ? 6 : next.leagueId === 'div3' ? 2.4 : 1;
+  const socialMult = getSocialContractMultiplier(next.followers);
+  const winBonus = Math.round((result === 'W' ? 25 : result === 'D' ? 10 : 0) * leagueBonusScale);
+  const goalBonus = Math.round((coachGoalMet ? 30 : 0) * leagueBonusScale);
+  const contribBonus = Math.round(
+    (stats.userGoals * 14 + stats.userAssists * 10 + (stats.userRating >= 7.5 ? 15 : 0)) *
+      leagueBonusScale,
+  );
+  const mediaAppearBonus = Math.round((socialMult - 1) * 90 * leagueBonusScale);
+  const coinsEarned = Math.round(next.wage + winBonus + contribBonus + goalBonus + mediaAppearBonus);
+
+  // Slow, long-term career curve (Age 16 -> 34, ~15-16 elite seasons to reach 200 OVR around age 31-32):
+  // First senior match ever grants a flat +5 TP debut boost so you can immediately customize your build!
+  const isCareerDebut = next.season === 1 && next.seasonStats.appearances === 1;
+  const baseTp =
+    1 +
+    (stats.userRating >= 7.0 ? 1 : 0) +
+    (stats.userRating >= 8.0 ? 1 : 0) +
+    (result === 'W' ? 1 : 0);
+  const tpEarned = isCareerDebut ? 5 : baseTp;
+
+  const fancyGoals = stats.userFancyGoals ?? 0;
+  const hatTrickViral = stats.userGoals >= 3 ? 280 : 0;
+  const fameGrowthScale = 1 + Math.min(25, Math.pow(Math.max(1, next.followers / 400), 0.55));
+  const rawFollowers =
+    (result === 'W' ? 35 : result === 'D' ? 14 : 6) +
+    stats.userGoals * 55 +
+    fancyGoals * 95 +
+    hatTrickViral +
+    stats.userAssists * 35 +
+    stats.userWallPasses * 18;
+  const followersDelta = Math.round(rawFollowers * (leagueBonusScale * 0.5 + 0.5) * Math.min(18, fameGrowthScale));
+
+  next.coins += coinsEarned;
+  next.trainingPoints += tpEarned;
+  addSocialFollowers(next, followersDelta, {
+    insta: 0.28,
+    kick: fancyGoals > 0 || stats.userGoals >= 3 ? 0.44 : 0.3,
+    chirp: 0.16,
+    tube: stats.userRating >= 7.5 ? 0.24 : 0.14,
+  });
+
+  // Higher-league Scouting interest (Div 4 -> Div 3 -> Div 2 -> Div 1) — viral social fame draws scouts faster!
+  let scoutUpdate: string | null = null;
+  const higherLeague = getHigherLeague(next.leagueId);
+  const avgRating = next.seasonStats.ratingSum / Math.max(1, next.seasonStats.appearances);
+  const viralScoutBoost = next.followers >= 2000;
+  if (
+    higherLeague &&
+    !next.scoutInterest.active &&
+    ((next.seasonStats.appearances >= (viralScoutBoost ? 3 : 4) &&
+      avgRating >= (viralScoutBoost ? 6.8 : 7.2)) ||
+      next.seasonStats.goals >= (viralScoutBoost ? 4 : 5))
+  ) {
+    const targetIds = next.leagues[higherLeague].clubIds;
+    const scoutClubId = targetIds[(next.season + round) % targetIds.length];
+    const scoutClub = getClub(scoutClubId);
+    const higherName = LEAGUE_NAMES[higherLeague].name;
+    next.scoutInterest = {
+      active: true,
+      scoutClubId,
+      scoutLeagueId: higherLeague,
+      note: `${scoutClub.name} (${higherName}) is tracking your ${avgRating.toFixed(1)} avg rating! Keep it up for a transfer offer.`,
+    };
+    scoutUpdate = `Scout alert: ${scoutClub.name} (${LEAGUE_NAMES[higherLeague].shortName}) is watching you!`;
+  }
+
+  const newPosts: FeedPost[] = [];
+  const scoreLine = `${userGoalsTeam}-${oppGoalsTeam}`;
+
+  if (result === 'W' && stats.userGoals > 0) {
+    newPosts.push({
+      id: `post_win_s${next.season}_r${round}`,
+      author: club.name,
+      handle: `@${club.short.toLowerCase()}indoor`,
+      role: 'club',
+      body: `BIG WIN! ${club.name} beat ${opponent.name} ${scoreLine} as ${next.profile.name} nets ${stats.userGoals === 1 ? 'a decisive goal' : `${stats.userGoals} goals`}${newPos < prevPos ? ` — up to #${newPos} in the table!` : '!'}`,
+      matchTag: `R${round} · ${scoreLine} vs ${opponent.short}`,
+      createdAtRound: round,
+      season: next.season,
+      replyOptions: [
+        { id: 'humble', text: 'Great team effort today!', followerBonus: 20 },
+        { id: 'bold', text: 'We are coming for the title.', followerBonus: 32 },
+      ],
+    });
+  } else if (stats.userAssists > 0 && stats.userWallPasses > 0) {
+    newPosts.push({
+      id: `post_wall_s${next.season}_r${round}`,
+      author: 'Arena Insider',
+      handle: '@arenainsider6v6',
+      role: 'media',
+      body: `Filthy boards play by ${next.profile.name} against ${opponent.name} (${scoreLine}) — using the wall to set up a chance.`,
+      matchTag: `R${round} · ${scoreLine} vs ${opponent.short}`,
+      createdAtRound: round,
+      season: next.season,
+      replyOptions: [{ id: 'wall', text: 'The boards are my extra teammate.', followerBonus: 28 }],
+    });
+  } else {
+    newPosts.push({
+      id: `post_recap_s${next.season}_r${round}`,
+      author: club.name,
+      handle: `@${club.short.toLowerCase()}indoor`,
+      role: 'club',
+      body:
+        result === 'W'
+          ? `Full time: ${club.name} ${scoreLine} ${opponent.name}. ${next.profile.name} finishes with a ${stats.userRating.toFixed(1)} rating.`
+          : result === 'D'
+            ? `Points shared vs ${opponent.name} (${scoreLine}). ${next.profile.name} rated ${stats.userRating.toFixed(1)} in Round ${round}.`
+            : `Tough battle against ${opponent.name} (${scoreLine}), but ${next.profile.name} kept pushing (${stats.userRating.toFixed(1)} rating).`,
+      matchTag: `R${round} · ${scoreLine} vs ${opponent.short}`,
+      createdAtRound: round,
+      season: next.season,
+    });
+  }
+
+  if (scoutUpdate && next.scoutInterest.scoutClubId && next.scoutInterest.scoutLeagueId) {
+    const scoutClub = getClub(next.scoutInterest.scoutClubId);
+    newPosts.unshift({
+      id: `post_scout_s${next.season}_r${round}`,
+      author: `${scoutClub.name} Scout`,
+      handle: `@${scoutClub.short.toLowerCase()}scouting`,
+      role: 'scout',
+      body: `Spotted in the stands watching ${next.profile.name} vs ${opponent.name}. Strong ${avgRating.toFixed(1)} season rating — on our ${LEAGUE_NAMES[next.scoutInterest.scoutLeagueId].name} shortlist.`,
+      matchTag: 'SCOUT WATCH',
+      createdAtRound: round,
+      season: next.season,
+    });
+  }
+
+  next.feed = [...newPosts, ...next.feed].slice(0, 24);
+  next.lastClosedRoundKey = roundKey;
+  next.lastMatchReward = {
+    round,
+    opponentName: opponent.name,
+    homeScore: userGoalsTeam,
+    awayScore: oppGoalsTeam,
+    result,
+    rating: stats.userRating,
+    coinsEarned,
+    tpEarned,
+    followersDelta,
+    scoutUpdate: roleChangedNote ?? scoutUpdate,
+    coachGoalMet,
+    coachTrustDelta,
+  };
+
+  next.currentRound = round + 1;
+  advanceThroughByeRounds(next);
+
+  // Trigger mid-season ARENA CUP knockout tournament (8-club bracket) after 5 league games!
+  // Round 1 (Quarter-Final) ALWAYS pits you against a Division 1 giant; the rest of the bracket is an OPEN DRAW across all 4 divisions!
+  if (
+    next.seasonStats.appearances === 5 &&
+    !next.cupMatch?.playedThisSeason &&
+    next.currentRound <= 14
+  ) {
+    const div1Giants = next.leagues.div1.clubIds
+      .filter((id) => id !== next.clubId)
+      .sort((a, b) => getClub(b).teamBudget - getClub(a).teamBudget);
+    const topPool = div1Giants.slice(0, 4);
+    const cupOppId = topPool[(next.season + next.seasonStats.goals) % topPool.length] ?? div1Giants[0];
+    if (cupOppId) {
+      const cupOpp = getClub(cupOppId);
+      // Open draw across all 4 divisions for the other 6 Quarter-Finalists!
+      const allOtherClubs = LEAGUE_ORDER.flatMap((lid) => next.leagues[lid].clubIds).filter(
+        (id) => id !== next.clubId && id !== cupOppId,
+      );
+      const drawSeed = next.season * 31 + next.seasonStats.goals * 7 + round;
+      const picked: string[] = [];
+      for (let i = 0; i < 6 && allOtherClubs.length > 0; i++) {
+        const idx = (drawSeed + i * 5) % allOtherClubs.length;
+        picked.push(allOtherClubs.splice(idx, 1)[0]);
+      }
+
+      const quarterFinals = [
+        { id: 'qf0', homeClubId: next.clubId, awayClubId: cupOppId, isUserMatch: true },
+        { id: 'qf1', homeClubId: picked[0], awayClubId: picked[1] },
+        { id: 'qf2', homeClubId: picked[2], awayClubId: picked[3] },
+        { id: 'qf3', homeClubId: picked[4], awayClubId: picked[5] },
+      ];
+
+      next.cupMatch = {
+        active: true,
+        playedThisSeason: false,
+        opponentClubId: cupOppId,
+        roundName: 'Arena Cup · Quarter-Final',
+        stageIndex: 0,
+        quarterFinals,
+        semiFinals: [],
+        finalMatch: null,
+        championClubId: null,
+      };
+      const cupDrawPost: FeedPost = {
+        id: `cup_draw_s${next.season}`,
+        author: 'Arena Cup Official',
+        handle: '@arenacup6v6',
+        role: 'media',
+        body: `CUP DRAW SHOCK! ${club.name} draw Division 1 powerhouse ${cupOpp.name} (Squad ${cupOpp.teamBudget}) in the Quarter-Finals! Survive Round 1 and the bracket opens up to clubs from ALL 4 divisions!`,
+        matchTag: '🏆 ARENA CUP DRAW',
+        createdAtRound: round,
+        season: next.season,
+      };
+      next.feed = [cupDrawPost, ...next.feed].slice(0, 24);
+    }
+  }
+
+  if (next.currentRound > 14) {
+    const { summary, offers } = buildEndOfSeasonTransfers(next);
+    next.lastSeasonSummary = summary;
+    next.pendingTransfers = offers;
+  }
+
+  return next;
+}
+
+/**
+ * Resolves the mid-season Arena Cup match against a Division 1 giant.
+ * Scoring a goal (or pulling off an upset!) triggers massive hype, TP, coins, and instant scout interest!
+ */
+export function completeCupMatch(career: CareerState, stats: MatchStats): CareerState {
+  if (!career.cupMatch || !career.cupMatch.active) {
+    return career;
+  }
+
+  const next: CareerState = cloneCareer(career);
+  const cup = next.cupMatch!;
+  const stage = cup.stageIndex ?? 0;
+  const club = getClub(next.clubId);
+  const opp = getClub(cup.opponentClubId);
+  const scoreLine = `${stats.homeScore}-${stats.awayScore}`;
+  const result: 'W' | 'D' | 'L' =
+    stats.homeScore > stats.awayScore ? 'W' : stats.homeScore === stats.awayScore ? 'D' : 'L';
+
+  // Knockout advancement: win outright, or win penalty shootout on a draw if user contributed!
+  const wonOnPens = result === 'D' && (stats.userGoals > 0 || stats.userRating >= 6.8);
+  const userAdvanced = result === 'W' || wonOnPens;
+  const isFinal = stage === 2;
+  const wonTrophy = isFinal && userAdvanced;
+
+  const scoredAgainstGiant = opp.leagueId === 'div1' && stats.userGoals > 0;
+  const upsetResult = userAdvanced;
+
+  const coinsEarned =
+    next.wage +
+    (scoredAgainstGiant ? 150 + (stats.userGoals - 1) * 60 : stats.userGoals * 50) +
+    (upsetResult ? 220 : 0) +
+    (wonTrophy ? 800 : 0);
+  const tpEarned =
+    1 +
+    (scoredAgainstGiant ? 3 : 0) +
+    (upsetResult ? 2 : 0) +
+    (wonTrophy ? 4 : 0) +
+    (stats.userRating >= 7.5 ? 1 : 0);
+  const followersDelta =
+    25 +
+    (scoredAgainstGiant ? 450 + (stats.userGoals - 1) * 180 : stats.userGoals * 80) +
+    (upsetResult ? 500 : 0) +
+    (wonTrophy ? 2500 : 0);
+
+  next.coins += coinsEarned;
+  next.trainingPoints += tpEarned;
+  addSocialFollowers(next, followersDelta, { insta: 0.3, kick: 0.35, chirp: 0.15, tube: 0.2 });
+
+  const simKnockoutTie = (m: {
+    homeClubId: string;
+    awayClubId: string;
+    homeScore?: number;
+    awayScore?: number;
+    winnerClubId?: string;
+  }, seed: number): string => {
+    const h = getClub(m.homeClubId);
+    const a = getClub(m.awayClubId);
+    const res = simulateBotFixtureScore(h, a, seed);
+    m.homeScore = res.homeScore;
+    m.awayScore = res.awayScore;
+    if (res.homeScore > res.awayScore) {
+      m.winnerClubId = m.homeClubId;
+    } else if (res.awayScore > res.homeScore) {
+      m.winnerClubId = m.awayClubId;
+    } else {
+      m.winnerClubId = seed % 2 === 0 ? m.homeClubId : m.awayClubId;
+    }
+    return m.winnerClubId;
+  };
+
+  // Resolve current knockout round & advance bracket if user won!
+  if (stage === 0 && cup.quarterFinals && cup.quarterFinals.length === 4) {
+    const qf0 = cup.quarterFinals[0];
+    qf0.homeScore = stats.homeScore;
+    qf0.awayScore = stats.awayScore;
+    qf0.winnerClubId = userAdvanced ? next.clubId : opp.id;
+
+    const w1 = simKnockoutTie(cup.quarterFinals[1], next.season * 101 + 11);
+    const w2 = simKnockoutTie(cup.quarterFinals[2], next.season * 101 + 23);
+    const w3 = simKnockoutTie(cup.quarterFinals[3], next.season * 101 + 37);
+
+    cup.semiFinals = [
+      { id: 'sf0', homeClubId: qf0.winnerClubId, awayClubId: w1, isUserMatch: userAdvanced },
+      { id: 'sf1', homeClubId: w2, awayClubId: w3 },
+    ];
+
+    if (userAdvanced) {
+      cup.stageIndex = 1;
+      cup.opponentClubId = w1;
+      cup.roundName = 'Arena Cup · Semi-Final';
+      cup.active = true;
+    } else {
+      cup.active = false;
+      cup.playedThisSeason = true;
+    }
+  } else if (stage === 1 && cup.semiFinals && cup.semiFinals.length === 2) {
+    const sf0 = cup.semiFinals[0];
+    sf0.homeScore = stats.homeScore;
+    sf0.awayScore = stats.awayScore;
+    sf0.winnerClubId = userAdvanced ? next.clubId : opp.id;
+    const sf1Winner = simKnockoutTie(cup.semiFinals[1], next.season * 211 + 19);
+
+    cup.finalMatch = {
+      id: 'final',
+      homeClubId: sf0.winnerClubId,
+      awayClubId: sf1Winner,
+      isUserMatch: userAdvanced,
+    };
+
+    if (userAdvanced) {
+      cup.stageIndex = 2;
+      cup.opponentClubId = sf1Winner;
+      cup.roundName = '🏆 ARENA CUP FINAL';
+      cup.active = true;
+    } else {
+      cup.active = false;
+      cup.playedThisSeason = true;
+    }
+  } else if (stage === 2 && cup.finalMatch) {
+    cup.finalMatch.homeScore = stats.homeScore;
+    cup.finalMatch.awayScore = stats.awayScore;
+    cup.finalMatch.winnerClubId = userAdvanced ? next.clubId : opp.id;
+    cup.championClubId = cup.finalMatch.winnerClubId;
+    if (wonTrophy) {
+      next.cupTrophies = (next.cupTrophies ?? 0) + 1;
+    }
+    cup.active = false;
+    cup.playedThisSeason = true;
+  } else {
+    cup.active = false;
+    cup.playedThisSeason = true;
+  }
+
+  let scoutUpdate: string | null = null;
+  const higherLeague = getHigherLeague(next.leagueId);
+  if (scoredAgainstGiant && higherLeague && !next.scoutInterest.active) {
+    const targetIds = next.leagues[higherLeague].clubIds;
+    const scoutClubId = targetIds[next.season % targetIds.length];
+    const scoutClub = getClub(scoutClubId);
+    const higherName = LEAGUE_NAMES[higherLeague].name;
+    next.scoutInterest = {
+      active: true,
+      scoutClubId,
+      scoutLeagueId: higherLeague,
+      note: `${scoutClub.name} (${higherName}) immediately shortlisted you after scoring against Division 1 giants ${opp.name}!`,
+    };
+    scoutUpdate = `SCOUT SHOCK: ${scoutClub.name} (${LEAGUE_NAMES[higherLeague].shortName}) wants you after your Cup goal!`;
+  }
+
+  const cupPost: FeedPost = wonTrophy
+    ? {
+        id: `cup_champ_s${next.season}`,
+        author: 'World Arena News',
+        handle: '@worldarenanews',
+        role: 'media',
+        body: `🏆 ARENA CUP CHAMPIONS!! ${club.name} defeat ${opp.name} (${scoreLine}${wonOnPens ? ' on pens' : ''}) to LIFT THE TROPHY! ${next.profile.name} writes history!`,
+        matchTag: `🏆 CUP CHAMPIONS`,
+        createdAtRound: next.currentRound,
+        season: next.season,
+        replyOptions: [
+          { id: 'champ1', text: 'First of many trophies!', followerBonus: 350 },
+          { id: 'champ2', text: 'This is what we dreamed of!', followerBonus: 420 },
+        ],
+      }
+    : scoredAgainstGiant || userAdvanced
+      ? {
+          id: `cup_hero_s${next.season}_st${stage}`,
+          author: 'World Arena News',
+          handle: '@worldarenanews',
+          role: 'media',
+          body: userAdvanced
+            ? `HISTORIC CUP UPSET!! ${club.name} knock out ${opp.name} (${scoreLine}${wonOnPens ? ' on pens' : ''}) and advance to the ${cup.roundName}!!`
+            : `GIANT-KILLER MOMENT!! Despite a ${scoreLine} Cup defeat to Division 1 powerhouse ${opp.name}, ${next.profile.age}-year-old ${next.profile.name} scored ${stats.userGoals === 1 ? 'a stunning goal' : `${stats.userGoals} goals`} against elite pros — everyone is talking about him!`,
+          matchTag: `🏆 CUP ${scoreLine}`,
+          createdAtRound: next.currentRound,
+          season: next.season,
+          replyOptions: [
+            { id: 'cup1', text: 'I belong on the big stage.', followerBonus: 120 },
+            { id: 'cup2', text: 'Wait until you see me in Division 1.', followerBonus: 160 },
+          ],
+        }
+      : {
+          id: `cup_loss_s${next.season}_st${stage}`,
+          author: club.name,
+          handle: `@${club.short.toLowerCase()}indoor`,
+          role: 'club',
+          body: `Arena Cup full time: ${club.name} ${scoreLine} ${opp.name}. Tough knockout exit, but priceless experience for ${next.profile.name}.`,
+          matchTag: `🏆 CUP ${scoreLine}`,
+          createdAtRound: next.currentRound,
+          season: next.season,
+        };
+
+  next.feed = [cupPost, ...next.feed].slice(0, 24);
+  next.lastMatchReward = {
+    round: next.currentRound,
+    opponentName: `${opp.name} (${wonTrophy ? 'CUP FINAL 🏆' : 'Arena Cup'})`,
+    homeScore: stats.homeScore,
+    awayScore: stats.awayScore,
+    result,
+    rating: stats.userRating,
+    coinsEarned,
+    tpEarned,
+    followersDelta,
+    scoutUpdate: wonTrophy ? '🏆 ARENA CUP WINNERS!!' : scoutUpdate,
+    isCup: true,
+  };
+
+  return next;
+}
+
+export function acceptTransferChoice(career: CareerState, offerId: string): CareerState {
+  if (!career.pendingTransfers || !career.lastSeasonSummary) return career;
+  const offer = career.pendingTransfers.find((o) => o.id === offerId) ?? career.pendingTransfers[0];
+  if (!offer) return career;
+
+  const next: CareerState = cloneCareer(career);
+  const { nextClubs } = computePostSeasonMemberships(career);
+  const avgRating =
+    next.seasonStats.appearances > 0
+      ? next.seasonStats.ratingSum / next.seasonStats.appearances
+      : 6.0;
+
+  next.clubHistory.push({
+    season: next.season,
+    clubId: next.clubId,
+    leagueId: next.leagueId,
+    goals: next.seasonStats.goals,
+    avgRating: Number(avgRating.toFixed(2)),
+  });
+
+  const newClub = getClub(offer.clubId);
+  const changedClub = offer.clubId !== next.clubId;
+  const userOvr = getUserOverallRating(next.attributes);
+  const newClubAvgOvr = newClub.teamBudget / 6;
+  // Stepping up to a much stronger squad always starts you fighting from the bench (Impact Sub)!
+  const mustEarnSpot = changedClub && userOvr < newClubAvgOvr - 12;
+  const resolvedRole: 'starter' | 'sub' = mustEarnSpot ? 'sub' : offer.squadRole;
+
+  next.season += 1;
+  next.profile.age += 1;
+  next.currentRound = 1;
+  next.lastClosedRoundKey = null;
+  next.clubId = offer.clubId;
+  next.leagueId = offer.leagueId;
+  next.wage = offer.wage;
+  next.roleTitle = resolvedRole === 'sub' ? 'Impact Sub (2nd Half)' : offer.roleTitle;
+  next.squadRole = resolvedRole;
+  next.coachTrust = resolvedRole === 'sub' ? 30 : 65;
+  next.poorFormStreak = 0;
+  next.benchedNextMatch = false;
+  next.pendingTransfers = null;
+  next.lastMatchReward = null;
+  next.cupMatch = null;
+  next.seasonStats = {
+    appearances: 0,
+    goals: 0,
+    assists: 0,
+    ratingSum: 0,
+    bestRating: 0,
+    mvpAwards: 0,
+    hatTricks: 0,
+    wallPlays: 0,
+    tacklesWon: 0,
+    passesCompleted: 0,
+  };
+
+  const higher = getHigherLeague(next.leagueId);
+  next.scoutInterest = {
+    active: false,
+    scoutClubId: null,
+    scoutLeagueId: null,
+    note: higher
+      ? `Keep a 7.2+ rating to attract ${LEAGUE_NAMES[higher].name} scouts.`
+      : 'You reached Division 1! Compete for the indoor championship.',
+  };
+
+  next.leagues = {
+    div4: createLeagueState('div4', nextClubs.div4),
+    div3: createLeagueState('div3', nextClubs.div3),
+    div2: createLeagueState('div2', nextClubs.div2),
+    div1: createLeagueState('div1', nextClubs.div1),
+  };
+
+  advanceThroughByeRounds(next);
+
+  const signingPost: FeedPost = {
+    id: `signing_s${next.season}_${offer.clubId}`,
+    author: newClub.name,
+    handle: `@${newClub.short.toLowerCase()}indoor`,
+    role: 'club',
+    body: changedClub
+      ? `OFFICIAL: ${newClub.name} sign ${next.profile.name} (#${next.profile.number}) for Season ${next.season} in ${LEAGUE_NAMES[offer.leagueId].name}!`
+      : `${next.profile.name} re-signs with ${newClub.name} for Season ${next.season} in ${LEAGUE_NAMES[offer.leagueId].name}!`,
+    matchTag: `SEASON ${next.season}`,
+    createdAtRound: 0,
+    season: next.season,
+  };
+  next.feed = [signingPost, ...next.feed].slice(0, 24);
+
+  return next;
+}
+
+export function applyTrainingUpgrade(career: CareerState, key: UpgradeKey): CareerState {
+  const currentVal = career.attributes[key];
+  const ageCap = getAgeAttributeCap(career.profile.age);
+  if (currentVal >= 20 || currentVal >= ageCap) return career;
+  const cost = getAttributeUpgradeCost(currentVal);
+  if (career.trainingPoints < cost) return career;
+
+  const next: CareerState = cloneCareer(career);
+  next.trainingPoints -= cost;
+  next.attributes[key] = currentVal + 1;
+  return next;
+}
+
+export function buyOrEquipShopItem(career: CareerState, itemId: string): CareerState {
+  const item = SHOP_ITEMS.find((i) => i.id === itemId);
+  if (!item) return career;
+
+  const next: CareerState = cloneCareer(career);
+  const owned = next.ownedItemIds.includes(item.id);
+  if (!owned) {
+    if (next.coins < item.price) return career;
+    next.coins -= item.price;
+    next.ownedItemIds.push(item.id);
+
+    // Purchasing lifestyle/luxury items boosts your InstaPitch & KickTok clout + posts to your feed!
+    if (item.followerBonus && item.followerBonus > 0) {
+      addSocialFollowers(next, item.followerBonus, { insta: 0.55, kick: 0.25, chirp: 0.1, tube: 0.1 });
+    }
+    if (item.price >= 200) {
+      next.feed = [
+        {
+          id: `shop_${item.id}_${Date.now()}`,
+          author: `${next.profile.name} · InstaPitch`,
+          handle: `@${next.profile.name.toLowerCase().replace(/\s+/g, '')}`,
+          role: 'fan' as const,
+          body: `${item.icon ?? '✨'} Just picked up a brand new ${item.name}!${item.followerBonus ? ` (+${formatCompactCount(item.followerBonus)} new followers across socials!)` : ''}`,
+          matchTag: 'LIFESTYLE FLEX',
+          createdAtRound: next.currentRound,
+          season: next.season,
+        },
+        ...next.feed,
+      ].slice(0, 24);
+    }
+  }
+
+  if (item.category === 'boot') {
+    next.profile.bootColor = item.value;
+  } else if (item.category === 'hairStyle') {
+    next.profile.hairStyle = item.value as PlayerProfile['hairStyle'];
+  } else if (item.category === 'hairColor') {
+    next.profile.hairColor = item.value;
+  } else if (item.category === 'home') {
+    next.activeHomeId = item.id;
+  } else if (item.category === 'car') {
+    next.activeRideId = item.id;
+  }
+  return next;
+}
+
+export function replyToFeedPost(career: CareerState, postId: string, replyId: string): CareerState {
+  const next: CareerState = cloneCareer(career);
+  const post = next.feed.find((p) => p.id === postId);
+  if (!post || post.selectedReply || !post.replyOptions) return career;
+  const opt = post.replyOptions.find((o) => o.id === replyId);
+  if (!opt) return career;
+
+  post.selectedReply = opt.text;
+  addSocialFollowers(next, opt.followerBonus, { insta: 0.2, kick: 0.2, chirp: 0.45, tube: 0.15 });
+  return next;
+}
+
+export function updatePlayerProfile(
+  career: CareerState,
+  patch: Partial<Pick<PlayerProfile, 'name' | 'number' | 'nationality'>>,
+): CareerState {
+  const next: CareerState = cloneCareer(career);
+  if (typeof patch.name === 'string') {
+    const clean = patch.name.trim().slice(0, 18);
+    if (clean.length > 0) next.profile.name = clean;
+  }
+  if (typeof patch.nationality === 'string') {
+    const clean = patch.nationality.trim().slice(0, 24);
+    if (clean.length > 0) next.profile.nationality = clean;
+  }
+  if (typeof patch.number === 'number' && Number.isFinite(patch.number)) {
+    next.profile.number = Math.max(1, Math.min(99, Math.round(patch.number)));
+  }
+  return next;
+}
+
+export function saveCareer(career: CareerState): void {
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      window.localStorage.setItem(CAREER_STORAGE_KEY, JSON.stringify(career));
+    }
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function loadCareer(): CareerState | null {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return null;
+    const raw = window.localStorage.getItem(CAREER_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as CareerState;
+    if (
+      !parsed ||
+      parsed.saveVersion !== CAREER_SAVE_VERSION ||
+      !parsed.leagues?.div1 ||
+      !parsed.attributes
+    ) {
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+export function clearSavedCareer(): void {
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      window.localStorage.removeItem(CAREER_STORAGE_KEY);
+    }
+  } catch {
+    // Ignore
+  }
+}

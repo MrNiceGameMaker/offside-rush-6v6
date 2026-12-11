@@ -1,0 +1,432 @@
+import React from 'react';
+import { getOpponentTierProfile, HOME_CLUB, OPPONENT_TIERS } from '../engine/constants';
+import { ControlState, MatchMode, MatchPhase, OpponentTier } from '../engine/types';
+
+export interface HudSnapshot {
+  mode: MatchMode;
+  userTier: OpponentTier;
+  homeTier: OpponentTier;
+  opponentTier: OpponentTier;
+  phase: MatchPhase;
+  phaseTimer: number;
+  half: 1 | 2;
+  clockSec: number;
+  addedTimeSec: number;
+  homeScore: number;
+  awayScore: number;
+  actionLabel: ControlState['actionLabel'];
+  isShooting: boolean;
+  shotPower: number;
+  userRating: number;
+  userStamina: number;
+  lastScorerName: string | null;
+  lastGoalByUser?: boolean;
+  lastGoalKind?:
+    | 'normal'
+    | 'power'
+    | 'header'
+    | 'bicycle'
+    | 'hattrick'
+    | 'clutch_winner'
+    | 'clutch_equalizer';
+  lastGoalCount?: number;
+  venueName?: string;
+  subBannerText?: string | null;
+  userSubbedOff?: boolean;
+  homeShort?: string;
+  homeColor?: string;
+  awayShort?: string;
+  awayColor?: string;
+  isCareerMatch?: boolean;
+}
+
+interface MatchHudProps {
+  hud: HudSnapshot;
+  muted: boolean;
+  paused?: boolean;
+  isFullscreen?: boolean;
+  showTouchControls: boolean;
+  holdThresholdMs: number;
+  calibrationOpen: boolean;
+  onToggleMute: () => void;
+  onTogglePause?: () => void;
+  onToggleFullscreen?: () => void;
+  onToggleCalibration: () => void;
+  onToggleTouchControls: () => void;
+  onChangeHoldThreshold: (ms: number) => void;
+  onSelectUserTier: (tier: OpponentTier) => void;
+  onSelectHomeTier: (tier: OpponentTier) => void;
+  onSelectTier: (tier: OpponentTier) => void;
+  onRestart: () => void;
+  onReturnTitle: () => void;
+  benchSpeed?: 1 | 3;
+  onToggleBenchSpeed?: () => void;
+  onSkipToFulltime?: () => void;
+}
+
+const TIERS: OpponentTier[] = [1, 2, 3, 4, 5];
+
+function formatClock(sec: number): string {
+  const s = Math.ceil(Math.max(0, sec));
+  const mins = Math.floor(s / 60);
+  const rem = s % 60;
+  return `${mins}:${rem.toString().padStart(2, '0')}`;
+}
+
+export const MatchHud: React.FC<MatchHudProps> = ({
+  hud,
+  muted,
+  paused = false,
+  isFullscreen = false,
+  showTouchControls,
+  holdThresholdMs,
+  calibrationOpen,
+  onToggleMute,
+  onTogglePause,
+  onToggleFullscreen,
+  onToggleCalibration,
+  onToggleTouchControls,
+  onChangeHoldThreshold,
+  onSelectUserTier,
+  onSelectHomeTier,
+  onSelectTier,
+  benchSpeed = 3,
+  onToggleBenchSpeed,
+  onSkipToFulltime,
+}) => {
+  const awayClub = getOpponentTierProfile(hud.opponentTier);
+  const homeShort = hud.homeShort ?? HOME_CLUB.short;
+  const homeColor = hud.homeColor ?? HOME_CLUB.primary;
+  const awayShort = hud.awayShort ?? awayClub.clubShort;
+  const awayColor = hud.awayColor ?? awayClub.primary;
+
+  return (
+    <div className="hud-layer">
+      <div className="hud-top">
+        <div className="scoreboard">
+          <div className="team-pill home">
+            <span className="team-dot" style={{ backgroundColor: homeColor }} />
+            <span>{homeShort}</span>
+            <strong>{hud.homeScore}</strong>
+          </div>
+          <div className="clock-pill">
+            <span
+              className="half-tag"
+              style={hud.addedTimeSec > 0 ? { color: '#facc15', fontWeight: 900 } : undefined}
+            >
+              {hud.addedTimeSec > 0
+                ? '+ET'
+                : hud.mode === 'trial'
+                  ? 'TRIAL'
+                  : hud.half === 1
+                    ? '1ST'
+                    : '2ND'}
+            </span>
+            <span
+              className="clock-time"
+              style={hud.addedTimeSec > 0 ? { color: '#fde047' } : undefined}
+            >
+              {hud.addedTimeSec > 0
+                ? `+${formatClock(hud.addedTimeSec)}`
+                : formatClock(hud.clockSec)}
+            </span>
+          </div>
+          <div className="team-pill away">
+            <strong>{hud.awayScore}</strong>
+            <span>{awayShort}</span>
+            <span className="team-dot" style={{ backgroundColor: awayColor }} />
+          </div>
+        </div>
+
+        <div className="hud-actions">
+          {!hud.isCareerMatch && (
+            <div className="hud-tier-bar" title="Switch Opponent Level">
+              {TIERS.map((t) => (
+                <button
+                  key={t}
+                  type="button"
+                  className={`hud-tier-pill ${hud.opponentTier === t ? 'active' : ''}`}
+                  style={
+                    hud.opponentTier === t
+                      ? { backgroundColor: OPPONENT_TIERS[t].primary, color: '#ffffff' }
+                      : undefined
+                  }
+                  onClick={() => onSelectTier(t)}
+                >
+                  L{t}
+                </button>
+              ))}
+            </div>
+          )}
+          <div className="rating-pill" title="Attack Direction">
+            {hud.half === 1 ? 'ATK →' : '← ATK'}
+          </div>
+          <div className="rating-pill" title="Stamina">
+            STA{' '}
+            <strong style={{ color: hud.userStamina < 30 ? '#ef4444' : hud.userStamina < 60 ? '#facc15' : '#4ade80' }}>
+              {Math.round(hud.userStamina)}%
+            </strong>
+          </div>
+          <div className="rating-pill" title="Live Match Rating">
+            RTG <strong>{hud.userRating.toFixed(1)}</strong>
+          </div>
+          <button type="button" className="hud-icon-btn" onClick={onToggleMute} title="Toggle Sound">
+            {muted ? 'Muted' : 'SFX'}
+          </button>
+          {onToggleFullscreen && (
+            <button
+              type="button"
+              className="hud-icon-btn"
+              onClick={onToggleFullscreen}
+              title="Fullscreen & Landscape"
+            >
+              {isFullscreen ? 'Exit FS' : '⛶ Full'}
+            </button>
+          )}
+          <button
+            type="button"
+            className="hud-icon-btn"
+            onClick={onToggleCalibration}
+            title="Calibrate Controls"
+          >
+            {holdThresholdMs}ms
+          </button>
+          {onTogglePause && (
+            <button
+              type="button"
+              className="hud-icon-btn"
+              style={{ borderColor: '#facc15', color: '#fde047' }}
+              onClick={onTogglePause}
+              title="Pause Match"
+            >
+              {paused ? '▶ Play' : '⏸ Pause'}
+            </button>
+          )}
+        </div>
+      </div>
+
+      {paused && hud.phase !== 'fulltime' && (
+        <div className="overlay-backdrop" style={{ zIndex: 45, pointerEvents: 'auto' }}>
+          <div className="overlay-card" style={{ maxWidth: 400, textAlign: 'center' }}>
+            <span className="eyebrow">MATCH PAUSED</span>
+            <h2 style={{ margin: '8px 0 4px', fontStyle: 'italic' }}>
+              {homeShort} {hud.homeScore} – {hud.awayScore} {awayShort}
+            </h2>
+            <p className="career-muted" style={{ marginBottom: 16 }}>
+              {hud.addedTimeSec > 0
+                ? `+ET +${formatClock(hud.addedTimeSec)}`
+                : `${hud.half === 1 ? '1st Half' : '2nd Half'} · ${formatClock(hud.clockSec)} remaining`}
+            </p>
+            <div className="cta-row" style={{ flexDirection: 'column', gap: 10 }}>
+              <button type="button" className="primary-btn" onClick={onTogglePause}>
+                ▶ Resume Match
+              </button>
+              <div style={{ display: 'flex', gap: 8, justifyContent: 'center' }}>
+                <button type="button" className="secondary-btn compact-btn" onClick={onToggleMute}>
+                  {muted ? 'Unmute SFX' : 'Mute SFX'}
+                </button>
+                {onToggleFullscreen && (
+                  <button
+                    type="button"
+                    className="secondary-btn compact-btn"
+                    onClick={onToggleFullscreen}
+                  >
+                    {isFullscreen ? 'Exit Fullscreen' : '⛶ Fullscreen'}
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {calibrationOpen && (
+        <div className="calibration-panel">
+          <div className="cal-row">
+            <span>
+              My Player Level: <strong>Lv {hud.userTier}</strong>
+            </span>
+            <div className="tier-buttons">
+              {TIERS.map((t) => (
+                <button
+                  key={t}
+                  type="button"
+                  className={`tier-btn mini ${hud.userTier === t ? 'active' : ''}`}
+                  style={hud.userTier === t ? { borderColor: '#facc15' } : undefined}
+                  onClick={() => onSelectUserTier(t)}
+                >
+                  {t}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="cal-row">
+            <span>
+              My Team Level: <strong>Lv {hud.homeTier}</strong>
+            </span>
+            <div className="tier-buttons">
+              {TIERS.map((t) => (
+                <button
+                  key={t}
+                  type="button"
+                  className={`tier-btn mini ${hud.homeTier === t ? 'active' : ''}`}
+                  style={hud.homeTier === t ? { borderColor: '#22c55e' } : undefined}
+                  onClick={() => onSelectHomeTier(t)}
+                >
+                  {t}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="cal-row">
+            <label htmlFor="threshold-slider">
+              Pass / Shoot Hold Threshold: <strong>{holdThresholdMs} ms</strong>
+            </label>
+            <input
+              id="threshold-slider"
+              type="range"
+              min={120}
+              max={260}
+              step={10}
+              value={holdThresholdMs}
+              onChange={(e) => onChangeHoldThreshold(Number(e.target.value))}
+            />
+          </div>
+          <div className="cal-row inline">
+            <span>Touch Controls Overlay</span>
+            <button type="button" className="hud-icon-btn" onClick={onToggleTouchControls}>
+              {showTouchControls ? 'On' : 'Off'}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {hud.subBannerText && hud.phase === 'playing' && (
+        <div
+          style={{
+            position: 'absolute',
+            top: 56,
+            left: '50%',
+            transform: 'translateX(-50%)',
+            padding: '6px 14px',
+            borderRadius: 999,
+            background: 'rgba(8, 12, 22, 0.9)',
+            border: '2px solid #38bdf8',
+            color: '#fef08a',
+            fontWeight: 800,
+            fontSize: '0.82rem',
+            zIndex: 24,
+            pointerEvents: 'none',
+          }}
+        >
+          {hud.subBannerText}
+        </div>
+      )}
+
+      {hud.phase === 'countdown' && (
+        <div className="countdown-overlay">
+          <div className="countdown-number">{Math.max(1, Math.ceil(hud.phaseTimer))}</div>
+          <div className="countdown-attack-banner">
+            {hud.half === 1
+              ? 'YOU ATTACK RIGHT  ▶▶'
+              : '◀◀  YOU ATTACK LEFT (SIDES SWAPPED!)'}
+          </div>
+          <div className="countdown-sub">
+            {hud.venueName ? `🏟 ${hud.venueName} · ` : ''}
+            Your team has blue triangles (▼) · You are gold (▼)
+          </div>
+        </div>
+      )}
+
+      {hud.phase === 'goal_scored' &&
+        (hud.lastGoalByUser ? (
+          (() => {
+            const kind = hud.lastGoalKind ?? 'normal';
+            const artSrc =
+              kind === 'clutch_winner' || kind === 'clutch_equalizer' || kind === 'hattrick'
+                ? './assets/manga-hattrick.jpg'
+                : kind === 'bicycle'
+                  ? './assets/manga-bicycle.jpg'
+                  : './assets/manga-goal.jpg';
+            const headline =
+              kind === 'clutch_winner'
+                ? 'LAST-SECOND WINNER!!'
+                : kind === 'clutch_equalizer'
+                  ? 'CLUTCH EQUALIZER!!'
+                  : kind === 'hattrick'
+                    ? 'HAT-TRICK!!'
+                    : kind === 'bicycle'
+                      ? 'OVERHEAD MIRACLE!!'
+                      : kind === 'header'
+                        ? 'BULLET HEADER!!'
+                        : kind === 'power'
+                          ? 'BOOM!!'
+                          : 'GOOOAL!!';
+            const subline =
+              kind === 'clutch_winner'
+                ? `⚡ BUZZER-BEATER VICTORY GOAL!! THE ARENA ERUPTS!! · ${hud.lastScorerName ?? 'YOU'}`
+                : kind === 'clutch_equalizer'
+                  ? `🔥 DRAMATIC FINAL-SECONDS EQUALIZER!! · ${hud.lastScorerName ?? 'YOU'}`
+                  : kind === 'hattrick'
+                    ? `🔥 ${hud.lastGoalCount ?? 3} GOALS — UNSTOPPABLE!! · ${hud.lastScorerName ?? 'YOU'}`
+                    : kind === 'bicycle'
+                      ? `⚡ ACROBATIC BICYCLE SCREAMER!! · ${hud.lastScorerName ?? 'YOU'}`
+                      : kind === 'header'
+                        ? `💥 DOMINANT AERIAL FINISH!! · ${hud.lastScorerName ?? 'YOU'}`
+                        : kind === 'power'
+                          ? `🔥 GREEN-ZONE ROCKET!! · ${hud.lastScorerName ?? 'YOU'}`
+                          : `⚽ ${hud.lastScorerName ?? 'YOU'} FINDS THE NET!!`;
+            return (
+              <div className={`manga-goal-splash kind-${kind}`}>
+                <div className="manga-panel-frame">
+                  <img src={artSrc} alt={headline} className="manga-panel-img" />
+                  <div className="manga-panel-scrim" />
+                  <div className="manga-panel-caption">
+                    <div className="manga-shout">{headline}</div>
+                    <div className="manga-sub">{subline}</div>
+                  </div>
+                </div>
+              </div>
+            );
+          })()
+        ) : (
+          <div className="banner-center goal-banner">
+            <div className="banner-kicker">GOAL!</div>
+            <div className="banner-sub">{hud.lastScorerName ?? 'Goal scored'}</div>
+          </div>
+        ))}
+
+      {hud.phase === 'halftime' && (
+        <div className="banner-center">
+          <div className="banner-kicker">HALF TIME</div>
+          <div className="banner-sub">Second half starting...</div>
+        </div>
+      )}
+
+      {hud.userSubbedOff && hud.phase !== 'fulltime' && (
+        <div className="bench-spectate-bar">
+          <div className="bench-spectate-title">🪑 SUBBED OFF — WATCHING FROM THE BENCH</div>
+          <div className="bench-spectate-actions">
+            {onToggleBenchSpeed && (
+              <button type="button" className="bench-btn speed-btn" onClick={onToggleBenchSpeed}>
+                {benchSpeed === 3 ? '⏩ 3x Speed (Tap for 1x)' : '▶ 1x Speed (Tap for 3x)'}
+              </button>
+            )}
+            {onSkipToFulltime && (
+              <button type="button" className="bench-btn skip-btn" onClick={onSkipToFulltime}>
+                ⏭ Skip to Full Time
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {!showTouchControls && hud.phase === 'playing' && !hud.userSubbedOff && (
+        <div className={`desktop-action-pill ${hud.isShooting ? 'shooting' : ''}`}>
+          <span className="keycap">SPACE</span>
+          <span className="action-text">{hud.actionLabel}</span>
+        </div>
+      )}
+    </div>
+  );
+};
