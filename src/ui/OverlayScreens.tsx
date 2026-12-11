@@ -52,7 +52,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
             <span>
               {hasCareerSave && careerLabel
                 ? careerLabel
-                : 'Witness MaraPele’s 6-0 farewell, create your 16-year-old wonderkid, and conquer all 4 divisions.'}
+                : 'Create your striker, live your 200 OVR World Cup farewell dream, then climb from Age 16 in Division 4 to Legend.'}
             </span>
           </div>
           <button type="button" className="primary-btn hero-play-btn" onClick={onCareer}>

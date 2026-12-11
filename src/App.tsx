@@ -131,10 +131,16 @@ function toClubVisual(
   };
 }
 
-function buildMaraPeleMatchConfig(holdMs: number): Partial<MatchConfig> {
+function buildFarewellDreamMatchConfig(
+  profile: PlayerProfile,
+  holdMs: number,
+): Partial<MatchConfig> {
   const homeKit: MatchClubVisual = {
     name: 'Legends XI',
     short: 'LGD',
+    leagueId: 'div1',
+    venueName: 'World Cup Mega-Dome',
+    venueSeed: 77,
     primary: '#facc15',
     stripe: '#fef08a',
     shorts: '#0f172a',
@@ -144,6 +150,9 @@ function buildMaraPeleMatchConfig(holdMs: number): Partial<MatchConfig> {
   const awayKit: MatchClubVisual = {
     name: 'World Rivals',
     short: 'WRL',
+    leagueId: 'div1',
+    venueName: 'World Cup Mega-Dome',
+    venueSeed: 77,
     primary: '#0f172a',
     stripe: '#ef4444',
     shorts: '#f8fafc',
@@ -165,12 +174,12 @@ function buildMaraPeleMatchConfig(holdMs: number): Partial<MatchConfig> {
     awayRosterNames: getClubRosterNames('cobalt_rovers'),
     userAttrs: createMaraPeleAttributes(),
     userProfile: {
-      name: 'MaraPele',
-      number: 10,
-      bootColor: '#facc15',
-      hairColor: '#0f172a',
-      hairStyle: 'band',
-      skinTone: '#d99b6c',
+      name: profile.name,
+      number: profile.number,
+      bootColor: profile.bootColor,
+      hairColor: profile.hairColor,
+      hairStyle: profile.hairStyle,
+      skinTone: profile.skinTone,
     },
   };
 }
@@ -271,6 +280,7 @@ export const App: React.FC = () => {
   const touchActionRef = useRef<boolean>(false);
 
   const [career, setCareer] = useState<CareerState | null>(() => loadCareer());
+  const [draftProfile, setDraftProfile] = useState<PlayerProfile | null>(null);
   const careerRef = useRef<CareerState | null>(career);
   careerRef.current = career;
   const [screen, setScreen] = useState<AppScreen>(() =>
@@ -302,14 +312,16 @@ export const App: React.FC = () => {
     saveCareer(next);
   }, []);
 
-  const startMaraPeleFinale = useCallback(() => {
-    const nextState = createMatchState('trial', buildMaraPeleMatchConfig(holdThresholdMs));
+  const startFarewellFinale = useCallback(() => {
+    const prof = draftProfile ?? careerRef.current?.profile;
+    if (!prof) return;
+    const nextState = createMatchState('trial', buildFarewellDreamMatchConfig(prof, holdThresholdMs));
     nextState.phase = 'countdown';
     nextState.phaseTimer = 3.0;
     nextState.trialPrompt = {
       step: 'move_and_call',
       visible: true,
-      text: 'You are MaraPele (200/200 OVR)! Score & lift the Cup!',
+      text: `You are ${prof.name} (200/200 OVR)! Score & lift the World Cup!`,
     };
     matchContextRef.current = 'marapele_finale';
     careerAppliedRef.current = false;
@@ -320,7 +332,7 @@ export const App: React.FC = () => {
     setCalibrationOpen(false);
     saveActiveMatch('marapele_finale', nextState);
     setScreen('match');
-  }, [holdThresholdMs]);
+  }, [draftProfile, holdThresholdMs]);
 
   const startLeagueMatch = useCallback(
     (c: CareerState) => {
@@ -350,22 +362,32 @@ export const App: React.FC = () => {
     if (career) {
       setScreen('career');
     } else {
-      // Brand new player -> start with MaraPele's legendary retirement montage!
-      stateRef.current = createMatchState('trial', buildMaraPeleMatchConfig(holdThresholdMs));
-      setScreen('marapele_montage');
+      // Brand new player -> start directly in the Manga Character Creator!
+      setScreen('character_creator');
     }
-  }, [career, holdThresholdMs]);
+  }, [career]);
 
   const handleCompleteCharacterCreation = useCallback(
     (profile: PlayerProfile) => {
-      const created = createNewCareer(profile.name, profile);
-      created.trialCompleted = true;
-      created.trialSummary = `Witnessed MaraPele's 6-0 Cup farewell before joining Harbor FC at age 16.`;
-      commitCareer(created);
-      setScreen('debut_newspaper');
+      setDraftProfile(profile);
+      stateRef.current = createMatchState('trial', buildFarewellDreamMatchConfig(profile, holdThresholdMs));
+      setScreen('marapele_montage');
     },
-    [commitCareer],
+    [holdThresholdMs],
   );
+
+  const handleWakeUpFromDream = useCallback(() => {
+    const prof = draftProfile;
+    if (!prof) {
+      setScreen('character_creator');
+      return;
+    }
+    const created = createNewCareer(prof.name, prof);
+    created.trialCompleted = true;
+    created.trialSummary = `Dreamed of retiring as a 200 OVR World Cup legend — now starting at Harbor FC at age 16.`;
+    commitCareer(created);
+    setScreen('debut_newspaper');
+  }, [draftProfile, commitCareer]);
 
   // Handle full time for both MaraPele finale & league/cup matches
   useEffect(() => {
@@ -780,14 +802,15 @@ export const App: React.FC = () => {
         />
       )}
 
-      {screen === 'marapele_montage' && (
-        <MaraPeleMontage onStartFinale={startMaraPeleFinale} />
+      {screen === 'marapele_montage' && draftProfile && (
+        <MaraPeleMontage profile={draftProfile} onStartFinale={startFarewellFinale} />
       )}
 
-      {screen === 'marapele_press' && finalStats && (
+      {screen === 'marapele_press' && finalStats && (draftProfile || career?.profile) && (
         <MaraPelePressScreen
+          profile={(draftProfile ?? career!.profile)!}
           stats={finalStats}
-          onContinue={() => setScreen('character_creator')}
+          onContinue={handleWakeUpFromDream}
         />
       )}
 
@@ -817,9 +840,10 @@ export const App: React.FC = () => {
           onInstallApp={handleInstallApp}
           onUpdateApp={handleUpdateApp}
           onResetCareer={() => {
-            if (window.confirm('Reset your career save? This will replay MaraPele’s farewell intro.')) {
+            if (window.confirm('Reset your career save and create a new player?')) {
               clearSavedCareer();
               setCareer(null);
+              setDraftProfile(null);
               setScreen('title');
             }
           }}
