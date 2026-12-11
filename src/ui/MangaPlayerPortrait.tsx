@@ -113,6 +113,88 @@ const SKIN_SEEDS_BY_STYLE: Record<Player['hairStyle'], Array<[number, number]>> 
   ],
 };
 
+interface HeadExcludeEllipse {
+  cx: number;
+  cy: number;
+  rx: number;
+  ry: number;
+}
+
+interface HeadSkinConfig {
+  /** Normalized bounding box covering face + forehead pockets between bangs + both full ears */
+  x0: number;
+  x1: number;
+  y0: number;
+  y1: number;
+  /** Optional curved top cutoff yMin(nx) (e.g. strictly below the gold headband on 'band') */
+  topCutoff?: (nx: number) => number;
+  /** Tight exclusion ellipses protecting eyes (gold/cyan irises & sclera) and white teeth */
+  exclude: HeadExcludeEllipse[];
+}
+
+const HEAD_SKIN_CONFIG: Record<Player['hairStyle'], HeadSkinConfig> = {
+  spiky: {
+    x0: 0.36,
+    x1: 0.65,
+    y0: 0.16,
+    y1: 0.4,
+    exclude: [
+      { cx: 0.425, cy: 0.264, rx: 0.038, ry: 0.019 },
+      { cx: 0.536, cy: 0.246, rx: 0.04, ry: 0.019 },
+    ],
+  },
+  band: {
+    x0: 0.32,
+    x1: 0.72,
+    y0: 0.275,
+    y1: 0.49,
+    topCutoff: (nx: number) => 0.281 + 0.92 * (nx - 0.5) * (nx - 0.5),
+    exclude: [
+      { cx: 0.422, cy: 0.362, rx: 0.044, ry: 0.02 },
+      { cx: 0.58, cy: 0.362, rx: 0.044, ry: 0.02 },
+      { cx: 0.502, cy: 0.453, rx: 0.066, ry: 0.017 },
+    ],
+  },
+  swept: {
+    x0: 0.42,
+    x1: 0.82,
+    y0: 0.2,
+    y1: 0.47,
+    exclude: [
+      { cx: 0.542, cy: 0.302, rx: 0.046, ry: 0.019 },
+      { cx: 0.704, cy: 0.312, rx: 0.044, ry: 0.019 },
+    ],
+  },
+  floppy: {
+    x0: 0.55,
+    x1: 0.79,
+    y0: 0.16,
+    y1: 0.35,
+    exclude: [
+      { cx: 0.648, cy: 0.242, rx: 0.033, ry: 0.019 },
+      { cx: 0.728, cy: 0.258, rx: 0.031, ry: 0.018 },
+      { cx: 0.665, cy: 0.3, rx: 0.036, ry: 0.016 },
+    ],
+  },
+  buzz: {
+    x0: 0.25,
+    x1: 0.58,
+    y0: 0.15,
+    y1: 0.4,
+    exclude: [
+      { cx: 0.324, cy: 0.268, rx: 0.036, ry: 0.017 },
+      { cx: 0.454, cy: 0.258, rx: 0.039, ry: 0.017 },
+      { cx: 0.415, cy: 0.348, rx: 0.054, ry: 0.017 },
+    ],
+  },
+};
+
+function isInsideEllipse(nx: number, ny: number, e: HeadExcludeEllipse): boolean {
+  const dx = (nx - e.cx) / e.rx;
+  const dy = (ny - e.cy) / e.ry;
+  return dx * dx + dy * dy <= 1;
+}
+
 /**
  * Hand-tuned 3-tone Japanese anime studio skin palettes (Shadow -> Midtone -> Highlight).
  * Guarantees natural, warm, heroic skin tones from Fair porcelain all the way to rich Deep brown/Black skin!
@@ -220,6 +302,8 @@ function buildChromaAndSkinMasks(
   const total = w * h;
   const rawHair = new Float32Array(total);
   const skinEligible = new Uint8Array(total);
+  const headSkinEligible = new Uint8Array(total);
+  const headCfg = HEAD_SKIN_CONFIG[hairStyle] ?? HEAD_SKIN_CONFIG.spiky;
 
   for (let p = 0; p < total; p++) {
     const idx = p * 4;
@@ -259,6 +343,34 @@ function buildChromaAndSkinMasks(
         skinEligible[p] = 1;
       }
     }
+
+    // 3. HEAD-ZONE AUTO-INCLUSION (catches isolated forehead pockets between bangs,
+    //    eyebrow arches, and upper ear lobes cut off from cheek flood-fill by hair/ink lines!)
+    const px = p % w;
+    const py = (p - px) / w;
+    const nx = px / w;
+    const ny = py / h;
+    if (nx >= headCfg.x0 && nx <= headCfg.x1 && ny >= headCfg.y0 && ny <= headCfg.y1) {
+      const topCut = headCfg.topCutoff ? headCfg.topCutoff(nx) : headCfg.y0;
+      if (ny >= topCut) {
+        let excluded = false;
+        for (let ei = 0; ei < headCfg.exclude.length; ei++) {
+          if (isInsideEllipse(nx, ny, headCfg.exclude[ei])) {
+            excluded = true;
+            break;
+          }
+        }
+        if (!excluded && rawHair[p] < 0.32 && lum >= 0.14) {
+          const notWhite = !(val > 0.88 && sat < 0.06 && r - b < 8);
+          const notGoldBand = !(hairStyle === 'band' && ny < topCut + 0.022 && hue >= 36 && sat > 0.34);
+          // Allow slight warm/pink bounce light right between magenta hair bangs
+          const warmHead = r >= g - 1 && r - b >= 6 && g >= b - 10 && hue <= 45;
+          if (skinEligible[p] === 1 || (warmHead && notWhite && notGoldBand && sat >= 0.06 && sat <= 0.72)) {
+            headSkinEligible[p] = 1;
+          }
+        }
+      }
+    }
   }
 
   // Dilate hairMask by 1px to absorb any JPEG anti-aliased pink border
@@ -279,12 +391,20 @@ function buildChromaAndSkinMasks(
     }
   }
 
-  // Connected Flood-Fill from interior skin seeds!
+  // Connected Flood-Fill from interior skin seeds + head-zone auto-included pockets!
   const seeds = SKIN_SEEDS_BY_STYLE[hairStyle] ?? SKIN_SEEDS_BY_STYLE.spiky;
   const rawSkin = new Uint8Array(total);
   const queue = new Int32Array(total);
   let qHead = 0;
   let qTail = 0;
+
+  // Seed all verified head-zone skin pockets (forehead between bangs, brows, upper ears)
+  for (let p = 0; p < total; p++) {
+    if (headSkinEligible[p]) {
+      rawSkin[p] = 1;
+      queue[qTail++] = p;
+    }
+  }
 
   for (const [sx, sy] of seeds) {
     const cx = Math.floor(sx * w);
@@ -305,6 +425,18 @@ function buildChromaAndSkinMasks(
     }
   }
 
+  const canFill = (np: number): boolean => {
+    if (!skinEligible[np] || rawSkin[np]) return false;
+    if (headCfg.topCutoff) {
+      const fx = (np % w) / w;
+      const fy = ((np - (np % w)) / w) / h;
+      if (fx >= headCfg.x0 - 0.02 && fx <= headCfg.x1 + 0.02 && fy < headCfg.topCutoff(fx)) {
+        return false;
+      }
+    }
+    return true;
+  };
+
   while (qHead < qTail) {
     const curr = queue[qHead++];
     const cx = curr % w;
@@ -315,19 +447,19 @@ function buildChromaAndSkinMasks(
     const n1 = curr + 1;
     const n2 = curr - w;
     const n3 = curr + w;
-    if (skinEligible[n0] && !rawSkin[n0]) {
+    if (canFill(n0)) {
       rawSkin[n0] = 1;
       queue[qTail++] = n0;
     }
-    if (skinEligible[n1] && !rawSkin[n1]) {
+    if (canFill(n1)) {
       rawSkin[n1] = 1;
       queue[qTail++] = n1;
     }
-    if (skinEligible[n2] && !rawSkin[n2]) {
+    if (canFill(n2)) {
       rawSkin[n2] = 1;
       queue[qTail++] = n2;
     }
-    if (skinEligible[n3] && !rawSkin[n3]) {
+    if (canFill(n3)) {
       rawSkin[n3] = 1;
       queue[qTail++] = n3;
     }
@@ -378,7 +510,7 @@ function loadPortraitSource(
   targetW: number,
   targetH: number,
 ): Promise<CachedPortrait> {
-  const key = `${url}_${hairStyle}_v2`;
+  const key = `${url}_${hairStyle}_v3`;
   const cached = portraitCache.get(key);
   if (cached) return Promise.resolve(cached);
 
