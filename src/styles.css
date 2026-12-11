@@ -2226,7 +2226,7 @@ body,
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════════
-   WORLD-CLASS MANGA CHARACTER CREATOR STAGE
+   WORLD-CLASS ZERO-SCROLL MANGA CHARACTER CREATOR STAGE
    ═══════════════════════════════════════════════════════════════════════════════ */
 .creator-manga-screen {
   position: absolute;
@@ -2235,10 +2235,9 @@ body,
   display: flex;
   align-items: center;
   justify-content: center;
-  overflow-y: auto;
-  -webkit-overflow-scrolling: touch;
+  overflow: hidden;
   background: #050814;
-  padding: 14px;
+  padding: clamp(6px, 1.8vh, 18px) clamp(8px, 2vw, 24px);
 }
 
 .creator-stage-bg {
@@ -2264,96 +2263,35 @@ body,
 .creator-manga-shell {
   position: relative;
   z-index: 2;
-  width: 100%;
-  max-width: 960px;
-  max-height: 94%;
-  overflow-y: auto;
-  -webkit-overflow-scrolling: touch;
-  padding: 18px 22px;
+  width: min(96vw, 1020px);
+  height: min(93dvh, 545px);
+  overflow: hidden;
+  padding: clamp(10px, 2vh, 18px) clamp(12px, 2.2vw, 22px);
   border-radius: 16px;
-  background: linear-gradient(155deg, rgba(10, 18, 38, 0.92) 0%, rgba(6, 10, 24, 0.95) 100%);
+  background: linear-gradient(155deg, rgba(10, 18, 38, 0.93) 0%, rgba(6, 10, 24, 0.96) 100%);
   border: 3.5px solid #facc15;
   box-shadow: 10px 10px 0 #050814, 0 0 44px rgba(56, 189, 248, 0.3);
-}
-
-.creator-manga-header {
-  margin-bottom: 12px;
-}
-
-.creator-manga-title {
-  margin: 0;
-  font-family: 'Russo One', 'Chakra Petch', sans-serif;
-  font-size: clamp(1.55rem, 4.2vw, 2.55rem);
-  font-style: italic;
-  letter-spacing: 0.03em;
-  background: linear-gradient(180deg, #ffffff 15%, #bae6fd 70%, #38bdf8 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  filter: drop-shadow(0 4px 0 #070b16);
-}
-
-.creator-manga-grid {
   display: grid;
-  grid-template-columns: 310px 1fr;
-  gap: 20px;
-  align-items: start;
+  grid-template-columns: clamp(175px, 27vw, 295px) minmax(0, 1fr);
+  gap: clamp(12px, 2vw, 22px);
+  align-items: stretch;
 }
 
 .creator-showcase-col {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 10px;
-}
-
-.boots-showcase-card {
-  position: relative;
-  width: 100%;
-  max-width: 320px;
-  height: 112px;
-  border-radius: 12px;
-  overflow: hidden;
-  border: 3px solid #facc15;
-  background: #060a16;
-}
-
-.boots-showcase-canvas {
-  width: 100%;
   height: 100%;
-  object-fit: cover;
-  display: block;
+  min-height: 0;
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
 }
 
-.boots-showcase-tag {
-  position: absolute;
-  left: 10px;
-  bottom: 7px;
-  padding: 2px 8px;
-  border-radius: 6px;
-  background: rgba(5, 8, 20, 0.85);
-  font-size: 0.68rem;
-  font-weight: 900;
-  letter-spacing: 0.1em;
-}
-
-.manga-portrait-stage {
-  width: 100%;
-  max-width: 310px;
-  border-radius: 14px;
-  overflow: hidden;
-  border: 4px solid #070b16;
-  outline: 3px solid #38bdf8;
-  box-shadow: 8px 8px 0 #050814, 0 0 32px rgba(56, 189, 248, 0.35);
-}
-
-/* ── LIVING HOLOGRAPHIC ANIME STRIKER CARD ── */
+/* ── LIVING HOLOGRAPHIC ANIME STRIKER CARD (FILLS FULL LEFT COLUMN) ── */
 @keyframes animeBreathe {
   0%, 100% {
     transform: scale(1.03) translateY(0px);
   }
   50% {
-    transform: scale(1.075) translateY(-5px);
+    transform: scale(1.07) translateY(-4px);
   }
 }
 
@@ -2371,12 +2309,11 @@ body,
 .living-manga-card {
   position: relative;
   width: 100%;
-  max-width: 320px;
-  aspect-ratio: 3 / 4;
-  border-radius: 16px;
+  height: 100%;
+  border-radius: 14px;
   overflow: hidden;
-  border: 4px solid #070b16;
-  outline: 3px solid #facc15;
+  border: 3.5px solid #070b16;
+  outline: 2.5px solid #facc15;
   background: #060a16;
   transition: transform 0.14s ease-out, box-shadow 0.25s ease;
   cursor: pointer;
@@ -2427,9 +2364,9 @@ body,
 
 .living-card-top {
   position: absolute;
-  top: 10px;
-  left: 10px;
-  right: 10px;
+  top: 8px;
+  left: 8px;
+  right: 8px;
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -2438,37 +2375,16 @@ body,
 }
 
 .living-num-badge {
-  padding: 4px 12px;
-  border-radius: 8px;
+  padding: 3px 10px;
+  border-radius: 7px;
   background: rgba(6, 10, 22, 0.9);
   border: 2.5px solid #facc15;
   font-family: 'Russo One', sans-serif;
   font-style: italic;
-  font-size: 1.25rem;
+  font-size: clamp(0.95rem, 2vw, 1.2rem);
   color: #fde047;
   text-shadow: 2px 2px 0 #050814;
   transform: skewX(-8deg);
-}
-
-.living-style-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 4px 9px;
-  border-radius: 999px;
-  background: rgba(6, 10, 22, 0.85);
-  border: 1.5px solid rgba(56, 189, 248, 0.6);
-  font-size: 0.64rem;
-  font-weight: 900;
-  letter-spacing: 0.08em;
-  color: #bae6fd;
-}
-
-.living-dot {
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  border: 1.5px solid #ffffff;
 }
 
 .living-card-footer {
@@ -2476,18 +2392,18 @@ body,
   left: 0;
   right: 0;
   bottom: 0;
-  padding: 26px 14px 12px;
-  background: linear-gradient(180deg, transparent 0%, rgba(5, 8, 20, 0.86) 44%, rgba(5, 8, 20, 0.97) 100%);
+  padding: 20px 12px 10px;
+  background: linear-gradient(180deg, transparent 0%, rgba(5, 8, 20, 0.88) 42%, rgba(5, 8, 20, 0.98) 100%);
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 1px;
   z-index: 4;
   pointer-events: none;
   text-align: left;
 }
 
 .living-kicker {
-  font-size: 0.66rem;
+  font-size: 0.62rem;
   font-weight: 900;
   letter-spacing: 0.14em;
   color: #38bdf8;
@@ -2495,7 +2411,7 @@ body,
 
 .living-name {
   font-family: 'Russo One', 'Chakra Petch', sans-serif;
-  font-size: 1.38rem;
+  font-size: clamp(1rem, 2.2vw, 1.32rem);
   font-style: italic;
   color: #ffffff;
   text-shadow: 3px 3px 0 #050814, 0 0 18px rgba(56, 189, 248, 0.5);
@@ -2506,48 +2422,110 @@ body,
 }
 
 .living-nation {
-  font-size: 0.8rem;
+  font-size: 0.76rem;
   font-weight: 800;
   color: #fde047;
 }
 
-.manga-portrait-svg {
-  display: block;
-  width: 100%;
-  height: auto;
-}
-
+/* ── RIGHT COLUMN: CONSOLE CONTROLS + TOP-RIGHT BOOTS CARD ── */
 .creator-controls-col {
+  height: 100%;
+  min-height: 0;
   display: flex;
   flex-direction: column;
+  justify-content: space-between;
+  gap: clamp(6px, 1.2vh, 12px);
+}
+
+.creator-top-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   gap: 12px;
+}
+
+.creator-title-group {
+  min-width: 0;
+}
+
+.creator-manga-title {
+  margin: 0;
+  font-family: 'Russo One', 'Chakra Petch', sans-serif;
+  font-size: clamp(1.3rem, 3.2vw, 2.2rem);
+  font-style: italic;
+  letter-spacing: 0.03em;
+  line-height: 1.02;
+  background: linear-gradient(180deg, #ffffff 15%, #bae6fd 70%, #38bdf8 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 3px 0 #070b16);
+}
+
+.boots-showcase-card {
+  position: relative;
+  width: clamp(136px, 19vw, 198px);
+  height: clamp(56px, 11vh, 84px);
+  flex-shrink: 0;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 2.5px solid #facc15;
+  background: #060a16;
+}
+
+.boots-showcase-canvas {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.boots-showcase-tag {
+  position: absolute;
+  left: 7px;
+  bottom: 4px;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: rgba(5, 8, 20, 0.88);
+  font-size: 0.58rem;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+}
+
+.creator-identity-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) 76px minmax(0, 1.35fr);
+  gap: 10px;
+  align-items: end;
 }
 
 .manga-field {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 4px;
+  min-width: 0;
 }
 
 .manga-field > span,
 .manga-block-label {
-  font-size: 0.72rem;
+  font-size: clamp(0.62rem, 1.2vh, 0.72rem);
   font-weight: 900;
-  letter-spacing: 0.12em;
+  letter-spacing: 0.1em;
   color: #7dd3fc;
   text-transform: uppercase;
+  white-space: nowrap;
 }
 
 .manga-input,
 .manga-select {
   width: 100%;
-  padding: 10px 12px;
-  border-radius: 9px;
-  border: 2.5px solid rgba(56, 189, 248, 0.45);
-  background: rgba(5, 10, 24, 0.94);
+  padding: clamp(6px, 1.2vh, 10px) 10px;
+  border-radius: 8px;
+  border: 2px solid rgba(56, 189, 248, 0.48);
+  background: rgba(5, 10, 24, 0.95);
   color: #ffffff;
   font-family: 'Chakra Petch', system-ui, sans-serif;
-  font-size: 0.96rem;
+  font-size: clamp(0.82rem, 1.6vh, 0.96rem);
   font-weight: 700;
   outline: none;
   box-shadow: 3px 3px 0 #050814;
@@ -2557,18 +2535,12 @@ body,
 .manga-input:focus,
 .manga-select:focus {
   border-color: #facc15;
-  box-shadow: 3px 3px 0 #050814, 0 0 16px rgba(250, 204, 21, 0.35);
+  box-shadow: 3px 3px 0 #050814, 0 0 14px rgba(250, 204, 21, 0.35);
 }
 
 .manga-input.input-error {
   border-color: #ef4444;
   box-shadow: 3px 3px 0 #050814, 0 0 14px rgba(239, 68, 68, 0.45);
-}
-
-.field-error-msg {
-  color: #fca5a5;
-  font-size: 0.74rem;
-  font-weight: 700;
 }
 
 .manga-select option {
@@ -2579,29 +2551,30 @@ body,
 .manga-section-block {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 5px;
 }
 
 .manga-style-row {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 7px;
 }
 
 .manga-style-btn {
-  padding: 7px 13px;
+  padding: clamp(5px, 1.1vh, 9px) 6px;
   border-radius: 7px;
-  border: 2.5px solid rgba(148, 163, 184, 0.35);
+  border: 2px solid rgba(148, 163, 184, 0.35);
   background: rgba(15, 23, 42, 0.92);
   color: #e2e8f0;
   font-family: 'Chakra Petch', system-ui, sans-serif;
-  font-size: 0.82rem;
+  font-size: clamp(0.72rem, 1.35vw, 0.84rem);
   font-weight: 800;
   font-style: italic;
   text-transform: uppercase;
   transform: skewX(-7deg);
   box-shadow: 3px 3px 0 #050814;
   cursor: pointer;
+  white-space: nowrap;
   transition: transform 0.1s ease, border-color 0.15s ease;
 }
 
@@ -2609,67 +2582,72 @@ body,
   background: linear-gradient(135deg, #38bdf8, #0284c7);
   border-color: #fef08a;
   color: #ffffff;
-  box-shadow: 4px 4px 0 #050814, 0 0 16px rgba(56, 189, 248, 0.55);
+  box-shadow: 4px 4px 0 #050814, 0 0 14px rgba(56, 189, 248, 0.55);
 }
 
-.creator-swatch-grid {
+.creator-palettes-row {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-  gap: 10px;
+  grid-template-columns: 1fr 1.25fr 1fr;
+  gap: 8px;
+}
+
+.palette-card {
+  padding: clamp(6px, 1.1vh, 10px) 10px;
+  border-radius: 10px;
+  background: rgba(5, 10, 24, 0.72);
+  border: 1.5px solid rgba(56, 189, 248, 0.25);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.swatch-row {
+  display: flex;
+  align-items: center;
+  gap: clamp(5px, 0.7vw, 7px);
+  flex-wrap: nowrap;
 }
 
 .manga-dot-btn {
-  width: 30px;
-  height: 30px;
+  width: clamp(21px, 2.2vw, 27px);
+  height: clamp(21px, 2.2vw, 27px);
   border-radius: 50%;
-  border: 3px solid #050814;
+  border: 2.5px solid #050814;
   box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.35), 2px 2px 0 #050814;
   cursor: pointer;
+  flex-shrink: 0;
   transition: transform 0.12s ease;
 }
 
 .manga-dot-btn.active {
   transform: scale(1.16);
-  box-shadow: 0 0 0 3px #facc15, 0 0 14px rgba(250, 204, 21, 0.7);
+  box-shadow: 0 0 0 2.5px #facc15, 0 0 12px rgba(250, 204, 21, 0.75);
 }
 
 .creator-launch-btn {
-  margin-top: 6px;
   width: 100%;
-  padding: 14px 20px !important;
+  flex: 0 0 auto !important;
+  padding: clamp(9px, 1.8vh, 14px) 18px !important;
   font-family: 'Russo One', 'Chakra Petch', sans-serif !important;
-  font-size: 1.02rem !important;
+  font-size: clamp(0.86rem, 1.9vh, 1.05rem) !important;
 }
 
-@media (max-width: 760px) {
-  .creator-manga-grid {
-    grid-template-columns: 1fr;
-  }
-  .manga-portrait-stage {
-    max-width: 240px;
-  }
-}
-
-@media (max-height: 520px) {
+@media (max-height: 480px) {
   .creator-manga-shell {
-    padding: 10px 14px;
+    height: 96dvh;
+    padding: 8px 12px;
+    grid-template-columns: 155px minmax(0, 1fr);
+    gap: 10px;
   }
-  .creator-manga-grid {
-    grid-template-columns: 200px 1fr;
-    gap: 12px;
+  .creator-top-bar .badge-row {
+    display: none;
   }
-  .manga-portrait-stage {
-    max-width: 200px;
+  .boots-showcase-card {
+    width: 124px;
+    height: 48px;
   }
-  .creator-manga-header {
-    margin-bottom: 6px;
-  }
-  .creator-controls-col {
-    gap: 7px;
-  }
-  .manga-input,
-  .manga-select {
-    padding: 6px 9px;
-    font-size: 0.84rem;
+  .manga-dot-btn {
+    width: 19px;
+    height: 19px;
   }
 }

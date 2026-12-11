@@ -26,12 +26,12 @@ const HAIR_STYLES: Array<{ id: Player['hairStyle']; label: string; tag: string }
 
 const HAIR_COLORS = [
   { hex: '#0f172a', label: 'Jet Black' },
-  { hex: '#451a03', label: 'Dark Brown' },
-  { hex: '#b45309', label: 'Auburn' },
+  { hex: '#5c2d16', label: 'Dark Brown' },
+  { hex: '#c2591a', label: 'Auburn' },
   { hex: '#e2e8f0', label: 'Silver' },
   { hex: '#facc15', label: 'Blonde' },
-  { hex: '#dc2626', label: 'Crimson' },
-  { hex: '#2563eb', label: 'Cobalt' },
+  { hex: '#ef4444', label: 'Crimson' },
+  { hex: '#3b82f6', label: 'Cobalt' },
 ];
 
 const BOOT_COLORS = [
@@ -78,66 +78,65 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({ onComplete }
       <div className="manga-halftone-layer" />
 
       <form className="creator-manga-shell" onSubmit={handleSubmit}>
-        <div className="creator-manga-header">
-          <div className="badge-row" style={{ marginBottom: 6 }}>
-            <span className="pill-badge hot-badge">⚡ CREATE YOUR STRIKER</span>
-            <span className="pill-badge cyan-badge">★ BLUE LOCK MANGA EDITION</span>
-          </div>
-          <h1 className="creator-manga-title">BUILD YOUR LEGEND</h1>
+        {/* Left Full-Height Column: Living Anime Striker Portrait */}
+        <div className="creator-showcase-col">
+          <MangaPlayerPortrait
+            name={name}
+            number={number}
+            nationality={nationality}
+            skinTone={skinTone}
+            hairStyle={hairStyle}
+            hairColor={hairColor}
+            bootColor={bootColor}
+          />
         </div>
 
-        <div className="creator-manga-grid">
-          {/* Left Showcase: High-Detail Manga Striker Portrait + Live Recolored Boots */}
-          <div className="creator-showcase-col">
-            <MangaPlayerPortrait
-              name={name}
-              number={number}
-              nationality={nationality}
-              skinTone={skinTone}
-              hairStyle={hairStyle}
-              hairColor={hairColor}
-              bootColor={bootColor}
-            />
+        {/* Right Console Column: Header + Top-Right Boots Card + Zero-Scroll Controls */}
+        <div className="creator-controls-col">
+          <div className="creator-top-bar">
+            <div className="creator-title-group">
+              <div className="badge-row" style={{ marginBottom: 4 }}>
+                <span className="pill-badge hot-badge">⚡ CREATE YOUR STRIKER</span>
+                <span className="pill-badge cyan-badge">★ BLUE LOCK EDITION</span>
+              </div>
+              <h1 className="creator-manga-title">BUILD YOUR LEGEND</h1>
+            </div>
+
+            {/* Live-recoloring Signature Boots card tucked neatly in the top-right corner! */}
             <BootsShowcaseCard bootColor={bootColor} />
           </div>
 
-          {/* Right Panel: Crisp Manga Customization Controls */}
-          <div className="creator-controls-col">
-            <div className="creator-row-2">
-              <label className="manga-field">
-                <span>PLAYER NAME *</span>
-                <input
-                  type="text"
-                  maxLength={18}
-                  value={name}
-                  onChange={(e) => {
-                    setName(e.target.value);
-                    if (nameError && e.target.value.trim()) setNameError(false);
-                  }}
-                  placeholder="Type your name..."
-                  className={`manga-input ${nameError ? 'input-error' : ''}`}
-                  autoFocus
-                />
-                {nameError && (
-                  <small className="field-error-msg">Please enter your player name!</small>
-                )}
-              </label>
-
-              <label className="manga-field">
-                <span>SHIRT NUMBER</span>
-                <input
-                  type="number"
-                  min={1}
-                  max={99}
-                  value={number}
-                  onChange={(e) => setNumber(Number(e.target.value))}
-                  className="manga-input"
-                />
-              </label>
-            </div>
+          <div className="creator-identity-row">
+            <label className="manga-field">
+              <span>PLAYER NAME {nameError ? '— REQUIRED!' : '*'}</span>
+              <input
+                type="text"
+                maxLength={18}
+                value={name}
+                onChange={(e) => {
+                  setName(e.target.value);
+                  if (nameError && e.target.value.trim()) setNameError(false);
+                }}
+                placeholder="Type your name..."
+                className={`manga-input ${nameError ? 'input-error' : ''}`}
+                autoFocus
+              />
+            </label>
 
             <label className="manga-field">
-              <span>COUNTRY / NATIONAL TEAM (ALL WORLD NATIONS)</span>
+              <span>SHIRT #</span>
+              <input
+                type="number"
+                min={1}
+                max={99}
+                value={number}
+                onChange={(e) => setNumber(Number(e.target.value))}
+                className="manga-input"
+              />
+            </label>
+
+            <label className="manga-field">
+              <span>COUNTRY / NATIONAL TEAM</span>
               <select
                 value={nationality}
                 onChange={(e) => setNationality(e.target.value)}
@@ -150,80 +149,80 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({ onComplete }
                 ))}
               </select>
             </label>
+          </div>
 
-            <div className="manga-section-block">
-              <span className="manga-block-label">HAIRSTYLE</span>
-              <div className="manga-style-row">
-                {HAIR_STYLES.map((st) => (
+          <div className="manga-section-block">
+            <span className="manga-block-label">HAIRSTYLE</span>
+            <div className="manga-style-row">
+              {HAIR_STYLES.map((st) => (
+                <button
+                  key={st.id}
+                  type="button"
+                  className={`manga-style-btn ${hairStyle === st.id ? 'active' : ''}`}
+                  onClick={() => setHairStyle(st.id)}
+                >
+                  <span>{st.tag}</span> {st.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="creator-palettes-row">
+            <div className="palette-card">
+              <span className="manga-block-label">SKIN TONE</span>
+              <div className="swatch-row">
+                {SKIN_TONES.map((c) => (
                   <button
-                    key={st.id}
+                    key={c.hex}
                     type="button"
-                    className={`manga-style-btn ${hairStyle === st.id ? 'active' : ''}`}
-                    onClick={() => setHairStyle(st.id)}
-                  >
-                    <span>{st.tag}</span> {st.label}
-                  </button>
+                    title={c.label}
+                    className={`manga-dot-btn ${skinTone === c.hex ? 'active' : ''}`}
+                    style={{ backgroundColor: c.hex }}
+                    onClick={() => setSkinTone(c.hex)}
+                    aria-label={c.label}
+                  />
                 ))}
               </div>
             </div>
 
-            <div className="creator-swatch-grid">
-              <div className="manga-section-block">
-                <span className="manga-block-label">SKIN TONE</span>
-                <div className="swatch-row">
-                  {SKIN_TONES.map((c) => (
-                    <button
-                      key={c.hex}
-                      type="button"
-                      title={c.label}
-                      className={`manga-dot-btn ${skinTone === c.hex ? 'active' : ''}`}
-                      style={{ backgroundColor: c.hex }}
-                      onClick={() => setSkinTone(c.hex)}
-                      aria-label={c.label}
-                    />
-                  ))}
-                </div>
-              </div>
-
-              <div className="manga-section-block">
-                <span className="manga-block-label">HAIR COLOR</span>
-                <div className="swatch-row">
-                  {HAIR_COLORS.map((c) => (
-                    <button
-                      key={c.hex}
-                      type="button"
-                      title={c.label}
-                      className={`manga-dot-btn ${hairColor === c.hex ? 'active' : ''}`}
-                      style={{ backgroundColor: c.hex }}
-                      onClick={() => setHairColor(c.hex)}
-                      aria-label={c.label}
-                    />
-                  ))}
-                </div>
-              </div>
-
-              <div className="manga-section-block">
-                <span className="manga-block-label">SIGNATURE BOOTS</span>
-                <div className="swatch-row">
-                  {BOOT_COLORS.map((c) => (
-                    <button
-                      key={c.hex}
-                      type="button"
-                      title={c.label}
-                      className={`manga-dot-btn ${bootColor === c.hex ? 'active' : ''}`}
-                      style={{ backgroundColor: c.hex }}
-                      onClick={() => setBootColor(c.hex)}
-                      aria-label={c.label}
-                    />
-                  ))}
-                </div>
+            <div className="palette-card">
+              <span className="manga-block-label">HAIR COLOR</span>
+              <div className="swatch-row">
+                {HAIR_COLORS.map((c) => (
+                  <button
+                    key={c.hex}
+                    type="button"
+                    title={c.label}
+                    className={`manga-dot-btn ${hairColor === c.hex ? 'active' : ''}`}
+                    style={{ backgroundColor: c.hex }}
+                    onClick={() => setHairColor(c.hex)}
+                    aria-label={c.label}
+                  />
+                ))}
               </div>
             </div>
 
-            <button type="submit" className="primary-btn creator-launch-btn">
-              ⚡ START MY LEGEND — PLAY FAREWELL DREAM →
-            </button>
+            <div className="palette-card">
+              <span className="manga-block-label">BOOTS COLOR</span>
+              <div className="swatch-row">
+                {BOOT_COLORS.map((c) => (
+                  <button
+                    key={c.hex}
+                    type="button"
+                    title={c.label}
+                    className={`manga-dot-btn ${bootColor === c.hex ? 'active' : ''}`}
+                    style={{ backgroundColor: c.hex }}
+                    onClick={() => setBootColor(c.hex)}
+                    aria-label={c.label}
+                  />
+                ))}
+              </div>
+            </div>
           </div>
+
+          <button type="submit" className="primary-btn creator-launch-btn">
+            ⚡ START MY LEGEND — PLAY FAREWELL DREAM →
+          </button>
         </div>
       </form>
     </div>
