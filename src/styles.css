@@ -5601,3 +5601,348 @@ body,
     overflow: hidden;
   }
 }
+
+/* ═══════════════════════════════════════════════════════════════════════════════
+   28-CLUB ARENA CUP, 16-CLUB CHAMPIONS LEAGUE & OFF-SEASON INTERNATIONAL MODAL
+   ═══════════════════════════════════════════════════════════════════════════════ */
+.tourney-panel-switcher {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+  margin-bottom: 8px;
+}
+
+.tourney-switch-btn {
+  padding: 5px 6px;
+  border-radius: 7px;
+  border: 2px solid rgba(148, 163, 184, 0.28);
+  background: rgba(5, 10, 24, 0.8);
+  color: #94a3b8;
+  font-family: 'Chakra Petch', sans-serif;
+  font-size: 0.72rem;
+  font-weight: 900;
+  text-transform: uppercase;
+  cursor: pointer;
+  transform: skewX(-5deg);
+  transition: transform 0.12s ease, border-color 0.14s ease, background 0.14s ease;
+}
+
+.tourney-switch-btn.active {
+  background: linear-gradient(135deg, #38bdf8, #1d4ed8);
+  border-color: #fef08a;
+  color: #ffffff;
+  box-shadow: 2px 2px 0 #050814;
+}
+
+.tourney-switch-btn.pulse-gold {
+  border-color: #facc15;
+  color: #fde047;
+  box-shadow: 0 0 12px rgba(250, 204, 21, 0.35);
+}
+
+.tourney-switch-btn.pulse-ucl {
+  border-color: #60a5fa;
+  color: #bfdbfe;
+  box-shadow: 0 0 12px rgba(96, 165, 250, 0.45);
+}
+
+.cup-mini-ties-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.cup-mini-ties-grid.cols-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.bracket-match.compact-tie {
+  padding: 3px 6px;
+  font-size: 0.7rem;
+  gap: 1px;
+}
+
+.bracket-match.compact-tie small {
+  font-size: 0.58rem;
+  opacity: 0.75;
+}
+
+.cup-byes-strip {
+  margin-top: 6px;
+  padding: 5px 8px;
+  border-radius: 7px;
+  background: rgba(250, 204, 21, 0.12);
+  border: 1.5px solid rgba(250, 204, 21, 0.45);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.7rem;
+  color: #e2e8f0;
+}
+
+.cup-byes-strip strong {
+  color: #fde047;
+  letter-spacing: 0.04em;
+}
+
+.cup-champ-tag {
+  margin-top: 6px;
+  padding: 4px 7px;
+  border-radius: 6px;
+  background: linear-gradient(135deg, #facc15, #f97316);
+  color: #050814;
+  font-family: 'Russo One', sans-serif;
+  font-size: 0.72rem;
+  text-align: center;
+  border: 2px solid #050814;
+}
+
+.cup-champ-tag.ucl-champ {
+  background: linear-gradient(135deg, #38bdf8, #818cf8);
+  color: #ffffff;
+}
+
+.compact-callout {
+  padding: 14px 12px !important;
+  gap: 5px !important;
+}
+
+.compact-callout p {
+  font-size: 0.76rem !important;
+  margin: 0 !important;
+}
+
+/* Champions League Starry Indigo & Gold Theme */
+.aaa-comic-tag.ucl {
+  background: linear-gradient(135deg, #1d4ed8, #4f46e5);
+  color: #fef08a;
+  border-color: #93c5fd;
+}
+
+.ucl-vs-arena {
+  border-color: rgba(96, 165, 250, 0.6) !important;
+  box-shadow: inset 0 0 28px rgba(37, 99, 235, 0.25);
+}
+
+.ucl-mission {
+  border-color: rgba(96, 165, 250, 0.55) !important;
+  background: rgba(30, 58, 138, 0.32) !important;
+}
+
+.ucl-cta-btn {
+  background: linear-gradient(135deg, #2563eb 0%, #4f46e5 55%, #facc15 100%) !important;
+  color: #ffffff !important;
+}
+
+.ucl-status-strip {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  margin-bottom: 6px;
+  border-radius: 7px;
+  background: rgba(30, 41, 59, 0.78);
+  border: 1.5px solid rgba(96, 165, 250, 0.35);
+  font-size: 0.7rem;
+  color: #cbd5e1;
+}
+
+.ucl-status-strip.qualified {
+  background: rgba(37, 99, 235, 0.28);
+  border-color: #60a5fa;
+  color: #eff6ff;
+}
+
+.bracket-match.ucl-tie {
+  border-color: rgba(96, 165, 250, 0.35);
+}
+
+/* Off-Season National Team Championship Modal */
+.intl-manga-shell {
+  position: relative;
+  z-index: 2;
+  width: min(1040px, 96vw);
+  margin: auto;
+  display: grid;
+  grid-template-columns: clamp(175px, 21vw, 245px) minmax(0, 1fr);
+  gap: clamp(10px, 1.6vw, 18px);
+  align-items: center;
+}
+
+.intl-left-col {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.intl-portrait-box {
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  max-height: 60dvh;
+}
+
+.intl-caps-strip {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 9px;
+  border-radius: 8px;
+  background: rgba(5, 10, 24, 0.9);
+  border: 2px solid rgba(56, 189, 248, 0.45);
+  font-size: 0.72rem;
+  color: #e2e8f0;
+}
+
+.intl-right-col {
+  padding: clamp(12px, 1.8vw, 18px);
+  border-radius: 14px;
+  background:
+    radial-gradient(circle at 86% 14%, rgba(250, 204, 21, 0.2), transparent 46%),
+    linear-gradient(145deg, #0b132b 0%, #0f172a 55%, #172554 100%);
+  border: 4px solid #050814;
+  outline: 3.5px solid #38bdf8;
+  box-shadow: 10px 10px 0 #050814, 0 0 42px rgba(56, 189, 248, 0.35);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 94dvh;
+  animation: mangaPaperSlam 0.34s cubic-bezier(0.18, 0.95, 0.32, 1.12) forwards;
+}
+
+.intl-manga-shell.is-called-up .intl-right-col {
+  outline-color: #facc15;
+  box-shadow: 10px 10px 0 #050814, 0 0 48px rgba(250, 204, 21, 0.4);
+}
+
+.intl-head-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.intl-cycle-pill {
+  padding: 3px 9px;
+  border-radius: 6px;
+  background: rgba(5, 10, 24, 0.85);
+  border: 1.5px solid rgba(250, 204, 21, 0.5);
+  color: #fde047;
+  font-family: 'Chakra Petch', sans-serif;
+  font-size: 0.7rem;
+  font-weight: 900;
+}
+
+.intl-title {
+  margin: 0;
+  font-family: 'Russo One', sans-serif;
+  font-size: clamp(1.15rem, 2.5vw, 1.75rem);
+  font-style: italic;
+  color: #ffffff;
+  text-shadow: 3px 3px 0 #050814;
+  line-height: 1.1;
+}
+
+.intl-verdict-box {
+  padding: 7px 11px;
+  border-radius: 9px;
+  border: 2px solid rgba(148, 163, 184, 0.35);
+  background: rgba(5, 10, 24, 0.82);
+  text-align: left;
+}
+
+.intl-verdict-box.verdict-yes {
+  border-color: #4ade80;
+  background: rgba(20, 83, 45, 0.35);
+}
+
+.intl-verdict-box.verdict-no {
+  border-color: #f59e0b;
+  background: rgba(120, 53, 15, 0.28);
+}
+
+.intl-verdict-badge {
+  font-family: 'Russo One', sans-serif;
+  font-size: 0.8rem;
+  color: #fde047;
+  margin-bottom: 2px;
+}
+
+.intl-verdict-box.verdict-yes .intl-verdict-badge {
+  color: #86efac;
+}
+
+.intl-verdict-box p {
+  margin: 0;
+  font-size: 0.76rem;
+  color: #e2e8f0;
+  line-height: 1.32;
+}
+
+.intl-bracket-grid {
+  gap: 8px;
+}
+
+.intl-champion-pill {
+  margin-top: 6px;
+  padding: 5px 8px;
+  border-radius: 7px;
+  background: linear-gradient(135deg, #facc15, #f97316);
+  color: #050814;
+  font-size: 0.72rem;
+  font-weight: 900;
+  text-align: center;
+  border: 2px solid #050814;
+}
+
+.intl-cta-row {
+  margin-top: 2px;
+}
+
+@media (max-height: 520px) {
+  .intl-manga-shell {
+    grid-template-columns: 122px minmax(0, 1fr) !important;
+    gap: 8px !important;
+  }
+  .intl-portrait-box {
+    max-height: 54dvh !important;
+  }
+  .intl-caps-strip {
+    display: none;
+  }
+  .intl-right-col {
+    padding: 8px 11px !important;
+    gap: 5px !important;
+  }
+  .intl-title {
+    font-size: 1.05rem !important;
+  }
+  .intl-verdict-box {
+    padding: 4px 8px !important;
+  }
+  .intl-verdict-box p {
+    font-size: 0.68rem !important;
+  }
+  .cup-mini-ties-grid {
+    gap: 3px !important;
+  }
+  .bracket-match.compact-tie {
+    padding: 2px 4px !important;
+    font-size: 0.63rem !important;
+  }
+}
+
+@media (max-width: 580px) and (orientation: portrait) {
+  .intl-manga-shell {
+    grid-template-columns: 1fr;
+  }
+  .intl-left-col {
+    display: none;
+  }
+  .cup-mini-ties-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

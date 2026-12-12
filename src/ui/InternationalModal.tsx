@@ -1,0 +1,189 @@
+import React from 'react';
+import { getClub } from '../career/clubs';
+import { CareerState, InternationalMatch } from '../career/types';
+import { getUserOverallRating } from '../engine/attributes';
+import { MangaPlayerPortrait } from './MangaPlayerPortrait';
+
+interface InternationalModalProps {
+  career: CareerState;
+  onPlayMatch: () => void;
+  onDismiss: () => void;
+}
+
+const renderBracketMatch = (m: InternationalMatch, userTeamId: string) => {
+  const isUserTie = m.home.id === userTeamId || m.away.id === userTeamId;
+  return (
+    <div
+      key={m.id}
+      className={`bracket-match intl-tie ${isUserTie && m.isUserMatch ? 'user-tie' : ''}`}
+    >
+      <div className={m.winnerId === m.home.id ? 'bracket-win' : ''}>
+        <span>
+          {m.home.flag} {m.home.short}
+        </span>
+        <strong>{m.homeScore ?? '–'}</strong>
+      </div>
+      <div className={m.winnerId === m.away.id ? 'bracket-win' : ''}>
+        <span>
+          {m.away.flag} {m.away.short}
+        </span>
+        <strong>{m.awayScore ?? '–'}</strong>
+      </div>
+    </div>
+  );
+};
+
+export const InternationalModal: React.FC<InternationalModalProps> = ({
+  career,
+  onPlayMatch,
+  onDismiss,
+}) => {
+  const intl = career.internationalTournament;
+  if (!intl) return null;
+
+  const userOvr = getUserOverallRating(career.attributes);
+  const nextClub = getClub(career.clubId);
+
+  const sfList: InternationalMatch[] =
+    intl.semiFinals.length > 0
+      ? intl.semiFinals
+      : [
+          {
+            id: 'intl_sf_tbd_0',
+            home: { id: '', name: 'Winner QF 1', short: 'QF1', flag: '🏳️', primaryColor: '#64748b' },
+            away: { id: '', name: 'Winner QF 2', short: 'QF2', flag: '🏳️', primaryColor: '#64748b' },
+          },
+          {
+            id: 'intl_sf_tbd_1',
+            home: { id: '', name: 'Winner QF 3', short: 'QF3', flag: '🏳️', primaryColor: '#64748b' },
+            away: { id: '', name: 'Winner QF 4', short: 'QF4', flag: '🏳️', primaryColor: '#64748b' },
+          },
+        ];
+
+  const finalMatch: InternationalMatch = intl.finalMatch ?? {
+    id: 'intl_final_tbd',
+    home: { id: '', name: 'Winner SF 1', short: 'SF1', flag: '🏳️', primaryColor: '#64748b' },
+    away: { id: '', name: 'Winner SF 2', short: 'SF2', flag: '🏳️', primaryColor: '#64748b' },
+  };
+
+  return (
+    <div className="overlay-backdrop manga-intro-backdrop intl-modal-backdrop">
+      <div className={`intl-manga-shell ${intl.calledUp ? 'is-called-up' : 'not-called-up'}`}>
+        {/* Left Hero Column */}
+        <div className="intl-left-col">
+          <div className="intl-portrait-box">
+            <MangaPlayerPortrait
+              name={career.profile.name}
+              number={career.profile.number}
+              nationality={career.profile.nationality}
+              skinTone={career.profile.skinTone}
+              hairStyle={career.profile.hairStyle}
+              hairColor={career.profile.hairColor}
+              bootColor={career.profile.bootColor}
+              badgeText={
+                intl.calledUp
+                  ? `${intl.userTeam.flag} CALLED UP · ${userOvr} OVR`
+                  : `${intl.userTeam.flag} NOT SELECTED · ${userOvr} OVR`
+              }
+            />
+          </div>
+          <div className="intl-caps-strip">
+            <span>
+              {intl.userTeam.flag} <strong>{intl.userTeam.name}</strong>
+            </span>
+            <span>
+              Caps: <strong>{career.internationalCaps ?? 0}</strong> · Goals:{' '}
+              <strong>{career.internationalGoals ?? 0}</strong>
+            </span>
+          </div>
+        </div>
+
+        {/* Right Tournament Column */}
+        <div className="intl-right-col">
+          <div className="intl-head-row">
+            <span className={`aaa-comic-tag ${intl.calledUp ? 'hot' : 'cyan'}`}>
+              {intl.icon} OFF-SEASON INTERNATIONAL · AFTER SEASON {intl.season}
+            </span>
+            <span className="intl-cycle-pill">
+              {intl.isWorldCup ? '🌍 WORLD CUP YEAR!!' : `${intl.icon} ${intl.shortTitle}`}
+            </span>
+          </div>
+
+          <h2 className="intl-title">
+            {intl.icon} {intl.title.toUpperCase()}
+          </h2>
+
+          {/* Call-Up Verdict Banner */}
+          <div className={`intl-verdict-box ${intl.calledUp ? 'verdict-yes' : 'verdict-no'}`}>
+            <div className="intl-verdict-badge">
+              {intl.userWonTrophy
+                ? `🏆 ${intl.userTeam.flag} CHAMPIONS!!`
+                : intl.calledUp
+                  ? intl.active
+                    ? `⚡ NATIONAL TEAM CALL-UP!!`
+                    : `🏁 TOURNAMENT COMPLETE`
+                  : `📺 WATCHING FROM HOME`}
+            </div>
+            <p>{intl.callUpReason}</p>
+          </div>
+
+          {/* Compact 8-Nation Knockout Bracket (QF -> SF -> FINAL) */}
+          <div className="cup-bracket-grid intl-bracket-grid">
+            <div className="bracket-col">
+              <div className="bracket-col-title">Quarter-Finals (8)</div>
+              {intl.quarterFinals.map((m) => renderBracketMatch(m, intl.userTeam.id))}
+            </div>
+            <div className="bracket-col">
+              <div className="bracket-col-title">Semi-Finals (4)</div>
+              {sfList.map((m) => renderBracketMatch(m, intl.userTeam.id))}
+            </div>
+            <div className="bracket-col">
+              <div className="bracket-col-title">{intl.icon} FINAL</div>
+              <div className="bracket-match final-tie intl-final-tie">
+                <div className={finalMatch.winnerId === finalMatch.home.id ? 'bracket-win' : ''}>
+                  <span>
+                    {finalMatch.home.flag} {finalMatch.home.short}
+                  </span>
+                  <strong>{finalMatch.homeScore ?? '–'}</strong>
+                </div>
+                <div className={finalMatch.winnerId === finalMatch.away.id ? 'bracket-win' : ''}>
+                  <span>
+                    {finalMatch.away.flag} {finalMatch.away.short}
+                  </span>
+                  <strong>{finalMatch.awayScore ?? '–'}</strong>
+                </div>
+              </div>
+              {intl.champion && (
+                <div className="intl-champion-pill">
+                  🏆 CHAMPION: <strong>{intl.champion.flag} {intl.champion.name}</strong>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Primary Action CTA */}
+          <div className="intl-cta-row">
+            {intl.calledUp && intl.active && intl.opponent ? (
+              <button
+                type="button"
+                className="manga-cta-btn play-next-btn"
+                onClick={onPlayMatch}
+              >
+                {intl.icon} PLAY {intl.roundName.toUpperCase()} VS {intl.opponent.flag}{' '}
+                {intl.opponent.name.toUpperCase()}! ⚡
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="manga-cta-btn play-next-btn"
+                onClick={onDismiss}
+              >
+                ⚡ START SEASON {career.season} WITH {nextClub.name.toUpperCase()} →
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};

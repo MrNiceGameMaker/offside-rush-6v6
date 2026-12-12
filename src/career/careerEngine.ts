@@ -18,10 +18,23 @@ import {
   SHOP_ITEMS,
 } from './clubs';
 import {
+  CHAMPIONS_LEAGUE_CLUB_IDS,
+  getInternationalTournamentMeta,
+  NationalTeamInfo,
+  POWERHOUSE_NATIONS,
+  resolveNationalTeam,
+} from './tournaments';
+import {
   CareerState,
+  ChampionsLeagueState,
   ClubInfo,
+  CupBracketMatch,
+  CupMatchState,
   FeedPost,
   FixtureMatch,
+  InternationalMatch,
+  InternationalTeamRef,
+  InternationalTournamentState,
   LeagueId,
   LeagueMovement,
   LeagueState,
@@ -701,6 +714,13 @@ export function createNewCareer(
     lastSeasonSummary: null,
     lastMatchReward: null,
     cupMatch: null,
+    championsLeague: buildSeasonChampionsLeague(1, ['olympus_elite', 'imperial_fc'], startClub.id),
+    championsLeagueTrophies: 0,
+    internationalTournament: null,
+    internationalTrophies: 0,
+    worldCupTrophies: 0,
+    internationalCaps: 0,
+    internationalGoals: 0,
   };
 
   advanceThroughByeRounds(career);
@@ -1030,64 +1050,61 @@ export function completeLeagueMatch(career: CareerState, stats: MatchStats): Car
   next.currentRound = round + 1;
   advanceThroughByeRounds(next);
 
-  // Trigger mid-season ARENA CUP knockout tournament (8-club bracket) after 5 league games!
-  // Round 1 (Quarter-Final) ALWAYS pits you against a Division 1 giant; the rest of the bracket is an OPEN DRAW across all 4 divisions!
+  // Trigger mid-season FULL 28-CLUB ARENA CUP after 5 league games!
+  // ALL 28 domestic clubs compete: 4 top Div 1 clubs get a seeded R1 Bye, while 24 clubs play 12 Round 1 ties
+  // (if you're outside Div 1, your R1 opponent is ALWAYS a Div 1 giant; R16 onward is a 100% open draw!).
   if (
     next.seasonStats.appearances === 5 &&
     !next.cupMatch?.playedThisSeason &&
     next.currentRound <= 14
   ) {
-    const div1Giants = next.leagues.div1.clubIds
-      .filter((id) => id !== next.clubId)
-      .sort((a, b) => getClub(b).teamBudget - getClub(a).teamBudget);
-    const topPool = div1Giants.slice(0, 4);
-    const cupOppId = topPool[(next.season + next.seasonStats.goals) % topPool.length] ?? div1Giants[0];
-    if (cupOppId) {
-      const cupOpp = getClub(cupOppId);
-      // Open draw across all 4 divisions for the other 6 Quarter-Finalists!
-      const allOtherClubs = LEAGUE_ORDER.flatMap((lid) => next.leagues[lid].clubIds).filter(
-        (id) => id !== next.clubId && id !== cupOppId,
-      );
-      const drawSeed = next.season * 31 + next.seasonStats.goals * 7 + round;
-      const picked: string[] = [];
-      for (let i = 0; i < 6 && allOtherClubs.length > 0; i++) {
-        const idx = (drawSeed + i * 5) % allOtherClubs.length;
-        picked.push(allOtherClubs.splice(idx, 1)[0]);
-      }
+    const drawSeed = next.season * 31 + next.seasonStats.goals * 7 + round;
+    const cupState = buildFull28ClubCup(next, drawSeed);
+    next.cupMatch = cupState;
+    const cupOpp = getClub(cupState.opponentClubId);
+    const cupDrawPost: FeedPost = {
+      id: `cup_draw_s${next.season}`,
+      author: 'Arena Cup Official',
+      handle: '@arenacup6v6',
+      role: 'media',
+      body: `FULL 28-CLUB ARENA CUP DRAW! All 28 clubs across 4 divisions enter! ${club.name} draw ${cupOpp.leagueId === 'div1' ? 'Division 1 powerhouse ' : ''}${cupOpp.name} (PWR ${cupOpp.teamBudget}) in Round 1!`,
+      matchTag: '🏆 28-CLUB CUP DRAW',
+      createdAtRound: round,
+      season: next.season,
+    };
+    next.feed = [cupDrawPost, ...next.feed].slice(0, 24);
+  }
 
-      const quarterFinals = [
-        { id: 'qf0', homeClubId: next.clubId, awayClubId: cupOppId, isUserMatch: true },
-        { id: 'qf1', homeClubId: picked[0], awayClubId: picked[1] },
-        { id: 'qf2', homeClubId: picked[2], awayClubId: picked[3] },
-        { id: 'qf3', homeClubId: picked[4], awayClubId: picked[5] },
-      ];
-
-      next.cupMatch = {
-        active: true,
-        playedThisSeason: false,
-        opponentClubId: cupOppId,
-        roundName: 'Arena Cup · Quarter-Final',
-        stageIndex: 0,
-        quarterFinals,
-        semiFinals: [],
-        finalMatch: null,
-        championClubId: null,
-      };
-      const cupDrawPost: FeedPost = {
-        id: `cup_draw_s${next.season}`,
-        author: 'Arena Cup Official',
-        handle: '@arenacup6v6',
-        role: 'media',
-        body: `CUP DRAW SHOCK! ${club.name} draw Division 1 powerhouse ${cupOpp.name} (Squad ${cupOpp.teamBudget}) in the Quarter-Finals! Survive Round 1 and the bracket opens up to clubs from ALL 4 divisions!`,
-        matchTag: '🏆 ARENA CUP DRAW',
-        createdAtRound: round,
-        season: next.season,
-      };
-      next.feed = [cupDrawPost, ...next.feed].slice(0, 24);
+  // Advance or trigger the 16-Club Arena Champions League alongside the league season!
+  if (!next.championsLeague) {
+    const div1Sorted = sortStandings(next.leagues.div1.standings).map((r) => r.clubId);
+    next.championsLeague = buildSeasonChampionsLeague(
+      next.season,
+      div1Sorted.slice(0, 2),
+      next.clubId,
+    );
+  }
+  if (next.championsLeague) {
+    const cl = next.championsLeague;
+    if (!cl.userQualified) {
+      // Spectator progression: simulate Champions League rounds so the player can watch Europe/World giants battle!
+      advanceSpectatorChampionsLeague(cl, next.seasonStats.appearances, next.season);
+    } else if (
+      !cl.finishedForUser &&
+      !cl.active &&
+      !next.cupMatch?.active &&
+      next.seasonStats.appearances >= cl.nextTriggerAppearances &&
+      next.currentRound <= 14
+    ) {
+      cl.active = true;
     }
   }
 
   if (next.currentRound > 14) {
+    // Finish any remaining spectator CL rounds before season end
+    if (next.championsLeague && !next.championsLeague.userQualified) {
+      advanceSpectatorChampionsLeague(next.championsLeague, 99, next.season);
+    }
     const { summary, offers } = buildEndOfSeasonTransfers(next);
     next.lastSeasonSummary = summary;
     next.pendingTransfers = offers;
@@ -1096,9 +1113,138 @@ export function completeLeagueMatch(career: CareerState, stats: MatchStats): Car
   return next;
 }
 
+function simClubKnockoutTie(m: CupBracketMatch, seed: number): string {
+  const h = getClub(m.homeClubId);
+  const a = getClub(m.awayClubId);
+  const res = simulateBotFixtureScore(h, a, seed);
+  m.homeScore = res.homeScore;
+  m.awayScore = res.awayScore;
+  if (res.homeScore > res.awayScore) {
+    m.winnerClubId = m.homeClubId;
+  } else if (res.awayScore > res.homeScore) {
+    m.winnerClubId = m.awayClubId;
+  } else {
+    m.winnerClubId = seed % 2 === 0 ? m.homeClubId : m.awayClubId;
+  }
+  return m.winnerClubId;
+}
+
+function deterministicShuffle<T>(items: T[], seed: number): T[] {
+  const arr = [...items];
+  for (let i = arr.length - 1; i > 0; i--) {
+    const r = Math.abs(Math.sin(seed * 19.13 + i * 7.77)) % 1;
+    const j = Math.floor(r * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
 /**
- * Resolves the mid-season Arena Cup match against a Division 1 giant.
- * Scoring a goal (or pulling off an upset!) triggers massive hype, TP, coins, and instant scout interest!
+ * Builds the FULL 28-Club Arena Cup across ALL 4 divisions:
+ * - 4 top Division 1 clubs get a seeded Round 1 Bye into Round of 16
+ * - All remaining 24 clubs (including the user!) play 12 Round 1 ties -> 12 winners + 4 byes = 16 in R16!
+ * - If user is outside Div 1, user's R1 tie ALWAYS faces a Division 1 giant; R16 onward is 100% open draw!
+ */
+export function buildFull28ClubCup(career: CareerState, drawSeed: number): CupMatchState {
+  const allClubs = LEAGUE_ORDER.flatMap((lid) => career.leagues[lid].clubIds);
+  const div1Ranked = career.leagues.div1.clubIds
+    .filter((id) => id !== career.clubId)
+    .sort((a, b) => getClub(b).teamBudget - getClub(a).teamBudget);
+
+  // Pick user's Round 1 opponent: Div 1 giant if user is in Div 2-4, else open draw
+  let cupOppId: string;
+  if (career.leagueId !== 'div1') {
+    const giantPool = div1Ranked.slice(0, Math.min(3, div1Ranked.length));
+    cupOppId = giantPool[drawSeed % giantPool.length] ?? div1Ranked[0];
+  } else {
+    const otherClubs = allClubs.filter((id) => id !== career.clubId);
+    cupOppId = otherClubs[drawSeed % otherClubs.length];
+  }
+
+  // Top 4 remaining Div 1 clubs receive a seeded Round 1 Bye into the Round of 16
+  const r1Byes = div1Ranked.filter((id) => id !== cupOppId).slice(0, 4);
+  const used = new Set<string>([career.clubId, cupOppId, ...r1Byes]);
+  const remaining = deterministicShuffle(
+    allClubs.filter((id) => !used.has(id)),
+    drawSeed,
+  );
+
+  const round1: CupBracketMatch[] = [
+    { id: 'r1_0', homeClubId: career.clubId, awayClubId: cupOppId, isUserMatch: true },
+  ];
+  for (let i = 0; i + 1 < remaining.length; i += 2) {
+    round1.push({
+      id: `r1_${round1.length}`,
+      homeClubId: remaining[i],
+      awayClubId: remaining[i + 1],
+    });
+  }
+
+  return {
+    active: true,
+    playedThisSeason: false,
+    opponentClubId: cupOppId,
+    roundName: 'Arena Cup · Round 1 (28 Clubs)',
+    stageIndex: 0,
+    r1Byes,
+    round1,
+    roundOf16: [],
+    quarterFinals: [],
+    semiFinals: [],
+    finalMatch: null,
+    championClubId: null,
+  };
+}
+
+/** Auto-simulates any remaining Arena Cup rounds to crown the 28-club champion after user exits */
+function finishRemainingCupRounds(cup: CupMatchState, season: number): void {
+  if (!cup.roundOf16 || cup.roundOf16.length === 0) {
+    const r1Winners = (cup.round1 ?? []).map((m, i) =>
+      m.winnerClubId ?? simClubKnockoutTie(m, season * 73 + i * 11),
+    );
+    const pool = deterministicShuffle([...r1Winners, ...(cup.r1Byes ?? [])], season * 41);
+    cup.roundOf16 = [];
+    for (let i = 0; i + 1 < pool.length; i += 2) {
+      cup.roundOf16.push({ id: `r16_${i / 2}`, homeClubId: pool[i], awayClubId: pool[i + 1] });
+    }
+  }
+  if (!cup.quarterFinals || cup.quarterFinals.length === 0) {
+    const r16Winners = cup.roundOf16.map((m, i) =>
+      m.winnerClubId ?? simClubKnockoutTie(m, season * 103 + i * 13),
+    );
+    cup.quarterFinals = [];
+    for (let i = 0; i + 1 < r16Winners.length; i += 2) {
+      cup.quarterFinals.push({
+        id: `qf_${i / 2}`,
+        homeClubId: r16Winners[i],
+        awayClubId: r16Winners[i + 1],
+      });
+    }
+  }
+  if (!cup.semiFinals || cup.semiFinals.length === 0) {
+    const qfWinners = cup.quarterFinals.map((m, i) =>
+      m.winnerClubId ?? simClubKnockoutTie(m, season * 151 + i * 17),
+    );
+    cup.semiFinals = [
+      { id: 'sf_0', homeClubId: qfWinners[0], awayClubId: qfWinners[1] },
+      { id: 'sf_1', homeClubId: qfWinners[2], awayClubId: qfWinners[3] },
+    ];
+  }
+  if (!cup.finalMatch) {
+    const sfWinners = cup.semiFinals.map((m, i) =>
+      m.winnerClubId ?? simClubKnockoutTie(m, season * 211 + i * 19),
+    );
+    cup.finalMatch = { id: 'final', homeClubId: sfWinners[0], awayClubId: sfWinners[1] };
+  }
+  if (!cup.finalMatch.winnerClubId) {
+    cup.championClubId = simClubKnockoutTie(cup.finalMatch, season * 307);
+  } else {
+    cup.championClubId = cup.finalMatch.winnerClubId;
+  }
+}
+
+/**
+ * Resolves the current match in the Full 28-Club Arena Cup (5 stages: R1 -> R16 -> QF -> SF -> FINAL).
  */
 export function completeCupMatch(career: CareerState, stats: MatchStats): CareerState {
   if (!career.cupMatch || !career.cupMatch.active) {
@@ -1117,7 +1263,7 @@ export function completeCupMatch(career: CareerState, stats: MatchStats): Career
   // Knockout advancement: win outright, or win penalty shootout on a draw if user contributed!
   const wonOnPens = result === 'D' && (stats.userGoals > 0 || stats.userRating >= 6.8);
   const userAdvanced = result === 'W' || wonOnPens;
-  const isFinal = stage === 2;
+  const isFinal = stage === 4;
   const wonTrophy = isFinal && userAdvanced;
 
   const scoredAgainstGiant = opp.leagueId === 'div1' && stats.userGoals > 0;
@@ -1145,7 +1291,7 @@ export function completeCupMatch(career: CareerState, stats: MatchStats): Career
     next.wage +
     (scoredAgainstGiant ? 150 + (stats.userGoals - 1) * 60 : stats.userGoals * 50) +
     (upsetResult ? 220 : 0) +
-    (wonTrophy ? 800 : 0) +
+    (wonTrophy ? 1200 : 0) +
     mvpCoinsBonus;
   const tpEarned =
     1 +
@@ -1158,66 +1304,107 @@ export function completeCupMatch(career: CareerState, stats: MatchStats): Career
     25 +
     (scoredAgainstGiant ? 450 + (stats.userGoals - 1) * 180 : stats.userGoals * 80) +
     (upsetResult ? 500 : 0) +
-    (wonTrophy ? 2500 : 0) +
+    (wonTrophy ? 3500 : 0) +
     mvpFollowersBonus;
 
   next.coins += coinsEarned;
   next.trainingPoints += tpEarned;
   addSocialFollowers(next, followersDelta, { insta: 0.3, kick: 0.35, chirp: 0.15, tube: 0.2 });
 
-  const simKnockoutTie = (m: {
-    homeClubId: string;
-    awayClubId: string;
-    homeScore?: number;
-    awayScore?: number;
-    winnerClubId?: string;
-  }, seed: number): string => {
-    const h = getClub(m.homeClubId);
-    const a = getClub(m.awayClubId);
-    const res = simulateBotFixtureScore(h, a, seed);
-    m.homeScore = res.homeScore;
-    m.awayScore = res.awayScore;
-    if (res.homeScore > res.awayScore) {
-      m.winnerClubId = m.homeClubId;
-    } else if (res.awayScore > res.homeScore) {
-      m.winnerClubId = m.awayClubId;
-    } else {
-      m.winnerClubId = seed % 2 === 0 ? m.homeClubId : m.awayClubId;
-    }
-    return m.winnerClubId;
-  };
+  // Advance the 5-stage 28-club bracket cleanly!
+  if (stage === 0 && cup.round1 && cup.round1.length > 0) {
+    const r0 = cup.round1[0];
+    r0.homeScore = stats.homeScore;
+    r0.awayScore = stats.awayScore;
+    r0.winnerClubId = userAdvanced ? next.clubId : opp.id;
 
-  // Resolve current knockout round & advance bracket if user won!
-  if (stage === 0 && cup.quarterFinals && cup.quarterFinals.length === 4) {
+    const otherWinners: string[] = [];
+    for (let i = 1; i < cup.round1.length; i++) {
+      otherWinners.push(simClubKnockoutTie(cup.round1[i], next.season * 71 + i * 11));
+    }
+    const openPool = deterministicShuffle(
+      [...otherWinners, ...(cup.r1Byes ?? [])],
+      next.season * 43 + stats.homeScore,
+    );
+    const nextOppId = openPool.shift()!;
+    const r16: CupBracketMatch[] = [
+      { id: 'r16_0', homeClubId: r0.winnerClubId, awayClubId: nextOppId, isUserMatch: userAdvanced },
+    ];
+    for (let i = 0; i + 1 < openPool.length; i += 2) {
+      r16.push({ id: `r16_${r16.length}`, homeClubId: openPool[i], awayClubId: openPool[i + 1] });
+    }
+    cup.roundOf16 = r16;
+
+    if (userAdvanced) {
+      cup.stageIndex = 1;
+      cup.opponentClubId = nextOppId;
+      cup.roundName = 'Arena Cup · Round of 16';
+      cup.active = true;
+    } else {
+      finishRemainingCupRounds(cup, next.season);
+      cup.active = false;
+      cup.playedThisSeason = true;
+    }
+  } else if (stage === 1 && cup.roundOf16 && cup.roundOf16.length === 8) {
+    const m0 = cup.roundOf16[0];
+    m0.homeScore = stats.homeScore;
+    m0.awayScore = stats.awayScore;
+    m0.winnerClubId = userAdvanced ? next.clubId : opp.id;
+
+    const others: string[] = [];
+    for (let i = 1; i < 8; i++) {
+      others.push(simClubKnockoutTie(cup.roundOf16[i], next.season * 107 + i * 13));
+    }
+    const openPool = deterministicShuffle(others, next.season * 61 + stats.homeScore);
+    const nextOppId = openPool.shift()!;
+    cup.quarterFinals = [
+      { id: 'qf_0', homeClubId: m0.winnerClubId, awayClubId: nextOppId, isUserMatch: userAdvanced },
+      { id: 'qf_1', homeClubId: openPool[0], awayClubId: openPool[1] },
+      { id: 'qf_2', homeClubId: openPool[2], awayClubId: openPool[3] },
+      { id: 'qf_3', homeClubId: openPool[4], awayClubId: openPool[5] },
+    ];
+
+    if (userAdvanced) {
+      cup.stageIndex = 2;
+      cup.opponentClubId = nextOppId;
+      cup.roundName = 'Arena Cup · Quarter-Final';
+      cup.active = true;
+    } else {
+      finishRemainingCupRounds(cup, next.season);
+      cup.active = false;
+      cup.playedThisSeason = true;
+    }
+  } else if (stage === 2 && cup.quarterFinals && cup.quarterFinals.length === 4) {
     const qf0 = cup.quarterFinals[0];
     qf0.homeScore = stats.homeScore;
     qf0.awayScore = stats.awayScore;
     qf0.winnerClubId = userAdvanced ? next.clubId : opp.id;
 
-    const w1 = simKnockoutTie(cup.quarterFinals[1], next.season * 101 + 11);
-    const w2 = simKnockoutTie(cup.quarterFinals[2], next.season * 101 + 23);
-    const w3 = simKnockoutTie(cup.quarterFinals[3], next.season * 101 + 37);
+    const w1 = simClubKnockoutTie(cup.quarterFinals[1], next.season * 131 + 11);
+    const w2 = simClubKnockoutTie(cup.quarterFinals[2], next.season * 131 + 23);
+    const w3 = simClubKnockoutTie(cup.quarterFinals[3], next.season * 131 + 37);
 
     cup.semiFinals = [
-      { id: 'sf0', homeClubId: qf0.winnerClubId, awayClubId: w1, isUserMatch: userAdvanced },
-      { id: 'sf1', homeClubId: w2, awayClubId: w3 },
+      { id: 'sf_0', homeClubId: qf0.winnerClubId, awayClubId: w1, isUserMatch: userAdvanced },
+      { id: 'sf_1', homeClubId: w2, awayClubId: w3 },
     ];
 
     if (userAdvanced) {
-      cup.stageIndex = 1;
+      cup.stageIndex = 3;
       cup.opponentClubId = w1;
       cup.roundName = 'Arena Cup · Semi-Final';
       cup.active = true;
     } else {
+      finishRemainingCupRounds(cup, next.season);
       cup.active = false;
       cup.playedThisSeason = true;
     }
-  } else if (stage === 1 && cup.semiFinals && cup.semiFinals.length === 2) {
+  } else if (stage === 3 && cup.semiFinals && cup.semiFinals.length === 2) {
     const sf0 = cup.semiFinals[0];
     sf0.homeScore = stats.homeScore;
     sf0.awayScore = stats.awayScore;
     sf0.winnerClubId = userAdvanced ? next.clubId : opp.id;
-    const sf1Winner = simKnockoutTie(cup.semiFinals[1], next.season * 211 + 19);
+    const sf1Winner = simClubKnockoutTie(cup.semiFinals[1], next.season * 211 + 19);
 
     cup.finalMatch = {
       id: 'final',
@@ -1227,15 +1414,16 @@ export function completeCupMatch(career: CareerState, stats: MatchStats): Career
     };
 
     if (userAdvanced) {
-      cup.stageIndex = 2;
+      cup.stageIndex = 4;
       cup.opponentClubId = sf1Winner;
       cup.roundName = '🏆 ARENA CUP FINAL';
       cup.active = true;
     } else {
+      finishRemainingCupRounds(cup, next.season);
       cup.active = false;
       cup.playedThisSeason = true;
     }
-  } else if (stage === 2 && cup.finalMatch) {
+  } else if (stage === 4 && cup.finalMatch) {
     cup.finalMatch.homeScore = stats.homeScore;
     cup.finalMatch.awayScore = stats.awayScore;
     cup.finalMatch.winnerClubId = userAdvanced ? next.clubId : opp.id;
@@ -1337,6 +1525,684 @@ export function completeCupMatch(career: CareerState, stats: MatchStats): Career
   return next;
 }
 
+const CL_TRIGGER_APPEARANCES: readonly number[] = [2, 6, 9, 11];
+
+/**
+ * Builds the 16-Club Arena Champions League for a season:
+ * Top 2 Division 1 clubs (plus domestic reigning CL holder if not in Top 2)
+ * joined by elite international super-clubs to form a 16-team knockout bracket!
+ */
+export function buildSeasonChampionsLeague(
+  season: number,
+  div1Top2Ids: string[],
+  userClubId: string,
+  reigningHolderId?: string | null,
+): ChampionsLeagueState {
+  const domesticSeeds: string[] = [];
+  for (const id of div1Top2Ids) {
+    if (id && !domesticSeeds.includes(id)) domesticSeeds.push(id);
+  }
+  if (
+    reigningHolderId &&
+    !reigningHolderId.startsWith('cl_') &&
+    !reigningHolderId.startsWith('nat_') &&
+    !domesticSeeds.includes(reigningHolderId)
+  ) {
+    domesticSeeds.push(reigningHolderId);
+  }
+
+  const neededIntl = Math.max(0, 16 - domesticSeeds.length);
+  const intlPool = deterministicShuffle(CHAMPIONS_LEAGUE_CLUB_IDS, season * 53 + 7).slice(
+    0,
+    neededIntl,
+  );
+  const participants = [...domesticSeeds, ...intlPool].slice(0, 16);
+  const userQualified = participants.includes(userClubId);
+
+  const roundOf16: CupBracketMatch[] = [];
+  if (userQualified) {
+    const others = deterministicShuffle(
+      participants.filter((id) => id !== userClubId),
+      season * 89 + 13,
+    );
+    // Prefer an international super-club for the user's R16 clash!
+    const intlIdx = others.findIndex((id) => id.startsWith('cl_'));
+    const oppId = intlIdx >= 0 ? others.splice(intlIdx, 1)[0] : others.shift()!;
+    roundOf16.push({
+      id: 'cl_r16_0',
+      homeClubId: userClubId,
+      awayClubId: oppId,
+      isUserMatch: true,
+    });
+    for (let i = 0; i + 1 < others.length; i += 2) {
+      roundOf16.push({
+        id: `cl_r16_${roundOf16.length}`,
+        homeClubId: others[i],
+        awayClubId: others[i + 1],
+      });
+    }
+    return {
+      userQualified: true,
+      active: false,
+      finishedForUser: false,
+      opponentClubId: oppId,
+      roundName: 'Champions League · Round of 16',
+      stageIndex: 0,
+      nextTriggerAppearances: CL_TRIGGER_APPEARANCES[0],
+      roundOf16,
+      quarterFinals: [],
+      semiFinals: [],
+      finalMatch: null,
+      championClubId: null,
+    };
+  }
+
+  const shuffled = deterministicShuffle(participants, season * 89 + 19);
+  for (let i = 0; i + 1 < shuffled.length; i += 2) {
+    roundOf16.push({
+      id: `cl_r16_${roundOf16.length}`,
+      homeClubId: shuffled[i],
+      awayClubId: shuffled[i + 1],
+    });
+  }
+  return {
+    userQualified: false,
+    active: false,
+    finishedForUser: true,
+    opponentClubId: '',
+    roundName: 'Champions League · Round of 16',
+    stageIndex: 0,
+    nextTriggerAppearances: CL_TRIGGER_APPEARANCES[0],
+    roundOf16,
+    quarterFinals: [],
+    semiFinals: [],
+    finalMatch: null,
+    championClubId: null,
+  };
+}
+
+/** Progressively simulates spectator Champions League rounds alongside the domestic season. */
+export function advanceSpectatorChampionsLeague(
+  cl: ChampionsLeagueState,
+  appearances: number,
+  season: number,
+): void {
+  if (appearances >= CL_TRIGGER_APPEARANCES[0] && cl.quarterFinals.length === 0) {
+    const r16Winners = cl.roundOf16.map(
+      (m, i) => m.winnerClubId ?? simClubKnockoutTie(m, season * 127 + i * 17),
+    );
+    cl.quarterFinals = [];
+    for (let i = 0; i + 1 < r16Winners.length; i += 2) {
+      cl.quarterFinals.push({
+        id: `cl_qf_${i / 2}`,
+        homeClubId: r16Winners[i],
+        awayClubId: r16Winners[i + 1],
+      });
+    }
+    cl.stageIndex = 1;
+    cl.roundName = 'Champions League · Quarter-Finals';
+  }
+  if (appearances >= CL_TRIGGER_APPEARANCES[1] && cl.semiFinals.length === 0 && cl.quarterFinals.length === 4) {
+    const qfWinners = cl.quarterFinals.map(
+      (m, i) => m.winnerClubId ?? simClubKnockoutTie(m, season * 173 + i * 19),
+    );
+    cl.semiFinals = [
+      { id: 'cl_sf_0', homeClubId: qfWinners[0], awayClubId: qfWinners[1] },
+      { id: 'cl_sf_1', homeClubId: qfWinners[2], awayClubId: qfWinners[3] },
+    ];
+    cl.stageIndex = 2;
+    cl.roundName = 'Champions League · Semi-Finals';
+  }
+  if (appearances >= CL_TRIGGER_APPEARANCES[2] && !cl.finalMatch && cl.semiFinals.length === 2) {
+    const sfWinners = cl.semiFinals.map(
+      (m, i) => m.winnerClubId ?? simClubKnockoutTie(m, season * 229 + i * 23),
+    );
+    cl.finalMatch = { id: 'cl_final', homeClubId: sfWinners[0], awayClubId: sfWinners[1] };
+    cl.stageIndex = 3;
+    cl.roundName = '⭐ CHAMPIONS LEAGUE FINAL';
+  }
+  if (appearances >= CL_TRIGGER_APPEARANCES[3] && cl.finalMatch && !cl.finalMatch.winnerClubId) {
+    cl.championClubId = simClubKnockoutTie(cl.finalMatch, season * 317);
+  }
+}
+
+function finishRemainingChampionsLeagueRounds(cl: ChampionsLeagueState, season: number): void {
+  advanceSpectatorChampionsLeague(cl, 99, season);
+}
+
+/** Resolves the user's current Arena Champions League knockout tie (R16 -> QF -> SF -> FINAL). */
+export function completeChampionsLeagueMatch(career: CareerState, stats: MatchStats): CareerState {
+  if (!career.championsLeague || !career.championsLeague.active) {
+    return career;
+  }
+
+  const next: CareerState = cloneCareer(career);
+  const cl = next.championsLeague!;
+  const stage = cl.stageIndex;
+  const club = getClub(next.clubId);
+  const opp = getClub(cl.opponentClubId);
+  const scoreLine = `${stats.homeScore}-${stats.awayScore}`;
+  const result: 'W' | 'D' | 'L' =
+    stats.homeScore > stats.awayScore ? 'W' : stats.homeScore === stats.awayScore ? 'D' : 'L';
+  const wonOnPens = result === 'D' && (stats.userGoals > 0 || stats.userRating >= 6.8);
+  const userAdvanced = result === 'W' || wonOnPens;
+  const isFinal = stage === 3;
+  const wonTrophy = isFinal && userAdvanced;
+
+  const allRows = stats.playerStats ?? [];
+  const motm = allRows.reduce<(typeof allRows)[number] | null>(
+    (best, r) => (!best || r.rating > best.rating ? r : best),
+    null,
+  );
+  const wonMvp = Boolean(motm?.isUser);
+  if (wonMvp) {
+    next.seasonStats.mvpAwards = (next.seasonStats.mvpAwards ?? 0) + 1;
+  }
+
+  const mvpCoinsBonus = wonMvp ? 900 : 0;
+  const mvpTpBonus = wonMvp ? 2 : 0;
+  const mvpFollowersBonus = wonMvp ? 2400 : 0;
+  const mvpCoachTrustBonus = wonMvp ? 10 : 0;
+  if (wonMvp) {
+    next.coachTrust = Math.max(0, Math.min(100, (next.coachTrust ?? 65) + mvpCoachTrustBonus));
+  }
+
+  const stageCoinBonus = [450, 750, 1200, 3200][stage] ?? 450;
+  const coinsEarned =
+    next.wage +
+    stats.userGoals * 220 +
+    (userAdvanced ? stageCoinBonus : 180) +
+    (wonTrophy ? 4000 : 0) +
+    mvpCoinsBonus;
+  const tpEarned =
+    2 +
+    (userAdvanced ? 2 : 0) +
+    (wonTrophy ? 5 : 0) +
+    (stats.userRating >= 7.5 ? 1 : 0) +
+    mvpTpBonus;
+  const followersDelta =
+    600 +
+    stats.userGoals * 480 +
+    (userAdvanced ? 1400 * (stage + 1) : 250) +
+    (wonTrophy ? 12000 : 0) +
+    mvpFollowersBonus;
+
+  next.coins += coinsEarned;
+  next.trainingPoints += tpEarned;
+  addSocialFollowers(next, followersDelta, { insta: 0.3, kick: 0.32, chirp: 0.18, tube: 0.2 });
+
+  if (stage === 0 && cl.roundOf16.length === 8) {
+    const m0 = cl.roundOf16[0];
+    m0.homeScore = stats.homeScore;
+    m0.awayScore = stats.awayScore;
+    m0.winnerClubId = userAdvanced ? next.clubId : opp.id;
+
+    const others: string[] = [];
+    for (let i = 1; i < 8; i++) {
+      others.push(simClubKnockoutTie(cl.roundOf16[i], next.season * 137 + i * 13));
+    }
+    const pool = deterministicShuffle(others, next.season * 79 + stats.homeScore);
+    const nextOppId = pool.shift()!;
+    cl.quarterFinals = [
+      { id: 'cl_qf_0', homeClubId: m0.winnerClubId, awayClubId: nextOppId, isUserMatch: userAdvanced },
+      { id: 'cl_qf_1', homeClubId: pool[0], awayClubId: pool[1] },
+      { id: 'cl_qf_2', homeClubId: pool[2], awayClubId: pool[3] },
+      { id: 'cl_qf_3', homeClubId: pool[4], awayClubId: pool[5] },
+    ];
+    if (userAdvanced) {
+      cl.stageIndex = 1;
+      cl.opponentClubId = nextOppId;
+      cl.roundName = 'Champions League · Quarter-Final';
+      cl.nextTriggerAppearances = CL_TRIGGER_APPEARANCES[1];
+      cl.active = next.seasonStats.appearances >= cl.nextTriggerAppearances;
+    } else {
+      finishRemainingChampionsLeagueRounds(cl, next.season);
+      cl.active = false;
+      cl.finishedForUser = true;
+    }
+  } else if (stage === 1 && cl.quarterFinals.length === 4) {
+    const qf0 = cl.quarterFinals[0];
+    qf0.homeScore = stats.homeScore;
+    qf0.awayScore = stats.awayScore;
+    qf0.winnerClubId = userAdvanced ? next.clubId : opp.id;
+    const w1 = simClubKnockoutTie(cl.quarterFinals[1], next.season * 179 + 11);
+    const w2 = simClubKnockoutTie(cl.quarterFinals[2], next.season * 179 + 23);
+    const w3 = simClubKnockoutTie(cl.quarterFinals[3], next.season * 179 + 37);
+
+    cl.semiFinals = [
+      { id: 'cl_sf_0', homeClubId: qf0.winnerClubId, awayClubId: w1, isUserMatch: userAdvanced },
+      { id: 'cl_sf_1', homeClubId: w2, awayClubId: w3 },
+    ];
+    if (userAdvanced) {
+      cl.stageIndex = 2;
+      cl.opponentClubId = w1;
+      cl.roundName = 'Champions League · Semi-Final';
+      cl.nextTriggerAppearances = CL_TRIGGER_APPEARANCES[2];
+      cl.active = next.seasonStats.appearances >= cl.nextTriggerAppearances;
+    } else {
+      finishRemainingChampionsLeagueRounds(cl, next.season);
+      cl.active = false;
+      cl.finishedForUser = true;
+    }
+  } else if (stage === 2 && cl.semiFinals.length === 2) {
+    const sf0 = cl.semiFinals[0];
+    sf0.homeScore = stats.homeScore;
+    sf0.awayScore = stats.awayScore;
+    sf0.winnerClubId = userAdvanced ? next.clubId : opp.id;
+    const w1 = simClubKnockoutTie(cl.semiFinals[1], next.season * 233 + 19);
+
+    cl.finalMatch = {
+      id: 'cl_final',
+      homeClubId: sf0.winnerClubId,
+      awayClubId: w1,
+      isUserMatch: userAdvanced,
+    };
+    if (userAdvanced) {
+      cl.stageIndex = 3;
+      cl.opponentClubId = w1;
+      cl.roundName = '⭐ CHAMPIONS LEAGUE FINAL';
+      cl.nextTriggerAppearances = CL_TRIGGER_APPEARANCES[3];
+      cl.active = next.seasonStats.appearances >= cl.nextTriggerAppearances;
+    } else {
+      finishRemainingChampionsLeagueRounds(cl, next.season);
+      cl.active = false;
+      cl.finishedForUser = true;
+    }
+  } else if (stage === 3 && cl.finalMatch) {
+    cl.finalMatch.homeScore = stats.homeScore;
+    cl.finalMatch.awayScore = stats.awayScore;
+    cl.finalMatch.winnerClubId = userAdvanced ? next.clubId : opp.id;
+    cl.championClubId = cl.finalMatch.winnerClubId;
+    if (wonTrophy) {
+      next.championsLeagueTrophies = (next.championsLeagueTrophies ?? 0) + 1;
+    }
+    cl.active = false;
+    cl.finishedForUser = true;
+  } else {
+    cl.active = false;
+    cl.finishedForUser = true;
+  }
+
+  const clPost: FeedPost = wonTrophy
+    ? {
+        id: `cl_champ_s${next.season}`,
+        author: 'World Arena News',
+        handle: '@worldarenanews',
+        role: 'media',
+        body: `⭐ CHAMPIONS OF THE WORLD!! ${club.name} conquer ${opp.name} (${scoreLine}${wonOnPens ? ' on pens' : ''}) to LIFT THE ARENA CHAMPIONS LEAGUE!! ${next.profile.name} is immortal!`,
+        matchTag: '⭐ UCL CHAMPIONS',
+        createdAtRound: next.currentRound,
+        season: next.season,
+        replyOptions: [
+          { id: 'ucl1', text: 'Kings of the continent!!', followerBonus: 1200 },
+          { id: 'ucl2', text: 'Nobody can touch us under the lights!', followerBonus: 1500 },
+        ],
+      }
+    : {
+        id: `cl_s${next.season}_st${stage}`,
+        author: 'Champions Arena Live',
+        handle: '@arenaucl',
+        role: 'media',
+        body: userAdvanced
+          ? `⭐ MAGIC EUROPEAN NIGHT! ${club.name} knock out ${opp.name} (${scoreLine}${wonOnPens ? ' on pens' : ''}) to march into the ${cl.roundName}!`
+          : `⭐ Champions League heartache: ${club.name} fall ${scoreLine} to ${opp.name}. What a battle under the stars.`,
+        matchTag: `⭐ UCL ${scoreLine}`,
+        createdAtRound: next.currentRound,
+        season: next.season,
+      };
+  next.feed = [clPost, ...next.feed].slice(0, 24);
+
+  next.lastMatchReward = {
+    round: next.currentRound,
+    opponentName: `${opp.name} (${wonTrophy ? 'UCL FINAL ⭐' : 'Champions League'})`,
+    homeScore: stats.homeScore,
+    awayScore: stats.awayScore,
+    result,
+    rating: stats.userRating,
+    coinsEarned,
+    tpEarned,
+    followersDelta,
+    scoutUpdate: wonTrophy ? '⭐ ARENA CHAMPIONS LEAGUE WINNERS!!' : null,
+    mvpAward: wonMvp
+      ? {
+          won: true,
+          rating: motm?.rating ?? stats.userRating,
+          coinsBonus: mvpCoinsBonus,
+          followersBonus: mvpFollowersBonus,
+          tpBonus: mvpTpBonus,
+          coachTrustBonus: mvpCoachTrustBonus,
+        }
+      : undefined,
+    isChampionsLeague: true,
+  };
+
+  return next;
+}
+
+function toIntlRef(nat: NationalTeamInfo): InternationalTeamRef {
+  return {
+    id: nat.id,
+    name: nat.name,
+    short: nat.short,
+    flag: nat.flag,
+    primaryColor: nat.kit.primary,
+  };
+}
+
+function simIntlMatch(m: InternationalMatch, seed: number): InternationalTeamRef {
+  const h = getClub(m.home.id);
+  const a = getClub(m.away.id);
+  const res = simulateBotFixtureScore(h, a, seed);
+  m.homeScore = res.homeScore;
+  m.awayScore = res.awayScore;
+  if (res.homeScore > res.awayScore) {
+    m.winnerId = m.home.id;
+    return m.home;
+  }
+  if (res.awayScore > res.homeScore) {
+    m.winnerId = m.away.id;
+    return m.away;
+  }
+  const winner = seed % 2 === 0 ? m.home : m.away;
+  m.winnerId = winner.id;
+  return winner;
+}
+
+function finishRemainingInternationalRounds(intl: InternationalTournamentState): void {
+  const findTeam = (m: InternationalMatch): InternationalTeamRef =>
+    m.winnerId === m.away.id ? m.away : m.home;
+
+  if (intl.semiFinals.length === 0) {
+    const qfWinners = intl.quarterFinals.map((m, i) =>
+      m.winnerId ? findTeam(m) : simIntlMatch(m, intl.season * 149 + i * 17),
+    );
+    intl.semiFinals = [
+      { id: 'intl_sf_0', home: qfWinners[0], away: qfWinners[1] },
+      { id: 'intl_sf_1', home: qfWinners[2], away: qfWinners[3] },
+    ];
+  }
+  if (!intl.finalMatch) {
+    const sfWinners = intl.semiFinals.map((m, i) =>
+      m.winnerId ? findTeam(m) : simIntlMatch(m, intl.season * 251 + i * 23),
+    );
+    intl.finalMatch = { id: 'intl_final', home: sfWinners[0], away: sfWinners[1] };
+  }
+  if (!intl.finalMatch.winnerId) {
+    intl.champion = simIntlMatch(intl.finalMatch, intl.season * 389);
+  } else {
+    intl.champion = findTeam(intl.finalMatch);
+  }
+}
+
+/**
+ * Builds the Off-Season National Team Championship played between EVERY season!
+ * Strict call-up rule: ONLY Division 1 players can be called up, evaluated by OVR and form.
+ */
+export function buildOffSeasonInternationalTournament(
+  prevSeason: number,
+  prevLeagueId: LeagueId,
+  userOvr: number,
+  avgRating: number,
+  prevGoals: number,
+  nationality: string,
+): InternationalTournamentState {
+  const meta = getInternationalTournamentMeta(prevSeason);
+  const userNat = resolveNationalTeam(nationality);
+  const userTeam = toIntlRef(userNat);
+
+  const others = deterministicShuffle(
+    POWERHOUSE_NATIONS.filter((n) => n.id !== userNat.id),
+    prevSeason * 67 + 11,
+  )
+    .slice(0, 7)
+    .map(toIntlRef);
+
+  const inDiv1 = prevLeagueId === 'div1';
+  const meetsPerformance =
+    userOvr >= 115 || (userOvr >= 95 && avgRating >= 7.2) || prevGoals >= 12;
+  const calledUp = inDiv1 && meetsPerformance;
+
+  const callUpReason = !inDiv1
+    ? `National Team selectors ONLY call up Division 1 players (you played in ${LEAGUE_NAMES[prevLeagueId].name}). Reach Division 1 to earn your ${userTeam.flag} ${userTeam.name} jersey!`
+    : calledUp
+      ? `CALLED UP!! Your Division 1 brilliance (${userOvr}/200 OVR · ${avgRating.toFixed(1)} avg · ${prevGoals}G) earned you a starting spot for ${userTeam.flag} ${userTeam.name} in the ${meta.title}!`
+      : `Just missed the squad! You're in Division 1, but selectors require 115+ OVR, 12+ goals, or 95+ OVR with 7.2+ avg rating (your Season ${prevSeason}: ${userOvr} OVR · ${avgRating.toFixed(1)} avg · ${prevGoals}G).`;
+
+  const quarterFinals: InternationalMatch[] = [
+    { id: 'intl_qf_0', home: userTeam, away: others[0], isUserMatch: calledUp },
+    { id: 'intl_qf_1', home: others[1], away: others[2] },
+    { id: 'intl_qf_2', home: others[3], away: others[4] },
+    { id: 'intl_qf_3', home: others[5], away: others[6] },
+  ];
+
+  const intl: InternationalTournamentState = {
+    season: prevSeason,
+    title: meta.title,
+    shortTitle: meta.shortTitle,
+    icon: meta.icon,
+    isWorldCup: meta.isWorldCup,
+    calledUp,
+    callUpReason,
+    userTeam,
+    active: calledUp,
+    completed: !calledUp,
+    stageIndex: 0,
+    roundName: `${meta.shortTitle} · Quarter-Final`,
+    opponent: calledUp ? others[0] : null,
+    quarterFinals,
+    semiFinals: [],
+    finalMatch: null,
+    champion: null,
+    userWonTrophy: false,
+    userGoalsInTournament: 0,
+  };
+
+  if (!calledUp) {
+    finishRemainingInternationalRounds(intl);
+  }
+  return intl;
+}
+
+/** Resolves a playable National Team match in the Off-Season Championship (QF -> SF -> FINAL). */
+export function completeInternationalMatch(career: CareerState, stats: MatchStats): CareerState {
+  const intlOrig = career.internationalTournament;
+  if (!intlOrig || !intlOrig.active || !intlOrig.opponent) {
+    return career;
+  }
+
+  const next: CareerState = cloneCareer(career);
+  const intl = next.internationalTournament!;
+  const opp = intl.opponent!;
+  const stage = intl.stageIndex;
+  const scoreLine = `${stats.homeScore}-${stats.awayScore}`;
+  const result: 'W' | 'D' | 'L' =
+    stats.homeScore > stats.awayScore ? 'W' : stats.homeScore === stats.awayScore ? 'D' : 'L';
+  const wonOnPens = result === 'D' && (stats.userGoals > 0 || stats.userRating >= 6.8);
+  const userAdvanced = result === 'W' || wonOnPens;
+  const isFinal = stage === 2;
+  const wonTrophy = isFinal && userAdvanced;
+
+  next.internationalCaps = (next.internationalCaps ?? 0) + 1;
+  next.internationalGoals = (next.internationalGoals ?? 0) + stats.userGoals;
+  intl.userGoalsInTournament = (intl.userGoalsInTournament ?? 0) + stats.userGoals;
+
+  const allRows = stats.playerStats ?? [];
+  const motm = allRows.reduce<(typeof allRows)[number] | null>(
+    (best, r) => (!best || r.rating > best.rating ? r : best),
+    null,
+  );
+  const wonMvp = Boolean(motm?.isUser);
+  const mvpCoinsBonus = wonMvp ? 1200 : 0;
+  const mvpTpBonus = wonMvp ? 2 : 0;
+  const mvpFollowersBonus = wonMvp ? 3800 : 0;
+
+  const wcMult = intl.isWorldCup ? 2 : 1;
+  const coinsEarned =
+    (400 + stats.userGoals * 260 + (userAdvanced ? 900 : 250) + (wonTrophy ? 5500 : 0)) * wcMult +
+    mvpCoinsBonus;
+  const tpEarned =
+    2 + (userAdvanced ? 2 : 0) + (wonTrophy ? (intl.isWorldCup ? 6 : 4) : 0) + mvpTpBonus;
+  const followersDelta =
+    (1200 + stats.userGoals * 850 + (userAdvanced ? 2400 : 400) + (wonTrophy ? 20000 : 0)) *
+      wcMult +
+    mvpFollowersBonus;
+
+  next.coins += coinsEarned;
+  next.trainingPoints += tpEarned;
+  addSocialFollowers(next, followersDelta, { insta: 0.34, kick: 0.34, chirp: 0.16, tube: 0.16 });
+
+  if (stage === 0 && intl.quarterFinals.length === 4) {
+    const qf0 = intl.quarterFinals[0];
+    qf0.homeScore = stats.homeScore;
+    qf0.awayScore = stats.awayScore;
+    const qf0Winner = userAdvanced ? intl.userTeam : opp;
+    qf0.winnerId = qf0Winner.id;
+
+    const w1 = simIntlMatch(intl.quarterFinals[1], intl.season * 157 + 11);
+    const w2 = simIntlMatch(intl.quarterFinals[2], intl.season * 157 + 23);
+    const w3 = simIntlMatch(intl.quarterFinals[3], intl.season * 157 + 37);
+
+    intl.semiFinals = [
+      { id: 'intl_sf_0', home: qf0Winner, away: w1, isUserMatch: userAdvanced },
+      { id: 'intl_sf_1', home: w2, away: w3 },
+    ];
+    if (userAdvanced) {
+      intl.stageIndex = 1;
+      intl.opponent = w1;
+      intl.roundName = `${intl.shortTitle} · Semi-Final`;
+      intl.active = true;
+    } else {
+      finishRemainingInternationalRounds(intl);
+      intl.active = false;
+      intl.completed = true;
+      intl.opponent = null;
+    }
+  } else if (stage === 1 && intl.semiFinals.length === 2) {
+    const sf0 = intl.semiFinals[0];
+    sf0.homeScore = stats.homeScore;
+    sf0.awayScore = stats.awayScore;
+    const sf0Winner = userAdvanced ? intl.userTeam : opp;
+    sf0.winnerId = sf0Winner.id;
+
+    const w1 = simIntlMatch(intl.semiFinals[1], intl.season * 263 + 19);
+    intl.finalMatch = {
+      id: 'intl_final',
+      home: sf0Winner,
+      away: w1,
+      isUserMatch: userAdvanced,
+    };
+    if (userAdvanced) {
+      intl.stageIndex = 2;
+      intl.opponent = w1;
+      intl.roundName = `${intl.icon} ${intl.shortTitle} FINAL`;
+      intl.active = true;
+    } else {
+      finishRemainingInternationalRounds(intl);
+      intl.active = false;
+      intl.completed = true;
+      intl.opponent = null;
+    }
+  } else if (stage === 2 && intl.finalMatch) {
+    intl.finalMatch.homeScore = stats.homeScore;
+    intl.finalMatch.awayScore = stats.awayScore;
+    const winner = userAdvanced ? intl.userTeam : opp;
+    intl.finalMatch.winnerId = winner.id;
+    intl.champion = winner;
+    intl.userWonTrophy = wonTrophy;
+    intl.active = false;
+    intl.completed = true;
+    intl.opponent = null;
+    if (wonTrophy) {
+      next.internationalTrophies = (next.internationalTrophies ?? 0) + 1;
+      if (intl.isWorldCup) {
+        next.worldCupTrophies = (next.worldCupTrophies ?? 0) + 1;
+      }
+    }
+  } else {
+    intl.active = false;
+    intl.completed = true;
+  }
+
+  const intlPost: FeedPost = wonTrophy
+    ? {
+        id: `intl_champ_s${intl.season}`,
+        author: 'Global Football Wire',
+        handle: '@worldarena6v6',
+        role: 'media',
+        body: `${intl.icon} ${intl.userTeam.flag} ${intl.userTeam.name.toUpperCase()} WIN THE ${intl.title.toUpperCase()}!! ${next.profile.name} leads his country past ${opp.flag} ${opp.name} (${scoreLine}${wonOnPens ? ' on pens' : ''})! National hero forever!`,
+        matchTag: `${intl.icon} CHAMPIONS`,
+        createdAtRound: 0,
+        season: next.season,
+        replyOptions: [
+          { id: 'nat1', text: 'For my country and my family!!', followerBonus: 2000 },
+          { id: 'nat2', text: 'This trophy belongs to the whole nation!', followerBonus: 2500 },
+        ],
+      }
+    : {
+        id: `intl_s${intl.season}_st${stage}`,
+        author: 'Global Football Wire',
+        handle: '@worldarena6v6',
+        role: 'media',
+        body: userAdvanced
+          ? `${intl.icon} ${intl.userTeam.flag} ${intl.userTeam.name} beat ${opp.flag} ${opp.name} ${scoreLine}${wonOnPens ? ' on pens' : ''} to reach the ${intl.roundName}!`
+          : `${intl.icon} ${intl.userTeam.flag} ${intl.userTeam.name} bow out of the ${intl.title} after a ${scoreLine} clash with ${opp.flag} ${opp.name}.`,
+        matchTag: `${intl.icon} ${intl.shortTitle}`,
+        createdAtRound: 0,
+        season: next.season,
+      };
+  next.feed = [intlPost, ...next.feed].slice(0, 24);
+
+  next.lastMatchReward = {
+    round: 0,
+    opponentName: `${opp.flag} ${opp.name} (${intl.title})`,
+    homeScore: stats.homeScore,
+    awayScore: stats.awayScore,
+    result,
+    rating: stats.userRating,
+    coinsEarned,
+    tpEarned,
+    followersDelta,
+    scoutUpdate: wonTrophy ? `${intl.icon} ${intl.title.toUpperCase()} CHAMPIONS!!` : null,
+    mvpAward: wonMvp
+      ? {
+          won: true,
+          rating: motm?.rating ?? stats.userRating,
+          coinsBonus: mvpCoinsBonus,
+          followersBonus: mvpFollowersBonus,
+          tpBonus: mvpTpBonus,
+          coachTrustBonus: 0,
+        }
+      : undefined,
+    isInternational: true,
+  };
+
+  return next;
+}
+
+/** Dismisses the completed off-season National Team championship to start Season N+1. */
+export function dismissInternationalTournament(career: CareerState): CareerState {
+  if (!career.internationalTournament) return career;
+  const next: CareerState = cloneCareer(career);
+  const intl = next.internationalTournament!;
+  if (!intl.calledUp && intl.champion) {
+    next.feed = [
+      {
+        id: `intl_watch_s${intl.season}`,
+        author: 'Global Football Wire',
+        handle: '@worldarena6v6',
+        role: 'media' as const,
+        body: `${intl.icon} Off-Season ${intl.title}: ${intl.champion.flag} ${intl.champion.name} lift the trophy! ${next.profile.name} watched from home — reach Division 1 to earn your call-up!`,
+        matchTag: `${intl.icon} ${intl.shortTitle}`,
+        createdAtRound: 0,
+        season: next.season,
+      },
+      ...next.feed,
+    ].slice(0, 24);
+  }
+  next.internationalTournament = null;
+  return next;
+}
+
 export function acceptTransferChoice(career: CareerState, offerId: string): CareerState {
   if (!career.pendingTransfers || !career.lastSeasonSummary) return career;
   const offer = career.pendingTransfers.find((o) => o.id === offerId) ?? career.pendingTransfers[0];
@@ -1365,6 +2231,14 @@ export function acceptTransferChoice(career: CareerState, offerId: string): Care
   const mustEarnSpot = changedClub && userOvr < newClubAvgOvr - 12;
   const resolvedRole: 'starter' | 'sub' = mustEarnSpot ? 'sub' : offer.squadRole;
 
+  const prevSeason = career.season;
+  const prevLeagueId = career.leagueId;
+  const prevGoals = career.seasonStats.goals;
+  const prevDiv1Top2 = sortStandings(career.leagues.div1.standings)
+    .slice(0, 2)
+    .map((r) => r.clubId);
+  const reigningClHolder = career.championsLeague?.championClubId ?? null;
+
   next.season += 1;
   next.profile.age += 1;
   next.currentRound = 1;
@@ -1380,6 +2254,20 @@ export function acceptTransferChoice(career: CareerState, offerId: string): Care
   next.pendingTransfers = null;
   next.lastMatchReward = null;
   next.cupMatch = null;
+  next.championsLeague = buildSeasonChampionsLeague(
+    next.season,
+    prevDiv1Top2,
+    offer.clubId,
+    reigningClHolder,
+  );
+  next.internationalTournament = buildOffSeasonInternationalTournament(
+    prevSeason,
+    prevLeagueId,
+    userOvr,
+    avgRating,
+    prevGoals,
+    next.profile.nationality,
+  );
   next.seasonStats = {
     appearances: 0,
     goals: 0,
@@ -1543,6 +2431,28 @@ export function loadCareer(): CareerState | null {
     ) {
       return null;
     }
+    if (!parsed.championsLeague) {
+      const div1Top2 = sortStandings(parsed.leagues.div1.standings)
+        .slice(0, 2)
+        .map((r) => r.clubId);
+      parsed.championsLeague = buildSeasonChampionsLeague(
+        parsed.season,
+        div1Top2.length >= 2 ? div1Top2 : ['olympus_elite', 'imperial_fc'],
+        parsed.clubId,
+      );
+      if (!parsed.championsLeague.userQualified) {
+        advanceSpectatorChampionsLeague(
+          parsed.championsLeague,
+          parsed.seasonStats?.appearances ?? 0,
+          parsed.season,
+        );
+      }
+    }
+    parsed.championsLeagueTrophies = parsed.championsLeagueTrophies ?? 0;
+    parsed.internationalTrophies = parsed.internationalTrophies ?? 0;
+    parsed.worldCupTrophies = parsed.worldCupTrophies ?? 0;
+    parsed.internationalCaps = parsed.internationalCaps ?? 0;
+    parsed.internationalGoals = parsed.internationalGoals ?? 0;
     return parsed;
   } catch {
     return null;

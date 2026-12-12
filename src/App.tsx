@@ -4,9 +4,12 @@ import {
   applyTrainingUpgrade,
   buyOrEquipShopItem,
   clearSavedCareer,
+  completeChampionsLeagueMatch,
   completeCupMatch,
+  completeInternationalMatch,
   completeLeagueMatch,
   createNewCareer,
+  dismissInternationalTournament,
   getNextUserFixture,
   getUserLeaguePosition,
   loadCareer,
@@ -21,6 +24,7 @@ import {
   getClubRosterNames,
   resolveContrastingAwayKit,
 } from './career/clubs';
+import { nationalTeamToClubInfo, resolveNationalTeam } from './career/tournaments';
 import { CareerState, ClubInfo, PlayerProfile, UpgradeKey } from './career/types';
 import { createMaraPeleAttributes, getUserOverallRating } from './engine/attributes';
 import { SoundEngine } from './engine/audio';
@@ -40,6 +44,7 @@ import {
 import { renderMatch } from './render/renderer';
 import { CareerHub } from './ui/CareerHub';
 import { CharacterCreator } from './ui/CharacterCreator';
+import { InternationalModal } from './ui/InternationalModal';
 import { MangaClickJuice } from './ui/MangaClickJuice';
 import {
   DebutNewspaperScreen,
@@ -60,7 +65,12 @@ type AppScreen =
   | 'career'
   | 'match';
 
-type MatchContext = 'marapele_finale' | 'career_league' | 'career_cup';
+type MatchContext =
+  | 'marapele_finale'
+  | 'career_league'
+  | 'career_cup'
+  | 'career_cl'
+  | 'career_intl';
 
 const ACTIVE_MATCH_STORAGE_KEY = 'offside_rush_active_match_v1';
 
@@ -190,24 +200,36 @@ function buildCareerMatchConfig(
   career: CareerState,
   holdMs: number,
   cupOpponentId?: string,
+  clOpponentId?: string,
 ): Partial<MatchConfig> {
   const club = getClub(career.clubId);
   const fix = getNextUserFixture(career);
-  const opp = cupOpponentId
-    ? getClub(cupOpponentId)
+  const specialOppId = cupOpponentId ?? clOpponentId;
+  const opp = specialOppId
+    ? getClub(specialOppId)
     : fix
       ? fix.opponent
       : getClub('dockside_rovers');
   const resolvedAwayKit = resolveContrastingAwayKit(club.kit, opp.kit);
 
-  const isSubEntry = !cupOpponentId && (career.squadRole === 'sub' || Boolean(career.benchedNextMatch));
+  const isSubEntry =
+    !specialOppId && (career.squadRole === 'sub' || Boolean(career.benchedNextMatch));
   const subFirstHalf = isSubEntry
     ? simulateFirstHalfForSub(club, opp, career.season * 100 + career.currentRound * 17)
     : undefined;
 
-  const venueClub = cupOpponentId ? opp : fix && !fix.isHome ? opp : club;
+  const venueClub = specialOppId ? opp : fix && !fix.isHome ? opp : club;
   const isFirstThreeCareerMatches =
-    !cupOpponentId && career.season === 1 && career.seasonStats.appearances < 3;
+    !specialOppId && career.season === 1 && career.seasonStats.appearances < 3;
+
+  const homeVisual = toClubVisual(club, undefined, venueClub);
+  const awayVisual = toClubVisual(opp, resolvedAwayKit, venueClub);
+  if (clOpponentId) {
+    homeVisual.venueName = 'Champions League Mega-Dome';
+    awayVisual.venueName = 'Champions League Mega-Dome';
+    homeVisual.leagueId = 'div1';
+    awayVisual.leagueId = 'div1';
+  }
 
   return {
     passHoldThresholdMs: holdMs,
@@ -217,12 +239,54 @@ function buildCareerMatchConfig(
     startAtHalf2: isSubEntry,
     initialScore: subFirstHalf,
     guaranteedFirstShotGoal: isFirstThreeCareerMatches,
-    homeClub: toClubVisual(club, undefined, venueClub),
-    awayClub: toClubVisual(opp, resolvedAwayKit, venueClub),
+    homeClub: homeVisual,
+    awayClub: awayVisual,
     homeRosterAttrs: getClubRosterAttributes(club.id),
     awayRosterAttrs: getClubRosterAttributes(opp.id),
     homeRosterNames: getClubRosterNames(club.id),
     awayRosterNames: getClubRosterNames(opp.id),
+    userAttrs: { ...career.attributes },
+    userProfile: { ...career.profile },
+  };
+}
+
+function buildInternationalMatchConfig(
+  career: CareerState,
+  holdMs: number,
+): Partial<MatchConfig> {
+  const intl = career.internationalTournament!;
+  const userNat = resolveNationalTeam(career.profile.nationality);
+  const homeClubInfo = nationalTeamToClubInfo(userNat);
+  const oppClubInfo = getClub(intl.opponent!.id);
+  const resolvedAwayKit = resolveContrastingAwayKit(homeClubInfo.kit, oppClubInfo.kit);
+  const venueLabel = intl.isWorldCup
+    ? 'World Cup Mega-Dome'
+    : `${intl.title} Mega-Dome`;
+
+  const homeVisual: MatchClubVisual = {
+    ...toClubVisual(homeClubInfo, undefined, homeClubInfo),
+    leagueId: 'div1',
+    venueName: venueLabel,
+    venueSeed: 700 + intl.season,
+  };
+  const awayVisual: MatchClubVisual = {
+    ...toClubVisual(oppClubInfo, resolvedAwayKit, homeClubInfo),
+    leagueId: 'div1',
+    venueName: venueLabel,
+    venueSeed: 700 + intl.season,
+  };
+
+  return {
+    passHoldThresholdMs: holdMs,
+    userTier: 5,
+    homeTier: 5,
+    opponentTier: 5,
+    homeClub: homeVisual,
+    awayClub: awayVisual,
+    homeRosterAttrs: getClubRosterAttributes(homeClubInfo.id),
+    awayRosterAttrs: getClubRosterAttributes(oppClubInfo.id),
+    homeRosterNames: getClubRosterNames(homeClubInfo.id),
+    awayRosterNames: getClubRosterNames(oppClubInfo.id),
     userAttrs: { ...career.attributes },
     userProfile: { ...career.profile },
   };
@@ -343,13 +407,23 @@ export const App: React.FC = () => {
     (c: CareerState) => {
       const mode: MatchMode = 'full';
       const isCup = Boolean(c.cupMatch?.active);
+      const isCl = !isCup && Boolean(c.championsLeague?.active && c.championsLeague.opponentClubId);
       const nextState = createMatchState(
         mode,
-        buildCareerMatchConfig(c, holdThresholdMs, isCup ? c.cupMatch!.opponentClubId : undefined),
+        buildCareerMatchConfig(
+          c,
+          holdThresholdMs,
+          isCup ? c.cupMatch!.opponentClubId : undefined,
+          isCl ? c.championsLeague!.opponentClubId : undefined,
+        ),
       );
       nextState.phase = 'countdown';
       nextState.phaseTimer = 3.0;
-      const ctxType: MatchContext = isCup ? 'career_cup' : 'career_league';
+      const ctxType: MatchContext = isCup
+        ? 'career_cup'
+        : isCl
+          ? 'career_cl'
+          : 'career_league';
       matchContextRef.current = ctxType;
       careerAppliedRef.current = false;
       stateRef.current = nextState;
@@ -358,6 +432,25 @@ export const App: React.FC = () => {
       setHud(snapshotHud(nextState));
       setCalibrationOpen(false);
       saveActiveMatch(ctxType, nextState);
+      setScreen('match');
+    },
+    [holdThresholdMs],
+  );
+
+  const startInternationalMatch = useCallback(
+    (c: CareerState) => {
+      if (!c.internationalTournament?.active || !c.internationalTournament.opponent) return;
+      const nextState = createMatchState('full', buildInternationalMatchConfig(c, holdThresholdMs));
+      nextState.phase = 'countdown';
+      nextState.phaseTimer = 3.0;
+      matchContextRef.current = 'career_intl';
+      careerAppliedRef.current = false;
+      stateRef.current = nextState;
+      setFinalStats(null);
+      setPaused(false);
+      setHud(snapshotHud(nextState));
+      setCalibrationOpen(false);
+      saveActiveMatch('career_intl', nextState);
       setScreen('match');
     },
     [holdThresholdMs],
@@ -405,10 +498,15 @@ export const App: React.FC = () => {
     }
     if (career) {
       try {
+        const ctx = matchContextRef.current;
         commitCareer(
-          matchContextRef.current === 'career_cup'
+          ctx === 'career_cup'
             ? completeCupMatch(career, finalStats)
-            : completeLeagueMatch(career, finalStats),
+            : ctx === 'career_cl'
+              ? completeChampionsLeagueMatch(career, finalStats)
+              : ctx === 'career_intl'
+                ? completeInternationalMatch(career, finalStats)
+                : completeLeagueMatch(career, finalStats),
         );
       } catch (err) {
         console.error('Failed to commit career match result:', err);
@@ -869,8 +967,16 @@ export const App: React.FC = () => {
         />
       )}
 
+      {screen === 'career' && career && !transferOpen && career.internationalTournament && (
+        <InternationalModal
+          career={career}
+          onPlayMatch={() => startInternationalMatch(career)}
+          onDismiss={() => commitCareer(dismissInternationalTournament(career))}
+        />
+      )}
+
       {screen === 'match' &&
-        (matchContextRef.current === 'career_league' || matchContextRef.current === 'career_cup') &&
+        matchContextRef.current !== 'marapele_finale' &&
         finalStats &&
         career && (
           <FulltimeScreen

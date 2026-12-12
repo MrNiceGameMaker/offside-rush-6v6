@@ -2,11 +2,16 @@ import { describe, expect, it } from 'vitest';
 import {
   acceptTransferChoice,
   applyTrainingUpgrade,
+  buildOffSeasonInternationalTournament,
+  buildSeasonChampionsLeague,
   buyOrEquipShopItem,
+  completeChampionsLeagueMatch,
   completeCupMatch,
+  completeInternationalMatch,
   completeLeagueMatch,
   completeTrialMatch,
   createNewCareer,
+  dismissInternationalTournament,
   generate7ClubSchedule,
   getCareerSocials,
   getNextUserFixture,
@@ -354,31 +359,131 @@ describe('Stage 2 — Career Mode', () => {
     expect(c.poorFormStreak).toBe(0);
   });
 
-  it('builds a full 8-club Arena Cup bracket (Div 1 giant in QF -> open draw SF -> Final trophy)', () => {
+  it('builds a full ALL-28-CLUB Arena Cup bracket (12 R1 ties + 4 Div 1 Byes -> R16 -> QF -> SF -> Final)', () => {
     let c = createNewCareer('Yossi');
     for (let i = 0; i < 5; i++) {
       c = completeLeagueMatch(c, makeStats({ homeScore: 1, awayScore: 1, userGoals: 0, userRating: 6.6 }));
     }
     expect(c.cupMatch?.active).toBe(true);
-    expect(c.cupMatch?.quarterFinals).toHaveLength(4);
+    expect(c.cupMatch?.stageIndex).toBe(0);
+    expect(c.cupMatch?.round1).toHaveLength(12);
+    expect(c.cupMatch?.r1Byes).toHaveLength(4);
     expect(getClub(c.cupMatch!.opponentClubId).leagueId).toBe('div1');
 
-    // Win QF -> advances to Semi-Final against open-draw winner!
+    // Verify ALL 28 domestic clubs are uniquely represented in the Cup draw!
+    const entered = new Set<string>(c.cupMatch!.r1Byes ?? []);
+    for (const tie of c.cupMatch!.round1 ?? []) {
+      entered.add(tie.homeClubId);
+      entered.add(tie.awayClubId);
+    }
+    expect(entered.size).toBe(28);
+
+    // Win R1 -> advances to Round of 16 (8 ties = 16 clubs)!
     c = completeCupMatch(c, makeStats({ homeScore: 2, awayScore: 1, userGoals: 1, userRating: 8.1 }));
     expect(c.cupMatch?.active).toBe(true);
     expect(c.cupMatch?.stageIndex).toBe(1);
+    expect(c.cupMatch?.roundOf16).toHaveLength(8);
+
+    // Win R16 -> advances to Quarter-Finals (4 ties)!
+    c = completeCupMatch(c, makeStats({ homeScore: 2, awayScore: 0, userGoals: 1, userRating: 8.2 }));
+    expect(c.cupMatch?.active).toBe(true);
+    expect(c.cupMatch?.stageIndex).toBe(2);
+    expect(c.cupMatch?.quarterFinals).toHaveLength(4);
+
+    // Win QF -> advances to Semi-Finals (2 ties)!
+    c = completeCupMatch(c, makeStats({ homeScore: 3, awayScore: 1, userGoals: 2, userRating: 8.5 }));
+    expect(c.cupMatch?.active).toBe(true);
+    expect(c.cupMatch?.stageIndex).toBe(3);
     expect(c.cupMatch?.semiFinals).toHaveLength(2);
 
     // Win SF -> advances to FINAL!
     c = completeCupMatch(c, makeStats({ homeScore: 3, awayScore: 2, userGoals: 2, userRating: 8.6 }));
     expect(c.cupMatch?.active).toBe(true);
-    expect(c.cupMatch?.stageIndex).toBe(2);
+    expect(c.cupMatch?.stageIndex).toBe(4);
     expect(c.cupMatch?.finalMatch).not.toBeNull();
 
     // Win FINAL -> lifts Arena Cup trophy!
     c = completeCupMatch(c, makeStats({ homeScore: 2, awayScore: 0, userGoals: 1, userRating: 8.8 }));
     expect(c.cupMatch?.active).toBe(false);
     expect(c.cupTrophies).toBe(1);
+  });
+
+  it('runs a 16-club Arena Champions League for Top 2 Division 1 clubs through R16 -> QF -> SF -> FINAL', () => {
+    let c = createNewCareer('Yossi');
+    c.clubId = 'olympus_elite';
+    c.leagueId = 'div1';
+    c.championsLeague = buildSeasonChampionsLeague(2, ['olympus_elite', 'imperial_fc'], 'olympus_elite');
+    expect(c.championsLeague.userQualified).toBe(true);
+    expect(c.championsLeague.roundOf16).toHaveLength(8);
+
+    // Verify all 16 clubs in UCL R16 are unique
+    const uclClubs = new Set<string>();
+    for (const m of c.championsLeague.roundOf16) {
+      uclClubs.add(m.homeClubId);
+      uclClubs.add(m.awayClubId);
+    }
+    expect(uclClubs.size).toBe(16);
+
+    // Simulate winning all 4 knockout rounds (R16 -> QF -> SF -> FINAL)
+    c.championsLeague.active = true;
+    c = completeChampionsLeagueMatch(c, makeStats({ homeScore: 3, awayScore: 1, userGoals: 2, userRating: 8.5 }));
+    expect(c.championsLeague?.stageIndex).toBe(1);
+    expect(c.championsLeague?.quarterFinals).toHaveLength(4);
+
+    c.championsLeague!.active = true;
+    c = completeChampionsLeagueMatch(c, makeStats({ homeScore: 2, awayScore: 1, userGoals: 1, userRating: 8.3 }));
+    expect(c.championsLeague?.stageIndex).toBe(2);
+    expect(c.championsLeague?.semiFinals).toHaveLength(2);
+
+    c.championsLeague!.active = true;
+    c = completeChampionsLeagueMatch(c, makeStats({ homeScore: 2, awayScore: 0, userGoals: 1, userRating: 8.6 }));
+    expect(c.championsLeague?.stageIndex).toBe(3);
+    expect(c.championsLeague?.finalMatch).not.toBeNull();
+
+    c.championsLeague!.active = true;
+    c = completeChampionsLeagueMatch(c, makeStats({ homeScore: 3, awayScore: 2, userGoals: 2, userRating: 9.1 }));
+    expect(c.championsLeague?.finishedForUser).toBe(true);
+    expect(c.championsLeague?.championClubId).toBe('olympus_elite');
+    expect(c.championsLeagueTrophies).toBe(1);
+  });
+
+  it('runs off-season National Team Championships: strictly blocks non-Div1 call-ups and awards World Cup trophy in Div 1', () => {
+    // 1. Even a 180 OVR star in Division 2 is NEVER called up (strictly Div 1 only!)
+    const blocked = buildOffSeasonInternationalTournament(1, 'div2', 180, 9.2, 25, '🇮🇱 Israel');
+    expect(blocked.calledUp).toBe(false);
+    expect(blocked.completed).toBe(true);
+    expect(blocked.champion).not.toBeNull();
+
+    // 2. Weak Div 1 player below OVR/form threshold is NOT called up
+    const missed = buildOffSeasonInternationalTournament(2, 'div1', 70, 6.2, 3, '🇮🇱 Israel');
+    expect(missed.calledUp).toBe(false);
+    expect(missed.completed).toBe(true);
+
+    // 3. Elite Div 1 player in Season 4 (World Cup year!) IS called up & can win the 6v6 World Cup!
+    let c = createNewCareer('Yossi', { nationality: '🇮🇱 Israel' });
+    c.leagueId = 'div1';
+    c.internationalTournament = buildOffSeasonInternationalTournament(4, 'div1', 135, 8.4, 15, '🇮🇱 Israel');
+    expect(c.internationalTournament.calledUp).toBe(true);
+    expect(c.internationalTournament.isWorldCup).toBe(true);
+    expect(c.internationalTournament.active).toBe(true);
+    expect(c.internationalTournament.quarterFinals).toHaveLength(4);
+
+    // Win QF -> SF -> FINAL!
+    c = completeInternationalMatch(c, makeStats({ homeScore: 2, awayScore: 1, userGoals: 1, userRating: 8.4 }));
+    expect(c.internationalTournament?.stageIndex).toBe(1);
+    c = completeInternationalMatch(c, makeStats({ homeScore: 3, awayScore: 1, userGoals: 2, userRating: 8.9 }));
+    expect(c.internationalTournament?.stageIndex).toBe(2);
+    c = completeInternationalMatch(c, makeStats({ homeScore: 2, awayScore: 0, userGoals: 1, userRating: 9.0 }));
+    expect(c.internationalTournament?.completed).toBe(true);
+    expect(c.internationalTournament?.userWonTrophy).toBe(true);
+    expect(c.internationalCaps).toBe(3);
+    expect(c.internationalGoals).toBe(4);
+    expect(c.internationalTrophies).toBe(1);
+    expect(c.worldCupTrophies).toBe(1);
+
+    // Dismissing closes the modal cleanly for the new season
+    c = dismissInternationalTournament(c);
+    expect(c.internationalTournament).toBeNull();
   });
 
   it('grants explicit extra Coins, Followers, Training Points & Coach Trust when winning Man of the Match (MVP)', () => {

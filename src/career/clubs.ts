@@ -3,6 +3,7 @@ import { FORMATION_6V6 } from '../engine/constants';
 import { OpponentTier, PlayerAttributes } from '../engine/types';
 import { ClubInfo, ClubKit, ClubStyle, LeagueId, ShopItem } from './types';
 import { LIFESTYLE_SHOP_ITEMS } from './lifestyleShop';
+import { CHAMPIONS_LEAGUE_CLUBS, nationalTeamToClubInfo, POWERHOUSE_NATIONS, resolveNationalTeam } from './tournaments';
 
 function budgetToTier(teamBudget: number): OpponentTier {
   const avg = teamBudget / 6;
@@ -218,7 +219,14 @@ export const INITIAL_LEAGUE_CLUBS: Record<LeagueId, string[]> = {
 };
 
 export function getClub(clubId: string): ClubInfo {
-  return CLUBS[clubId] ?? CLUBS.harbor_fc;
+  if (CLUBS[clubId]) return CLUBS[clubId];
+  if (CHAMPIONS_LEAGUE_CLUBS[clubId]) return CHAMPIONS_LEAGUE_CLUBS[clubId];
+  if (clubId.startsWith('nat_')) {
+    const known = POWERHOUSE_NATIONS.find((n) => n.id === clubId);
+    if (known) return nationalTeamToClubInfo(known);
+    return nationalTeamToClubInfo(resolveNationalTeam(clubId.replace(/^nat_/, '')));
+  }
+  return CLUBS.harbor_fc;
 }
 
 const SQUAD_ROLES = FORMATION_6V6.map((s) => s.role);

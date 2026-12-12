@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   formatCompactCount,
   getCareerSocials,
@@ -10,7 +10,7 @@ import {
 } from '../career/careerEngine';
 import { getClub, LEAGUE_ORDER, SHOP_ITEMS } from '../career/clubs';
 import { SHOP_CATEGORY_GROUPS } from '../career/lifestyleShop';
-import { CareerState, LeagueId, UpgradeKey } from '../career/types';
+import { CareerState, CupBracketMatch, LeagueId, UpgradeKey } from '../career/types';
 import {
   getAgeAttributeCap,
   getAttributeUpgradeCost,
@@ -69,17 +69,41 @@ export const CareerHub: React.FC<CareerHubProps> = ({
 }) => {
   const [tab, setTab] = useState<HubTab>('home');
   const [shopGroupId, setShopGroupId] = useState<string>('gear');
-  const [showLeagueOverCup, setShowLeagueOverCup] = useState<boolean>(false);
+  const [rightPanel, setRightPanel] = useState<'league' | 'cup' | 'ucl'>(() =>
+    career.cupMatch?.active ? 'cup' : career.championsLeague?.active ? 'ucl' : 'league',
+  );
+  const [cupStageTab, setCupStageTab] = useState<'r1' | 'r16' | 'ko'>('r1');
+  const [uclStageTab, setUclStageTab] = useState<'r16' | 'ko'>('r16');
   const [tableLeague, setTableLeague] = useState<LeagueId>(career.leagueId);
   const [nameInput, setNameInput] = useState<string>(career.profile.name);
   const [numInput, setNumInput] = useState<number>(career.profile.number);
   const [justUpgradedKey, setJustUpgradedKey] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (career.cupMatch?.active) {
+      setRightPanel('cup');
+      const st = career.cupMatch.stageIndex ?? 0;
+      setCupStageTab(st === 0 ? 'r1' : st === 1 ? 'r16' : 'ko');
+    } else if (career.championsLeague?.active) {
+      setRightPanel('ucl');
+      setUclStageTab(career.championsLeague.stageIndex === 0 ? 'r16' : 'ko');
+    }
+  }, [
+    career.cupMatch?.active,
+    career.cupMatch?.stageIndex,
+    career.championsLeague?.active,
+    career.championsLeague?.stageIndex,
+  ]);
 
   const club = getClub(career.clubId);
   const league = career.leagues[career.leagueId];
   const userPos = getUserLeaguePosition(career);
   const nextFix = getNextUserFixture(career);
   const activeCupOpp = career.cupMatch?.active ? getClub(career.cupMatch.opponentClubId) : null;
+  const activeClOpp =
+    !activeCupOpp && career.championsLeague?.active && career.championsLeague.opponentClubId
+      ? getClub(career.championsLeague.opponentClubId)
+      : null;
   const viewedLeague = career.leagues[tableLeague];
   const sortedRows = sortStandings(viewedLeague.standings);
   const userOvr = getUserOverallRating(career.attributes);
@@ -358,6 +382,62 @@ export const CareerHub: React.FC<CareerHubProps> = ({
                     🏆 KICK OFF ARENA CUP CLASH! ⚡
                   </button>
                 </>
+              ) : activeClOpp ? (
+                <>
+                  <div className="next-match-head">
+                    <span className="aaa-comic-tag ucl">
+                      ⭐ {career.championsLeague!.roundName.toUpperCase()}
+                    </span>
+                    <span className="style-tag">{activeClOpp.styleLabel}</span>
+                  </div>
+
+                  <div
+                    className="aaa-vs-arena ucl-vs-arena"
+                    style={
+                      {
+                        '--home-col': club.kit.primary,
+                        '--away-col': activeClOpp.kit.primary,
+                      } as React.CSSProperties
+                    }
+                  >
+                    <div className="aaa-vs-club">
+                      <span className="aaa-club-crest" style={{ backgroundColor: club.kit.primary }}>
+                        {club.short}
+                      </span>
+                      <strong>{club.name}</strong>
+                      <small>PWR {club.teamBudget}</small>
+                    </div>
+                    <div className="aaa-vs-flash">
+                      <span>VS</span>
+                    </div>
+                    <div className="aaa-vs-club">
+                      <span
+                        className="aaa-club-crest"
+                        style={{ backgroundColor: activeClOpp.kit.primary }}
+                      >
+                        {activeClOpp.short}
+                      </span>
+                      <strong>{activeClOpp.name}</strong>
+                      <small className="gold-txt">UCL ELITE · PWR {activeClOpp.teamBudget}</small>
+                    </div>
+                  </div>
+
+                  <div className="aaa-mission-banner ucl-mission">
+                    <span className="mission-tag">⭐ ARENA CHAMPIONS LEAGUE NIGHT</span>
+                    <p>
+                      Global spotlight! Win to advance in the <strong>16-Club Champions League</strong>{' '}
+                      for massive Coins, TP &amp; viral international fame!
+                    </p>
+                  </div>
+
+                  <button
+                    type="button"
+                    className="manga-cta-btn play-next-btn ucl-cta-btn"
+                    onClick={onPlayNextMatch}
+                  >
+                    ⭐ KICK OFF CHAMPIONS LEAGUE! ⚡
+                  </button>
+                </>
               ) : nextFix ? (
                 <>
                   <div className="next-match-head">
@@ -429,9 +509,13 @@ export const CareerHub: React.FC<CareerHubProps> = ({
                       {career.lastMatchReward.result}
                     </span>
                     <strong>
-                      {career.lastMatchReward.isCup
-                        ? '🏆 Cup'
-                        : `R${career.lastMatchReward.round}`}{' '}
+                      {career.lastMatchReward.isInternational
+                        ? '🌍 Intl'
+                        : career.lastMatchReward.isChampionsLeague
+                          ? '⭐ UCL'
+                          : career.lastMatchReward.isCup
+                            ? '🏆 Cup'
+                            : `R${career.lastMatchReward.round}`}{' '}
                       · {career.lastMatchReward.homeScore}–{career.lastMatchReward.awayScore} vs{' '}
                       {career.lastMatchReward.opponentName}
                     </strong>
@@ -452,140 +536,429 @@ export const CareerHub: React.FC<CareerHubProps> = ({
               )}
             </div>
 
-            {/* Right Showcase: Manga League Standings or Cup Knockout Bracket */}
+            {/* Right Showcase: League Table | Full 28-Club Cup | 16-Club Champions League */}
             <div className="career-card standings-card aaa-standings-panel">
-              {career.cupMatch?.active && !showLeagueOverCup ? (
+              <div className="tourney-panel-switcher">
+                <button
+                  type="button"
+                  className={`tourney-switch-btn ${rightPanel === 'league' ? 'active' : ''}`}
+                  onClick={() => setRightPanel('league')}
+                >
+                  📊 League
+                </button>
+                <button
+                  type="button"
+                  className={`tourney-switch-btn ${rightPanel === 'cup' ? 'active' : ''} ${career.cupMatch?.active ? 'pulse-gold' : ''}`}
+                  onClick={() => setRightPanel('cup')}
+                >
+                  🏆 Cup (28)
+                </button>
+                <button
+                  type="button"
+                  className={`tourney-switch-btn ${rightPanel === 'ucl' ? 'active' : ''} ${career.championsLeague?.active ? 'pulse-ucl' : ''}`}
+                  onClick={() => setRightPanel('ucl')}
+                >
+                  ⭐ UCL (16)
+                </button>
+              </div>
+
+              {rightPanel === 'cup' ? (
                 <div className="cup-bracket-card">
                   <div className="standings-head">
-                    <h3 style={{ color: '#fde047' }}>🏆 Arena Cup Bracket</h3>
-                    <button
-                      type="button"
-                      className="mini-tab"
-                      onClick={() => setShowLeagueOverCup(true)}
-                    >
-                      League Table
-                    </button>
+                    <h3 style={{ color: '#fde047' }}>🏆 All-28 Arena Cup</h3>
+                    {career.cupMatch && (
+                      <div className="league-toggle">
+                        <button
+                          type="button"
+                          className={`mini-tab ${cupStageTab === 'r1' ? 'active' : ''}`}
+                          onClick={() => setCupStageTab('r1')}
+                        >
+                          R1 (28)
+                        </button>
+                        <button
+                          type="button"
+                          className={`mini-tab ${cupStageTab === 'r16' ? 'active' : ''}`}
+                          onClick={() => setCupStageTab('r16')}
+                        >
+                          R16 (16)
+                        </button>
+                        <button
+                          type="button"
+                          className={`mini-tab ${cupStageTab === 'ko' ? 'active' : ''}`}
+                          onClick={() => setCupStageTab('ko')}
+                        >
+                          QF→🏆
+                        </button>
+                      </div>
+                    )}
                   </div>
-                  <p className="career-muted" style={{ marginTop: 0 }}>
-                    QF vs Division 1 Giant → Open-draw Semi-Final → FINAL Trophy!
-                    {(career.cupTrophies ?? 0) > 0 ? ` · 🏆 Cups Won: ${career.cupTrophies}` : ''}
-                  </p>
-                  <div className="cup-bracket-grid">
-                    <div className="bracket-col">
-                      <div className="bracket-col-title">Quarter-Finals</div>
-                      {(career.cupMatch.quarterFinals ?? []).map((m) => {
-                        const h = getClub(m.homeClubId);
-                        const a = getClub(m.awayClubId);
-                        return (
-                          <div
-                            key={m.id}
-                            className={`bracket-match ${m.isUserMatch ? 'user-tie' : ''}`}
-                          >
-                            <div className={m.winnerClubId === h.id ? 'bracket-win' : ''}>
-                              <span>
-                                {h.short} <small>({h.leagueId.toUpperCase()})</small>
-                              </span>
-                              <strong>{m.homeScore ?? '–'}</strong>
-                            </div>
-                            <div className={m.winnerClubId === a.id ? 'bracket-win' : ''}>
-                              <span>
-                                {a.short} <small>({a.leagueId.toUpperCase()})</small>
-                              </span>
-                              <strong>{m.awayScore ?? '–'}</strong>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
 
-                    <div className="bracket-col">
-                      <div className="bracket-col-title">Semi-Finals</div>
-                      {(career.cupMatch.semiFinals && career.cupMatch.semiFinals.length > 0
-                        ? career.cupMatch.semiFinals
-                        : [
-                            { id: 'sf_tbd_0', homeClubId: '', awayClubId: '' },
-                            { id: 'sf_tbd_1', homeClubId: '', awayClubId: '' },
-                          ]
-                      ).map((m) => {
-                        const h = m.homeClubId ? getClub(m.homeClubId) : null;
-                        const a = m.awayClubId ? getClub(m.awayClubId) : null;
-                        return (
-                          <div
-                            key={m.id}
-                            className={`bracket-match ${'isUserMatch' in m && m.isUserMatch ? 'user-tie' : ''}`}
-                          >
-                            <div
-                              className={
-                                'winnerClubId' in m && h && m.winnerClubId === h.id
-                                  ? 'bracket-win'
-                                  : ''
-                              }
-                            >
-                              <span>
-                                {h ? `${h.short} (${h.leagueId.toUpperCase()})` : 'Winner QF'}
-                              </span>
-                              <strong>{'homeScore' in m ? (m.homeScore ?? '–') : '–'}</strong>
-                            </div>
-                            <div
-                              className={
-                                'winnerClubId' in m && a && m.winnerClubId === a.id
-                                  ? 'bracket-win'
-                                  : ''
-                              }
-                            >
-                              <span>
-                                {a ? `${a.short} (${a.leagueId.toUpperCase()})` : 'Winner QF'}
-                              </span>
-                              <strong>{'awayScore' in m ? (m.awayScore ?? '–') : '–'}</strong>
-                            </div>
-                          </div>
-                        );
-                      })}
+                  {!career.cupMatch ? (
+                    <div className="aaa-empty-callout compact-callout">
+                      <span>🏆</span>
+                      <strong>All 28 Clubs Enter After Match 5!</strong>
+                      <p className="career-muted">
+                        Every club across Div 1–4 competes: 4 top Div 1 clubs earn a seeded R1 Bye,
+                        and all 24 remaining clubs clash in Round 1 (lower-division clubs draw a Div
+                        1 giant!). Open draw from R16 onward.
+                      </p>
                     </div>
+                  ) : cupStageTab === 'r1' ? (
+                    <>
+                      <div className="cup-mini-ties-grid">
+                        {(career.cupMatch.round1 ?? []).map((m: CupBracketMatch) => {
+                          const h = getClub(m.homeClubId);
+                          const a = getClub(m.awayClubId);
+                          const isUser = h.id === career.clubId || a.id === career.clubId;
+                          return (
+                            <div
+                              key={m.id}
+                              className={`bracket-match compact-tie ${isUser ? 'user-tie' : ''}`}
+                            >
+                              <div className={m.winnerClubId === h.id ? 'bracket-win' : ''}>
+                                <span>
+                                  {h.short} <small>{h.leagueId.toUpperCase()}</small>
+                                </span>
+                                <strong>{m.homeScore ?? '–'}</strong>
+                              </div>
+                              <div className={m.winnerClubId === a.id ? 'bracket-win' : ''}>
+                                <span>
+                                  {a.short} <small>{a.leagueId.toUpperCase()}</small>
+                                </span>
+                                <strong>{m.awayScore ?? '–'}</strong>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                      {(career.cupMatch.r1Byes ?? []).length > 0 && (
+                        <div className="cup-byes-strip">
+                          <span>⭐ R1 Byes (Top 4 Div 1 → R16):</span>
+                          <strong>
+                            {(career.cupMatch.r1Byes ?? [])
+                              .map((id) => getClub(id).short)
+                              .join(' · ')}
+                          </strong>
+                        </div>
+                      )}
+                    </>
+                  ) : cupStageTab === 'r16' ? (
+                    (career.cupMatch.roundOf16 ?? []).length === 0 ? (
+                      <div className="aaa-empty-callout compact-callout">
+                        <span>🎲</span>
+                        <strong>Round of 16 Open Draw Pending</strong>
+                        <p className="career-muted">
+                          Complete Round 1 — 12 R1 winners + 4 Div 1 byes enter an open 16-club
+                          draw!
+                        </p>
+                      </div>
+                    ) : (
+                      <div className="cup-mini-ties-grid cols-2">
+                        {(career.cupMatch.roundOf16 ?? []).map((m: CupBracketMatch) => {
+                          const h = getClub(m.homeClubId);
+                          const a = getClub(m.awayClubId);
+                          const isUser = h.id === career.clubId || a.id === career.clubId;
+                          return (
+                            <div
+                              key={m.id}
+                              className={`bracket-match compact-tie ${isUser ? 'user-tie' : ''}`}
+                            >
+                              <div className={m.winnerClubId === h.id ? 'bracket-win' : ''}>
+                                <span>
+                                  {h.short} <small>{h.leagueId.toUpperCase()}</small>
+                                </span>
+                                <strong>{m.homeScore ?? '–'}</strong>
+                              </div>
+                              <div className={m.winnerClubId === a.id ? 'bracket-win' : ''}>
+                                <span>
+                                  {a.short} <small>{a.leagueId.toUpperCase()}</small>
+                                </span>
+                                <strong>{m.awayScore ?? '–'}</strong>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )
+                  ) : (
+                    <>
+                      <div className="cup-bracket-grid">
+                        <div className="bracket-col">
+                          <div className="bracket-col-title">QF (8)</div>
+                          {(career.cupMatch.quarterFinals && career.cupMatch.quarterFinals.length > 0
+                            ? career.cupMatch.quarterFinals
+                            : (Array.from({ length: 4 }, (_, i) => ({
+                                id: `qf_tbd_${i}`,
+                                homeClubId: '',
+                                awayClubId: '',
+                              })) as CupBracketMatch[])
+                          ).map((m) => {
+                            const h = m.homeClubId ? getClub(m.homeClubId) : null;
+                            const a = m.awayClubId ? getClub(m.awayClubId) : null;
+                            const isUser =
+                              m.homeClubId === career.clubId || m.awayClubId === career.clubId;
+                            return (
+                              <div
+                                key={m.id}
+                                className={`bracket-match ${isUser ? 'user-tie' : ''}`}
+                              >
+                                <div className={h && m.winnerClubId === h.id ? 'bracket-win' : ''}>
+                                  <span>{h ? h.short : 'R16 W'}</span>
+                                  <strong>{m.homeScore ?? '–'}</strong>
+                                </div>
+                                <div className={a && m.winnerClubId === a.id ? 'bracket-win' : ''}>
+                                  <span>{a ? a.short : 'R16 W'}</span>
+                                  <strong>{m.awayScore ?? '–'}</strong>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
 
-                    <div className="bracket-col">
-                      <div className="bracket-col-title">🏆 FINAL</div>
-                      {(() => {
-                        const fm = career.cupMatch.finalMatch;
-                        const h = fm?.homeClubId ? getClub(fm.homeClubId) : null;
-                        const a = fm?.awayClubId ? getClub(fm.awayClubId) : null;
-                        return (
-                          <div
-                            className={`bracket-match final-tie ${fm?.isUserMatch ? 'user-tie' : ''}`}
-                          >
-                            <div className={fm && h && fm.winnerClubId === h.id ? 'bracket-win' : ''}>
-                              <span>
-                                {h ? `${h.short} (${h.leagueId.toUpperCase()})` : 'Winner SF 1'}
-                              </span>
-                              <strong>{fm?.homeScore ?? '–'}</strong>
+                        <div className="bracket-col">
+                          <div className="bracket-col-title">SF (4)</div>
+                          {(career.cupMatch.semiFinals && career.cupMatch.semiFinals.length > 0
+                            ? career.cupMatch.semiFinals
+                            : ([
+                                { id: 'sf_tbd_0', homeClubId: '', awayClubId: '' },
+                                { id: 'sf_tbd_1', homeClubId: '', awayClubId: '' },
+                              ] as CupBracketMatch[])
+                          ).map((m) => {
+                            const h = m.homeClubId ? getClub(m.homeClubId) : null;
+                            const a = m.awayClubId ? getClub(m.awayClubId) : null;
+                            const isUser =
+                              m.homeClubId === career.clubId || m.awayClubId === career.clubId;
+                            return (
+                              <div
+                                key={m.id}
+                                className={`bracket-match ${isUser ? 'user-tie' : ''}`}
+                              >
+                                <div className={h && m.winnerClubId === h.id ? 'bracket-win' : ''}>
+                                  <span>{h ? h.short : 'QF W'}</span>
+                                  <strong>{m.homeScore ?? '–'}</strong>
+                                </div>
+                                <div className={a && m.winnerClubId === a.id ? 'bracket-win' : ''}>
+                                  <span>{a ? a.short : 'QF W'}</span>
+                                  <strong>{m.awayScore ?? '–'}</strong>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+
+                        <div className="bracket-col">
+                          <div className="bracket-col-title">🏆 FINAL</div>
+                          {(() => {
+                            const fm = career.cupMatch.finalMatch;
+                            const h = fm?.homeClubId ? getClub(fm.homeClubId) : null;
+                            const a = fm?.awayClubId ? getClub(fm.awayClubId) : null;
+                            const isUser =
+                              fm?.homeClubId === career.clubId || fm?.awayClubId === career.clubId;
+                            return (
+                              <div className={`bracket-match final-tie ${isUser ? 'user-tie' : ''}`}>
+                                <div
+                                  className={fm && h && fm.winnerClubId === h.id ? 'bracket-win' : ''}
+                                >
+                                  <span>{h ? h.short : 'SF 1'}</span>
+                                  <strong>{fm?.homeScore ?? '–'}</strong>
+                                </div>
+                                <div
+                                  className={fm && a && fm.winnerClubId === a.id ? 'bracket-win' : ''}
+                                >
+                                  <span>{a ? a.short : 'SF 2'}</span>
+                                  <strong>{fm?.awayScore ?? '–'}</strong>
+                                </div>
+                              </div>
+                            );
+                          })()}
+                          {career.cupMatch.championClubId && (
+                            <div className="cup-champ-tag">
+                              🏆 {getClub(career.cupMatch.championClubId).short}
                             </div>
-                            <div className={fm && a && fm.winnerClubId === a.id ? 'bracket-win' : ''}>
-                              <span>
-                                {a ? `${a.short} (${a.leagueId.toUpperCase()})` : 'Winner SF 2'}
-                              </span>
-                              <strong>{fm?.awayScore ?? '–'}</strong>
-                            </div>
-                          </div>
-                        );
-                      })()}
+                          )}
+                        </div>
+                      </div>
+                    </>
+                  )}
+                </div>
+              ) : rightPanel === 'ucl' ? (
+                <div className="cup-bracket-card ucl-bracket-card">
+                  <div className="standings-head">
+                    <h3 style={{ color: '#93c5fd' }}>⭐ Champions League (16)</h3>
+                    <div className="league-toggle">
+                      <button
+                        type="button"
+                        className={`mini-tab ${uclStageTab === 'r16' ? 'active' : ''}`}
+                        onClick={() => setUclStageTab('r16')}
+                      >
+                        R16 (16)
+                      </button>
+                      <button
+                        type="button"
+                        className={`mini-tab ${uclStageTab === 'ko' ? 'active' : ''}`}
+                        onClick={() => setUclStageTab('ko')}
+                      >
+                        QF→⭐
+                      </button>
                     </div>
                   </div>
+
+                  {career.championsLeague ? (
+                    <>
+                      <div
+                        className={`ucl-status-strip ${career.championsLeague.userQualified ? 'qualified' : ''}`}
+                      >
+                        {career.championsLeague.userQualified ? (
+                          <span>
+                            ⭐ <strong>QUALIFIED!</strong> {career.championsLeague.roundName}
+                          </span>
+                        ) : (
+                          <span>
+                            🔒 Finish <strong>Top 2 in Div 1</strong> to qualify (Live World Bracket)
+                          </span>
+                        )}
+                        {(career.championsLeagueTrophies ?? 0) > 0 && (
+                          <strong style={{ color: '#fde047' }}>
+                            ⭐×{career.championsLeagueTrophies}
+                          </strong>
+                        )}
+                      </div>
+
+                      {uclStageTab === 'r16' ? (
+                        <div className="cup-mini-ties-grid cols-2">
+                          {career.championsLeague.roundOf16.map((m) => {
+                            const h = getClub(m.homeClubId);
+                            const a = getClub(m.awayClubId);
+                            const isUser = h.id === career.clubId || a.id === career.clubId;
+                            return (
+                              <div
+                                key={m.id}
+                                className={`bracket-match compact-tie ucl-tie ${isUser ? 'user-tie' : ''}`}
+                              >
+                                <div className={m.winnerClubId === h.id ? 'bracket-win' : ''}>
+                                  <span>{h.short}</span>
+                                  <strong>{m.homeScore ?? '–'}</strong>
+                                </div>
+                                <div className={m.winnerClubId === a.id ? 'bracket-win' : ''}>
+                                  <span>{a.short}</span>
+                                  <strong>{m.awayScore ?? '–'}</strong>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      ) : (
+                        <div className="cup-bracket-grid">
+                          <div className="bracket-col">
+                            <div className="bracket-col-title">QF (8)</div>
+                            {(career.championsLeague.quarterFinals.length > 0
+                              ? career.championsLeague.quarterFinals
+                              : (Array.from({ length: 4 }, (_, i) => ({
+                                  id: `cl_qf_tbd_${i}`,
+                                  homeClubId: '',
+                                  awayClubId: '',
+                                })) as CupBracketMatch[])
+                            ).map((m) => {
+                              const h = m.homeClubId ? getClub(m.homeClubId) : null;
+                              const a = m.awayClubId ? getClub(m.awayClubId) : null;
+                              const isUser =
+                                m.homeClubId === career.clubId || m.awayClubId === career.clubId;
+                              return (
+                                <div
+                                  key={m.id}
+                                  className={`bracket-match ucl-tie ${isUser ? 'user-tie' : ''}`}
+                                >
+                                  <div className={h && m.winnerClubId === h.id ? 'bracket-win' : ''}>
+                                    <span>{h ? h.short : 'R16 W'}</span>
+                                    <strong>{m.homeScore ?? '–'}</strong>
+                                  </div>
+                                  <div className={a && m.winnerClubId === a.id ? 'bracket-win' : ''}>
+                                    <span>{a ? a.short : 'R16 W'}</span>
+                                    <strong>{m.awayScore ?? '–'}</strong>
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+
+                          <div className="bracket-col">
+                            <div className="bracket-col-title">SF (4)</div>
+                            {(career.championsLeague.semiFinals.length > 0
+                              ? career.championsLeague.semiFinals
+                              : ([
+                                  { id: 'cl_sf_tbd_0', homeClubId: '', awayClubId: '' },
+                                  { id: 'cl_sf_tbd_1', homeClubId: '', awayClubId: '' },
+                                ] as CupBracketMatch[])
+                            ).map((m) => {
+                              const h = m.homeClubId ? getClub(m.homeClubId) : null;
+                              const a = m.awayClubId ? getClub(m.awayClubId) : null;
+                              const isUser =
+                                m.homeClubId === career.clubId || m.awayClubId === career.clubId;
+                              return (
+                                <div
+                                  key={m.id}
+                                  className={`bracket-match ucl-tie ${isUser ? 'user-tie' : ''}`}
+                                >
+                                  <div className={h && m.winnerClubId === h.id ? 'bracket-win' : ''}>
+                                    <span>{h ? h.short : 'QF W'}</span>
+                                    <strong>{m.homeScore ?? '–'}</strong>
+                                  </div>
+                                  <div className={a && m.winnerClubId === a.id ? 'bracket-win' : ''}>
+                                    <span>{a ? a.short : 'QF W'}</span>
+                                    <strong>{m.awayScore ?? '–'}</strong>
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+
+                          <div className="bracket-col">
+                            <div className="bracket-col-title">⭐ FINAL</div>
+                            {(() => {
+                              const fm = career.championsLeague.finalMatch;
+                              const h = fm?.homeClubId ? getClub(fm.homeClubId) : null;
+                              const a = fm?.awayClubId ? getClub(fm.awayClubId) : null;
+                              const isUser =
+                                fm?.homeClubId === career.clubId || fm?.awayClubId === career.clubId;
+                              return (
+                                <div
+                                  className={`bracket-match final-tie ucl-tie ${isUser ? 'user-tie' : ''}`}
+                                >
+                                  <div
+                                    className={
+                                      fm && h && fm.winnerClubId === h.id ? 'bracket-win' : ''
+                                    }
+                                  >
+                                    <span>{h ? h.short : 'SF 1'}</span>
+                                    <strong>{fm?.homeScore ?? '–'}</strong>
+                                  </div>
+                                  <div
+                                    className={
+                                      fm && a && fm.winnerClubId === a.id ? 'bracket-win' : ''
+                                    }
+                                  >
+                                    <span>{a ? a.short : 'SF 2'}</span>
+                                    <strong>{fm?.awayScore ?? '–'}</strong>
+                                  </div>
+                                </div>
+                              );
+                            })()}
+                            {career.championsLeague.championClubId && (
+                              <div className="cup-champ-tag ucl-champ">
+                                ⭐ {getClub(career.championsLeague.championClubId).short}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      )}
+                    </>
+                  ) : null}
                 </div>
               ) : (
                 <>
                   <div className="standings-head">
                     <h3>🏆 {viewedLeague.name}</h3>
                     <div className="league-toggle">
-                      {career.cupMatch?.active && (
-                        <button
-                          type="button"
-                          className="mini-tab"
-                          style={{ borderColor: '#facc15', color: '#fde047' }}
-                          onClick={() => setShowLeagueOverCup(false)}
-                        >
-                          🏆 Bracket
-                        </button>
-                      )}
                       {LEAGUE_ORDER.map((lid) => (
                         <button
                           key={lid}
@@ -617,11 +990,12 @@ export const CareerHub: React.FC<CareerHubProps> = ({
                         const c = getClub(row.clubId);
                         const isUserClub = row.clubId === career.clubId;
                         const isPromo = tableLeague !== 'div1' && idx === 0;
+                        const isUclZone = tableLeague === 'div1' && idx < 2;
                         const isReleg = tableLeague !== 'div4' && idx === sortedRows.length - 1;
                         return (
                           <tr
                             key={row.clubId}
-                            className={`${isUserClub ? 'user-row' : ''} ${isPromo ? 'promo-row' : ''} ${isReleg ? 'releg-row' : ''}`}
+                            className={`${isUserClub ? 'user-row' : ''} ${isPromo || isUclZone ? 'promo-row' : ''} ${isReleg ? 'releg-row' : ''}`}
                           >
                             <td>{idx + 1}</td>
                             <td className="club-cell">
@@ -646,7 +1020,7 @@ export const CareerHub: React.FC<CareerHubProps> = ({
                     {tableLeague === 'div4'
                       ? '🟢 1st Promoted to Div 3 · PWR = 6-player squad rating'
                       : tableLeague === 'div1'
-                        ? '🏆 1st = World Champions · 🔴 Last Relegated'
+                        ? '⭐ Top 2 = Champions League · 🏆 1st = Champions · 🔴 Last Relegated'
                         : '🟢 1st Promoted · 🔴 Last Relegated'}
                   </div>
                 </>
@@ -1142,16 +1516,21 @@ export const CareerHub: React.FC<CareerHubProps> = ({
                     <strong>🏆 {career.cupTrophies ?? 0}</strong>
                   </div>
                   <div className="aaa-trophy-box cyan">
-                    <span>Season MVPs</span>
-                    <strong>★ {career.seasonStats.mvpAwards ?? 0}</strong>
+                    <span>Champions League</span>
+                    <strong>⭐ {career.championsLeagueTrophies ?? 0}</strong>
+                  </div>
+                  <div className="aaa-trophy-box gold">
+                    <span>World / Intl</span>
+                    <strong>
+                      🌍 {career.internationalTrophies ?? 0}
+                      {(career.worldCupTrophies ?? 0) > 0 ? ` (${career.worldCupTrophies} WC)` : ''}
+                    </strong>
                   </div>
                   <div className="aaa-trophy-box">
-                    <span>Hat-Tricks</span>
-                    <strong>🔥 {career.seasonStats.hatTricks ?? 0}</strong>
-                  </div>
-                  <div className="aaa-trophy-box">
-                    <span>Contract</span>
-                    <strong>🪙 {career.wage}/m</strong>
+                    <span>National Caps</span>
+                    <strong>
+                      {career.internationalCaps ?? 0}C · {career.internationalGoals ?? 0}G
+                    </strong>
                   </div>
                   <div className="aaa-trophy-box gold">
                     <span>Net Worth</span>

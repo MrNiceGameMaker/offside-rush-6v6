@@ -157,6 +157,8 @@ export interface LastMatchReward {
   mvpAward?: MvpAwardReward;
   isTrial?: boolean;
   isCup?: boolean;
+  isChampionsLeague?: boolean;
+  isInternational?: boolean;
 }
 
 export interface CupBracketMatch {
@@ -174,11 +176,82 @@ export interface CupMatchState {
   playedThisSeason: boolean;
   opponentClubId: string;
   roundName: string;
-  stageIndex?: 0 | 1 | 2;
+  /** 0 = Round 1 (24 clubs + 4 R1 byes = ALL 28!), 1 = Round of 16, 2 = Quarter-Finals, 3 = Semi-Finals, 4 = FINAL */
+  stageIndex?: 0 | 1 | 2 | 3 | 4;
+  /** 4 top Division 1 clubs receiving a seeded Round 1 Bye into Round of 16 */
+  r1Byes?: string[];
+  /** 12 opening-round ties (24 clubs) so ALL 28 domestic clubs compete in the Arena Cup! */
+  round1?: CupBracketMatch[];
+  /** 8 Round of 16 ties (12 R1 winners + 4 R1 byes = 16 clubs) */
+  roundOf16?: CupBracketMatch[];
   quarterFinals?: CupBracketMatch[];
   semiFinals?: CupBracketMatch[];
   finalMatch?: CupBracketMatch | null;
   championClubId?: string | null;
+}
+
+export interface ChampionsLeagueState {
+  /** True when the player's club qualified for this season's 16-club Arena Champions League */
+  userQualified: boolean;
+  /** True when the user currently has a Champions League knockout match ready to play */
+  active: boolean;
+  /** True once the user was eliminated or won the Final this season */
+  finishedForUser: boolean;
+  opponentClubId: string;
+  roundName: string;
+  /** 0 = Round of 16, 1 = Quarter-Finals, 2 = Semi-Finals, 3 = CHAMPIONS LEAGUE FINAL */
+  stageIndex: 0 | 1 | 2 | 3;
+  /** Next league appearance threshold at which the next CL tie triggers (2, 6, 9, 11) */
+  nextTriggerAppearances: number;
+  roundOf16: CupBracketMatch[];
+  quarterFinals: CupBracketMatch[];
+  semiFinals: CupBracketMatch[];
+  finalMatch: CupBracketMatch | null;
+  championClubId: string | null;
+}
+
+export interface InternationalTeamRef {
+  id: string;
+  name: string;
+  short: string;
+  flag: string;
+  primaryColor: string;
+}
+
+export interface InternationalMatch {
+  id: string;
+  home: InternationalTeamRef;
+  away: InternationalTeamRef;
+  homeScore?: number;
+  awayScore?: number;
+  winnerId?: string;
+  isUserMatch?: boolean;
+}
+
+export interface InternationalTournamentState {
+  season: number;
+  title: string;
+  shortTitle: string;
+  icon: string;
+  isWorldCup: boolean;
+  /** Only Division 1 players who meet ability/form thresholds are called up! */
+  calledUp: boolean;
+  callUpReason: string;
+  userTeam: InternationalTeamRef;
+  /** True while user still has an off-season international match to play (when calledUp) */
+  active: boolean;
+  /** True once tournament is finished & user can dismiss into Season N+1 */
+  completed: boolean;
+  /** 0 = Quarter-Final, 1 = Semi-Final, 2 = FINAL */
+  stageIndex: 0 | 1 | 2;
+  roundName: string;
+  opponent: InternationalTeamRef | null;
+  quarterFinals: InternationalMatch[];
+  semiFinals: InternationalMatch[];
+  finalMatch: InternationalMatch | null;
+  champion: InternationalTeamRef | null;
+  userWonTrophy?: boolean;
+  userGoalsInTournament?: number;
 }
 
 export interface LeagueMovement {
@@ -286,8 +359,22 @@ export interface CareerState {
   pendingTransfers: TransferOffer[] | null;
   lastSeasonSummary: SeasonSummary | null;
   lastMatchReward: LastMatchReward | null;
-  /** Special mid-season Arena Cup knockout tournament */
+  /** Special mid-season Arena Cup knockout tournament (ALL 28 domestic clubs!) */
   cupMatch: CupMatchState | null;
   /** Total Arena Cup trophies won in career */
   cupTrophies?: number;
+  /** 16-Club Continental Arena Champions League (Top 2 Div 1 + 14 World Giants!) */
+  championsLeague?: ChampionsLeagueState | null;
+  /** Total Arena Champions League trophies won in career */
+  championsLeagueTrophies?: number;
+  /** Off-season International National Team Championship (played between every season!) */
+  internationalTournament?: InternationalTournamentState | null;
+  /** Total International trophies won (Continental / Nations League / Super Cup / World Cup) */
+  internationalTrophies?: number;
+  /** Total 6v6 World Cups won */
+  worldCupTrophies?: number;
+  /** Total senior international caps */
+  internationalCaps?: number;
+  /** Total senior international goals */
+  internationalGoals?: number;
 }
