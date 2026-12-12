@@ -1,4 +1,5 @@
 import React from 'react';
+import { getClub } from '../career/clubs';
 import { MANGA_DILEMMAS } from '../career/dilemmas';
 import { CareerState } from '../career/types';
 import { MangaPlayerPortrait } from './MangaPlayerPortrait';
@@ -30,6 +31,7 @@ export const DilemmaModal: React.FC<DilemmaModalProps> = ({ career, onChoose }) 
             hairStyle={career.profile.hairStyle}
             hairColor={career.profile.hairColor}
             bootColor={career.profile.bootColor}
+            jerseyColor={getClub(career.clubId).kit.primary}
             badgeText="⚡ CAREER CHOICE"
           />
         </div>

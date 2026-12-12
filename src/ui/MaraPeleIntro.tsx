@@ -320,6 +320,7 @@ export const MaraPelePressScreen: React.FC<MaraPelePressScreenProps> = ({
             hairStyle={profile.hairStyle}
             hairColor={profile.hairColor}
             bootColor={profile.bootColor}
+            jerseyColor="#facc15"
             badgeText="GREATEST OF ALL TIME · 200 OVR"
           />
         </div>
@@ -417,6 +418,7 @@ export const DebutNewspaperScreen: React.FC<DebutNewspaperScreenProps> = ({
             hairStyle={profile.hairStyle}
             hairColor={profile.hairColor}
             bootColor={profile.bootColor}
+            jerseyColor={clubColor}
             badgeText="AGE 16 · FIRST PRO CONTRACT"
           />
         </div>

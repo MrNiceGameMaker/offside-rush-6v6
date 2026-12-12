@@ -12,6 +12,7 @@ interface TransferWindowProps {
 
 export const TransferWindow: React.FC<TransferWindowProps> = ({ career, onChooseOffer }) => {
   const [step, setStep] = useState<'recap' | 'offers'>('recap');
+  const [hoveredOfferKit, setHoveredOfferKit] = useState<string | null>(null);
   const summary = career.lastSeasonSummary;
   const offers = career.pendingTransfers ?? [];
   const currentClub = getClub(career.clubId);
@@ -45,6 +46,7 @@ export const TransferWindow: React.FC<TransferWindowProps> = ({ career, onChoose
               hairStyle={career.profile.hairStyle}
               hairColor={career.profile.hairColor}
               bootColor={career.profile.bootColor}
+              jerseyColor={hoveredOfferKit ?? currentClub.kit.primary}
               badgeText={`AGE ${career.profile.age} → ${nextAge} · ${userOvr} OVR`}
             />
           </div>
@@ -236,6 +238,8 @@ export const TransferWindow: React.FC<TransferWindowProps> = ({ career, onChoose
                       <div
                         key={offer.id}
                         className={`offer-card aaa-offer-dossier ${offer.isStayOption ? 'stay-offer' : 'external-offer'}`}
+                        onMouseEnter={() => setHoveredOfferKit(club.kit.primary)}
+                        onMouseLeave={() => setHoveredOfferKit(null)}
                       >
                         <div className="offer-head">
                           <span

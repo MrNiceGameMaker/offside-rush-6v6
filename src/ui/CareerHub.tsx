@@ -61,6 +61,17 @@ function getShopRarityClass(price: number): string {
   return 'rarity-street';
 }
 
+const KIT_PREVIEW_SWATCHES = [
+  { label: 'Crimson', hex: '#dc2626' },
+  { label: 'Emerald', hex: '#16a34a' },
+  { label: 'Solar Gold', hex: '#eab308' },
+  { label: 'Royal Purple', hex: '#7c3aed' },
+  { label: 'Crisp White', hex: '#f8fafc' },
+  { label: 'Obsidian', hex: '#0f172a' },
+  { label: 'Orange', hex: '#f97316' },
+  { label: 'Sky Blue', hex: '#0ea5e9' },
+];
+
 export const CareerHub: React.FC<CareerHubProps> = ({
   career,
   onPlayNextMatch,
@@ -89,6 +100,7 @@ export const CareerHub: React.FC<CareerHubProps> = ({
   const [tableLeague, setTableLeague] = useState<LeagueId>(career.leagueId);
   const [nameInput, setNameInput] = useState<string>(career.profile.name);
   const [numInput, setNumInput] = useState<number>(career.profile.number);
+  const [previewKitHex, setPreviewKitHex] = useState<string | null>(null);
   const [justUpgradedKey, setJustUpgradedKey] = useState<string | null>(null);
 
   useEffect(() => {
@@ -339,6 +351,7 @@ export const CareerHub: React.FC<CareerHubProps> = ({
                   hairStyle={career.profile.hairStyle}
                   hairColor={career.profile.hairColor}
                   bootColor={career.profile.bootColor}
+                  jerseyColor={club.kit.primary}
                   badgeText={`S${career.season} · AGE ${career.profile.age} · ${userOvr}/200 OVR`}
                 />
               </div>
@@ -1762,8 +1775,42 @@ export const CareerHub: React.FC<CareerHubProps> = ({
                   hairStyle={career.profile.hairStyle}
                   hairColor={career.profile.hairColor}
                   bootColor={career.profile.bootColor}
+                  jerseyColor={previewKitHex ?? club.kit.primary}
                   badgeText={`${fame.title.toUpperCase()} · ${userOvr} OVR`}
                 />
+              </div>
+              <div className="dossier-kit-tester">
+                <div className="dossier-kit-tester-head">
+                  <span>👕 Test Club Kit Preview</span>
+                  {previewKitHex && (
+                    <button
+                      type="button"
+                      className="mini-tab"
+                      onClick={() => setPreviewKitHex(null)}
+                    >
+                      Reset ({club.short})
+                    </button>
+                  )}
+                </div>
+                <div className="swatch-row">
+                  <button
+                    type="button"
+                    title={`Current Club: ${club.name}`}
+                    className={`manga-dot-btn ${previewKitHex === null ? 'active' : ''}`}
+                    style={{ backgroundColor: club.kit.primary }}
+                    onClick={() => setPreviewKitHex(null)}
+                  />
+                  {KIT_PREVIEW_SWATCHES.map((s) => (
+                    <button
+                      key={s.hex}
+                      type="button"
+                      title={`Preview ${s.label} Kit`}
+                      className={`manga-dot-btn ${previewKitHex === s.hex ? 'active' : ''}`}
+                      style={{ backgroundColor: s.hex }}
+                      onClick={() => setPreviewKitHex(s.hex)}
+                    />
+                  ))}
+                </div>
               </div>
               <BootsShowcaseCard bootColor={career.profile.bootColor} />
             </div>

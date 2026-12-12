@@ -1,5 +1,6 @@
 import React from 'react';
 import { computeLegacySummary, formatCompactCount } from '../career/careerEngine';
+import { getClub } from '../career/clubs';
 import { CareerState } from '../career/types';
 import { MangaPlayerPortrait } from './MangaPlayerPortrait';
 
@@ -33,6 +34,7 @@ export const RetirementModal: React.FC<RetirementModalProps> = ({
             hairStyle={career.profile.hairStyle}
             hairColor={career.profile.hairColor}
             bootColor={career.profile.bootColor}
+            jerseyColor={getClub(career.clubId).kit.primary}
             badgeText={`🏛 HALL OF FAME · ${legacy.grade}`}
           />
         </div>

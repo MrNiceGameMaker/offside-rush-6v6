@@ -116,6 +116,7 @@ export const InternationalModal: React.FC<InternationalModalProps> = ({
               hairStyle={career.profile.hairStyle}
               hairColor={career.profile.hairColor}
               bootColor={career.profile.bootColor}
+              jerseyColor={intl.userTeam.primaryColor}
               badgeText={
                 intl.userWonTrophy
                   ? `${intl.userTeam.flag} CHAMPIONS!! · ${userOvr} OVR`

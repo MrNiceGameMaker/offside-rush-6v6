@@ -9,6 +9,8 @@ interface MangaPlayerPortraitProps {
   hairStyle: Player['hairStyle'];
   hairColor: string;
   bootColor: string;
+  /** Optional dynamic club or national-team primary jersey color (recolors the blue kit!) */
+  jerseyColor?: string;
   badgeText?: string;
 }
 
@@ -281,12 +283,84 @@ function smoothstep(edge0: number, edge1: number, x: number): number {
   return t * t * (3 - 2 * t);
 }
 
+const JERSEY_SEEDS_BY_STYLE: Record<Player['hairStyle'], Array<[number, number]>> = {
+  spiky: [
+    [0.51, 0.688],
+    [0.5, 0.55],
+    [0.71, 0.789],
+    [0.486, 0.97],
+    [0.64, 0.97],
+    [0.736, 0.512],
+    [0.835, 0.535],
+    [0.338, 0.534],
+    [0.355, 0.696],
+    [0.39, 0.44],
+    [0.59, 0.39],
+    [0.31, 0.59],
+    [0.7, 0.96],
+  ],
+  band: [
+    [0.583, 0.684],
+    [0.5, 0.65],
+    [0.28, 0.52],
+    [0.85, 0.62],
+    [0.93, 0.68],
+    [0.724, 0.889],
+    [0.314, 0.954],
+    [0.39, 0.92],
+    [0.76, 0.96],
+    [0.46, 0.96],
+    [0.5, 0.54],
+  ],
+  swept: [
+    [0.602, 0.795],
+    [0.58, 0.7],
+    [0.348, 0.582],
+    [0.34, 0.952],
+    [0.119, 0.771],
+    [0.824, 0.957],
+    [0.91, 0.74],
+    [0.94, 0.78],
+    [0.79, 0.56],
+    [0.86, 0.6],
+    [0.45, 0.54],
+    [0.22, 0.62],
+  ],
+  floppy: [
+    [0.571, 0.423],
+    [0.502, 0.562],
+    [0.55, 0.6],
+    [0.236, 0.752],
+    [0.27, 0.7],
+    [0.462, 0.287],
+    [0.764, 0.38],
+    [0.812, 0.348],
+    [0.438, 0.429],
+    [0.65, 0.493],
+    [0.417, 0.713],
+    [0.305, 0.671],
+  ],
+  buzz: [
+    [0.54, 0.6],
+    [0.5, 0.52],
+    [0.405, 0.939],
+    [0.55, 0.95],
+    [0.279, 0.504],
+    [0.364, 0.775],
+    [0.752, 0.605],
+    [0.321, 0.646],
+    [0.86, 0.51],
+    [0.72, 0.42],
+  ],
+};
+
 interface CachedPortrait {
   w: number;
   h: number;
   data: Uint8ClampedArray;
   hairMask: Float32Array;
   skinMask: Float32Array;
+  jerseyMask: Float32Array;
 }
 
 const portraitCache = new Map<string, CachedPortrait>();
@@ -299,11 +373,12 @@ function buildChromaAndSkinMasks(
   h: number,
   data: Uint8ClampedArray,
   hairStyle: Player['hairStyle'],
-): { hairMask: Float32Array; skinMask: Float32Array } {
+): { hairMask: Float32Array; skinMask: Float32Array; jerseyMask: Float32Array } {
   const total = w * h;
   const rawHair = new Float32Array(total);
   const skinEligible = new Uint8Array(total);
   const headSkinEligible = new Uint8Array(total);
+  const jerseyEligible = new Uint8Array(total);
   const protectedMask = new Uint8Array(total);
   const headCfg = HEAD_SKIN_CONFIG[hairStyle] ?? HEAD_SKIN_CONFIG.spiky;
 
@@ -386,6 +461,27 @@ function buildChromaAndSkinMasks(
         if (skinEligible[p] === 1 || (warmHead && notWhite && notGoldBand && sat >= 0.06 && sat <= 0.72)) {
           headSkinEligible[p] = 1;
         }
+      }
+    }
+
+    // 4. ROYAL-BLUE JERSEY FABRIC ELIGIBILITY (for seed-guided connected flood-fill!)
+    if (
+      hue >= 204 &&
+      hue <= 246 &&
+      sat >= 0.4 &&
+      val >= 0.14 &&
+      lum >= 0.085 &&
+      b > r + 22 &&
+      b > g + 12
+    ) {
+      let allowJersey = true;
+      if (hairStyle === 'spiky') {
+        if (nx > 0.63 && ny < 0.385 + (nx - 0.63) * 0.42) allowJersey = false;
+        if (ny < 0.64 && nx > 0.84 + Math.max(0, ny - 0.41) * 0.42) allowJersey = false;
+        if (ny >= 0.63 && ny <= 0.85 && nx > 0.785) allowJersey = false;
+      }
+      if (allowJersey) {
+        jerseyEligible[p] = 1;
       }
     }
   }
@@ -520,7 +616,96 @@ function buildChromaAndSkinMasks(
     }
   }
 
-  return { hairMask, skinMask };
+  // Connected Flood-Fill for Royal-Blue Jersey, Shorts & Socks (completely isolated from sky/ball/eyes!)
+  const jerseySeeds = JERSEY_SEEDS_BY_STYLE[hairStyle] ?? JERSEY_SEEDS_BY_STYLE.spiky;
+  const rawJersey = new Uint8Array(total);
+  let jqHead = 0;
+  let jqTail = 0;
+  for (const [sx, sy] of jerseySeeds) {
+    const cx = Math.floor(sx * w);
+    const cy = Math.floor(sy * h);
+    for (let dy = -2; dy <= 2; dy++) {
+      for (let dx = -2; dx <= 2; dx++) {
+        const nx = cx + dx;
+        const ny = cy + dy;
+        if (nx > 1 && nx < w - 2 && ny > 1 && ny < h - 2) {
+          const np = ny * w + nx;
+          if (jerseyEligible[np] && !rawJersey[np]) {
+            rawJersey[np] = 1;
+            queue[jqTail++] = np;
+          }
+        }
+      }
+    }
+  }
+
+  const jerseyMinY = Math.floor((hairStyle === 'floppy' ? 0.2 : 0.34) * h);
+  while (jqHead < jqTail) {
+    const curr = queue[jqHead++];
+    const cx = curr % w;
+    const cy = (curr - cx) / w;
+    if (cx <= 0 || cx >= w - 1 || cy <= jerseyMinY || cy >= h - 1) continue;
+
+    const n0 = curr - 1;
+    const n1 = curr + 1;
+    const n2 = curr - w;
+    const n3 = curr + w;
+    if (jerseyEligible[n0] && !rawJersey[n0]) {
+      rawJersey[n0] = 1;
+      queue[jqTail++] = n0;
+    }
+    if (jerseyEligible[n1] && !rawJersey[n1]) {
+      rawJersey[n1] = 1;
+      queue[jqTail++] = n1;
+    }
+    if (jerseyEligible[n2] && !rawJersey[n2]) {
+      rawJersey[n2] = 1;
+      queue[jqTail++] = n2;
+    }
+    if (jerseyEligible[n3] && !rawJersey[n3]) {
+      rawJersey[n3] = 1;
+      queue[jqTail++] = n3;
+    }
+  }
+
+  // 1px morphological close on interior jersey seams + 3x3 feather
+  const closedJersey = new Uint8Array(rawJersey);
+  for (let y = 1; y < h - 1; y++) {
+    for (let x = 1; x < w - 1; x++) {
+      const p = y * w + x;
+      if (rawJersey[p] || protectedMask[p]) continue;
+      const idx = p * 4;
+      const r = data[idx];
+      const g = data[idx + 1];
+      const b = data[idx + 2];
+      const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+      if (lum < 0.08 || r > b + 20) continue;
+      let count = 0;
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          count += rawJersey[(y + dy) * w + (x + dx)];
+        }
+      }
+      if (count >= 4) closedJersey[p] = 1;
+    }
+  }
+
+  const jerseyMask = new Float32Array(total);
+  for (let y = 1; y < h - 1; y++) {
+    for (let x = 1; x < w - 1; x++) {
+      const p = y * w + x;
+      if (protectedMask[p]) continue;
+      let sum = 0;
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          sum += closedJersey[(y + dy) * w + (x + dx)];
+        }
+      }
+      jerseyMask[p] = (sum / 9) * (1 - hairMask[p]) * (1 - skinMask[p]);
+    }
+  }
+
+  return { hairMask, skinMask, jerseyMask };
 }
 
 function loadPortraitSource(
@@ -529,7 +714,7 @@ function loadPortraitSource(
   targetW: number,
   targetH: number,
 ): Promise<CachedPortrait> {
-  const key = `${url}_${hairStyle}_v4`;
+  const key = `${url}_${hairStyle}_v5`;
   const cached = portraitCache.get(key);
   if (cached) return Promise.resolve(cached);
 
@@ -561,8 +746,13 @@ function loadPortraitSource(
       ctx.drawImage(img, sx, sy, sw, sh, 0, 0, targetW, targetH);
       const imgData = ctx.getImageData(0, 0, targetW, targetH);
       const data = new Uint8ClampedArray(imgData.data);
-      const { hairMask, skinMask } = buildChromaAndSkinMasks(targetW, targetH, data, hairStyle);
-      const entry: CachedPortrait = { w: targetW, h: targetH, data, hairMask, skinMask };
+      const { hairMask, skinMask, jerseyMask } = buildChromaAndSkinMasks(
+        targetW,
+        targetH,
+        data,
+        hairStyle,
+      );
+      const entry: CachedPortrait = { w: targetW, h: targetH, data, hairMask, skinMask, jerseyMask };
       portraitCache.set(key, entry);
       resolve(entry);
     };
@@ -576,11 +766,12 @@ function renderRecoloredPortrait(
   src: CachedPortrait,
   skinTone: string,
   hairColor: string,
+  jerseyColor?: string,
 ): void {
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
 
-  const { w, h, data, hairMask, skinMask } = src;
+  const { w, h, data, hairMask, skinMask, jerseyMask } = src;
   if (canvas.width !== w || canvas.height !== h) {
     canvas.width = w;
     canvas.height = h;
@@ -595,6 +786,32 @@ function renderRecoloredPortrait(
   const hairR = isJetBlack ? 26 : rawHairR;
   const hairG = isJetBlack ? 36 : rawHairG;
   const hairB = isJetBlack ? 58 : rawHairB;
+
+  const shouldRecolorJersey = Boolean(jerseyColor);
+  let jSh: [number, number, number] = [20, 44, 110];
+  let jMd: [number, number, number] = [37, 99, 235];
+  let jHi: [number, number, number] = [96, 165, 250];
+  if (jerseyColor) {
+    const [jr, jg, jb] = hexToRgb(jerseyColor);
+    const jLum = (0.299 * jr + 0.587 * jg + 0.114 * jb) / 255;
+    if (jLum < 0.15) {
+      jSh = [12, 16, 26];
+      jMd = [30, 38, 54];
+      jHi = [78, 90, 114];
+    } else if (jLum > 0.85) {
+      jSh = [158, 170, 188];
+      jMd = [232, 238, 246];
+      jHi = [255, 255, 255];
+    } else {
+      jSh = [Math.round(jr * 0.44), Math.round(jg * 0.42), Math.round(jb * 0.48)];
+      jMd = [jr, jg, jb];
+      jHi = [
+        Math.min(255, Math.round(jr * 1.18 + 34)),
+        Math.min(255, Math.round(jg * 1.18 + 34)),
+        Math.min(255, Math.round(jb * 1.18 + 34)),
+      ];
+    }
+  }
 
   for (let p = 0; p < w * h; p++) {
     const idx = p * 4;
@@ -665,6 +882,36 @@ function renderRecoloredPortrait(
       outR = outR * (1 - sw) + tR * sw;
       outG = outG * (1 - sw) + tG * sw;
       outB = outB * (1 - sw) + tB * sw;
+    }
+
+    // 3. 3-TONE STUDIO ANIME JERSEY FABRIC RAMP (recolors club/national kit cleanly!)
+    if (shouldRecolorJersey) {
+      const jw = jerseyMask[p];
+      if (jw > 0.01) {
+        const fabricV = (b * 0.65 + g * 0.25 + r * 0.1) / 255;
+        const inkKeep = smoothstep(0.08, 0.22, fabricV);
+        let tR: number;
+        let tG: number;
+        let tB: number;
+        if (fabricV <= 0.68) {
+          const t = smoothstep(0.22, 0.68, fabricV);
+          tR = jSh[0] + (jMd[0] - jSh[0]) * t;
+          tG = jSh[1] + (jMd[1] - jSh[1]) * t;
+          tB = jSh[2] + (jMd[2] - jSh[2]) * t;
+        } else {
+          const t = smoothstep(0.68, 0.94, fabricV);
+          tR = jMd[0] + (jHi[0] - jMd[0]) * t;
+          tG = jMd[1] + (jHi[1] - jMd[1]) * t;
+          tB = jMd[2] + (jHi[2] - jMd[2]) * t;
+        }
+        tR *= inkKeep;
+        tG *= inkKeep;
+        tB *= inkKeep;
+
+        outR = outR * (1 - jw) + tR * jw;
+        outG = outG * (1 - jw) + tG * jw;
+        outB = outB * (1 - jw) + tB * jw;
+      }
     }
 
     dst[idx] = clampByte(outR);
@@ -780,6 +1027,7 @@ export const MangaPlayerPortrait: React.FC<MangaPlayerPortraitProps> = ({
   hairStyle,
   hairColor,
   bootColor,
+  jerseyColor,
   badgeText = 'AGE 16 · WONDERKID',
 }) => {
   const artCanvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -793,20 +1041,20 @@ export const MangaPlayerPortrait: React.FC<MangaPlayerPortraitProps> = ({
 
   useEffect(() => {
     setFlashKey((k) => k + 1);
-  }, [hairStyle, hairColor, skinTone, bootColor]);
+  }, [hairStyle, hairColor, skinTone, bootColor, jerseyColor]);
 
   useEffect(() => {
     let cancelled = false;
     loadPortraitSource(artSrc, hairStyle, 420, 560)
       .then((src) => {
         if (cancelled || !artCanvasRef.current) return;
-        renderRecoloredPortrait(artCanvasRef.current, src, skinTone, hairColor);
+        renderRecoloredPortrait(artCanvasRef.current, src, skinTone, hairColor, jerseyColor);
       })
       .catch(() => {});
     return () => {
       cancelled = true;
     };
-  }, [artSrc, hairStyle, skinTone, hairColor]);
+  }, [artSrc, hairStyle, skinTone, hairColor, jerseyColor]);
 
   useEffect(() => {
     const canvas = fxCanvasRef.current;

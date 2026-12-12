@@ -125,6 +125,7 @@ interface FulltimeScreenProps {
   stats: MatchStats;
   homeName?: string;
   awayName?: string;
+  homeJerseyColor?: string;
   playerProfile?: PlayerProfile;
   mvpAward?: MvpAwardReward | null;
   lastMatchReward?: LastMatchReward | null;
@@ -138,6 +139,7 @@ export const FulltimeScreen: React.FC<FulltimeScreenProps> = ({
   stats,
   homeName,
   awayName,
+  homeJerseyColor,
   playerProfile,
   mvpAward,
   lastMatchReward,
@@ -200,6 +202,7 @@ export const FulltimeScreen: React.FC<FulltimeScreenProps> = ({
                 hairStyle={playerProfile.hairStyle}
                 hairColor={playerProfile.hairColor}
                 bootColor={playerProfile.bootColor}
+                jerseyColor={homeJerseyColor}
                 badgeText={isWin ? `${milestone.stamp} · ${stats.userRating.toFixed(1)}` : milestone.stamp}
               />
             </div>
@@ -283,6 +286,7 @@ export const FulltimeScreen: React.FC<FulltimeScreenProps> = ({
                 hairStyle={playerProfile.hairStyle}
                 hairColor={playerProfile.hairColor}
                 bootColor={playerProfile.bootColor}
+                jerseyColor={homeJerseyColor}
                 badgeText={`★ MAN OF THE MATCH · ${mvpRating.toFixed(1)}`}
               />
             </div>
@@ -399,6 +403,7 @@ export const FulltimeScreen: React.FC<FulltimeScreenProps> = ({
                 hairStyle={playerProfile.hairStyle}
                 hairColor={playerProfile.hairColor}
                 bootColor={playerProfile.bootColor}
+                jerseyColor={homeJerseyColor}
                 badgeText={`${resultLabel} · ${stats.userRating.toFixed(1)} RTG`}
               />
             </div>

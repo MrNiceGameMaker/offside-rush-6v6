@@ -42,6 +42,16 @@ const BOOT_COLORS = [
   { hex: '#f8fafc', label: 'Pure White' },
 ];
 
+const KIT_PREVIEW_COLORS = [
+  { hex: '#2563eb', label: 'Royal Blue' },
+  { hex: '#dc2626', label: 'Crimson Red' },
+  { hex: '#16a34a', label: 'Emerald Green' },
+  { hex: '#eab308', label: 'Solar Gold' },
+  { hex: '#7c3aed', label: 'Royal Purple' },
+  { hex: '#f8fafc', label: 'Crisp White' },
+  { hex: '#0f172a', label: 'Obsidian Black' },
+];
+
 export const CharacterCreator: React.FC<CharacterCreatorProps> = ({ onComplete }) => {
   const [name, setName] = useState('');
   const [nameError, setNameError] = useState(false);
@@ -51,6 +61,7 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({ onComplete }
   const [hairStyle, setHairStyle] = useState<Player['hairStyle']>('spiky');
   const [hairColor, setHairColor] = useState(HAIR_COLORS[0].hex);
   const [bootColor, setBootColor] = useState(BOOT_COLORS[0].hex);
+  const [previewKit, setPreviewKit] = useState(KIT_PREVIEW_COLORS[0].hex);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -88,6 +99,7 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({ onComplete }
             hairStyle={hairStyle}
             hairColor={hairColor}
             bootColor={bootColor}
+            jerseyColor={previewKit}
           />
         </div>
 
@@ -213,6 +225,23 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({ onComplete }
                     className={`manga-dot-btn ${bootColor === c.hex ? 'active' : ''}`}
                     style={{ backgroundColor: c.hex }}
                     onClick={() => setBootColor(c.hex)}
+                    aria-label={c.label}
+                  />
+                ))}
+              </div>
+            </div>
+
+            <div className="palette-card">
+              <span className="manga-block-label">KIT PREVIEW</span>
+              <div className="swatch-row">
+                {KIT_PREVIEW_COLORS.map((c) => (
+                  <button
+                    key={c.hex}
+                    type="button"
+                    title={`Preview ${c.label} Jersey`}
+                    className={`manga-dot-btn ${previewKit === c.hex ? 'active' : ''}`}
+                    style={{ backgroundColor: c.hex }}
+                    onClick={() => setPreviewKit(c.hex)}
                     aria-label={c.label}
                   />
                 ))}

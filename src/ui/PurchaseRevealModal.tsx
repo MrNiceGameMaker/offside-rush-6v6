@@ -1,5 +1,6 @@
 import React from 'react';
 import { formatCompactCount, getShopItemBenefit } from '../career/careerEngine';
+import { getClub } from '../career/clubs';
 import { CareerState, ShopItem } from '../career/types';
 import { BootsShowcaseCard, MangaPlayerPortrait } from './MangaPlayerPortrait';
 
@@ -79,6 +80,7 @@ export const PurchaseRevealModal: React.FC<PurchaseRevealModalProps> = ({
                   hairStyle={career.profile.hairStyle}
                   hairColor={career.profile.hairColor}
                   bootColor={career.profile.bootColor}
+                  jerseyColor={getClub(career.clubId).kit.primary}
                   badgeText="NEW STYLE EQUIPPED!"
                 />
               </div>

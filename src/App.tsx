@@ -1065,6 +1065,7 @@ export const App: React.FC = () => {
             stats={finalStats}
             homeName={stateRef.current.config.homeClub?.name}
             awayName={stateRef.current.config.awayClub?.name}
+            homeJerseyColor={stateRef.current.config.homeClub?.primary}
             playerProfile={career.profile}
             mvpAward={career.lastMatchReward?.mvpAward}
             lastMatchReward={career.lastMatchReward}
