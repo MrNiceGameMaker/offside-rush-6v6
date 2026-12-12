@@ -4164,3 +4164,944 @@ body,
     gap: 6px;
   }
 }
+
+
+/* ═══════════════════════════════════════════════════════════════════════════════
+   AAA SHONEN MANGA MENU JUICE, TACTILE BUTTON PHYSICS & LOCKER HUB OVERHAUL
+   ═══════════════════════════════════════════════════════════════════════════════ */
+
+/* 1. TACTILE ARCADE BUTTON PHYSICS ON EVERY INTERACTIVE ELEMENT */
+.primary-btn,
+.secondary-btn,
+.ghost-btn,
+.hud-icon-btn,
+.mini-tab,
+.shop-cat-pill,
+.reply-btn,
+.career-tab-btn,
+.ft-tab-btn,
+.res-btn {
+  transition:
+    transform 0.11s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.14s ease,
+    border-color 0.14s ease,
+    filter 0.14s ease;
+}
+
+.primary-btn:hover:not(:disabled),
+.secondary-btn:hover:not(:disabled),
+.ghost-btn:hover:not(:disabled),
+.mini-tab:hover:not(:disabled),
+.shop-cat-pill:hover:not(:disabled),
+.reply-btn:hover:not(:disabled),
+.res-btn:hover:not(:disabled),
+.hero-ctrl-chip:hover {
+  transform: translateY(-2px) scale(1.03);
+  filter: brightness(1.1);
+}
+
+.primary-btn:active:not(:disabled),
+.secondary-btn:active:not(:disabled),
+.ghost-btn:active:not(:disabled),
+.mini-tab:active:not(:disabled),
+.shop-cat-pill:active:not(:disabled),
+.reply-btn:active:not(:disabled),
+.career-tab-btn:active:not(:disabled),
+.ft-tab-btn:active:not(:disabled),
+.res-btn:active:not(:disabled),
+.hud-icon-btn:active:not(:disabled) {
+  transform: translate(2px, 3px) scale(0.95) !important;
+  filter: brightness(0.96);
+}
+
+/* 2. GLOBAL COMIC IMPACT BURST VFX ON EVERY CLICK */
+@keyframes burstRingOut {
+  0% {
+    opacity: 0.95;
+    transform: translate(-50%, -50%) scale(0.2);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(1.55);
+  }
+}
+
+@keyframes burstSpikesPop {
+  0% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(0.35) rotate(0deg);
+  }
+  70% {
+    opacity: 0.85;
+    transform: translate(-50%, -50%) scale(1.18) rotate(18deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(1.4) rotate(26deg);
+  }
+}
+
+@keyframes burstWordFloat {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -40%) scale(0.5) rotate(-10deg);
+  }
+  28% {
+    opacity: 1;
+    transform: translate(-50%, -115%) scale(1.14) rotate(-6deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -185%) scale(0.95) rotate(-4deg);
+  }
+}
+
+.manga-click-fx-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.manga-click-burst {
+  position: absolute;
+  width: 0;
+  height: 0;
+}
+
+.burst-ring {
+  position: absolute;
+  width: 58px;
+  height: 58px;
+  border-radius: 50%;
+  border: 3px solid var(--burst-col, #38bdf8);
+  box-shadow: 0 0 14px var(--burst-col, #38bdf8);
+  animation: burstRingOut 0.34s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.burst-big .burst-ring {
+  width: 96px;
+  height: 96px;
+  border-width: 4px;
+}
+
+.burst-spikes {
+  position: absolute;
+  width: 72px;
+  height: 72px;
+  background: repeating-conic-gradient(
+    from 0deg,
+    var(--burst-col, #facc15) 0deg 6deg,
+    transparent 6deg 30deg
+  );
+  -webkit-mask-image: radial-gradient(circle, transparent 32%, #000 36%, #000 68%, transparent 72%);
+  mask-image: radial-gradient(circle, transparent 32%, #000 36%, #000 68%, transparent 72%);
+  animation: burstSpikesPop 0.36s ease-out forwards;
+}
+
+.burst-big .burst-spikes {
+  width: 118px;
+  height: 118px;
+}
+
+.burst-word {
+  position: absolute;
+  padding: 2px 9px;
+  background: linear-gradient(135deg, #fef08a, #f97316);
+  color: #050814;
+  border: 2.5px solid #050814;
+  border-radius: 6px;
+  font-family: 'Russo One', 'Chakra Petch', sans-serif;
+  font-size: 0.82rem;
+  font-style: italic;
+  white-space: nowrap;
+  box-shadow: 3px 3px 0 #050814;
+  animation: burstWordFloat 0.45s cubic-bezier(0.18, 0.95, 0.32, 1.1) forwards;
+}
+
+/* 3. AAA CAREER HUB AMBIENT STAGE & SLASH NAVIGATION */
+@keyframes mangaTabEnter {
+  0% {
+    opacity: 0;
+    transform: translateY(10px) scale(0.99);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes ambientBgFade {
+  0% { opacity: 0.08; transform: scale(1.04); }
+  100% { opacity: 0.28; transform: scale(1); }
+}
+
+.aaa-manga-hub {
+  background: #050814 !important;
+}
+
+.hub-ambient-bg {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.28;
+  pointer-events: none;
+  animation: ambientBgFade 0.4s ease-out forwards;
+}
+
+.hub-ambient-vignette {
+  position: fixed;
+  inset: 0;
+  background:
+    radial-gradient(circle at 15% 15%, rgba(56, 189, 248, 0.2), transparent 45%),
+    radial-gradient(circle at 85% 80%, rgba(250, 204, 21, 0.16), transparent 48%),
+    linear-gradient(180deg, rgba(5, 8, 20, 0.72) 0%, rgba(5, 8, 20, 0.9) 100%);
+  pointer-events: none;
+}
+
+.aaa-hub-topbar,
+.aaa-slash-tabs,
+.aaa-hub-stage {
+  position: relative;
+  z-index: 2;
+}
+
+.aaa-ovr-shield {
+  cursor: pointer;
+  transition: transform 0.14s ease, box-shadow 0.15s ease;
+}
+
+.aaa-ovr-shield:hover {
+  transform: skewX(-5deg) scale(1.08);
+  box-shadow: 5px 5px 0 #090d16, 0 0 24px rgba(250, 204, 21, 0.85);
+}
+
+.hub-trust-meter {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 3px;
+}
+
+.hub-trust-meter > span {
+  font-family: 'Chakra Petch', sans-serif;
+  font-size: 0.66rem;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  color: #94a3b8;
+}
+
+.hub-trust-track {
+  width: 96px;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.95);
+  border: 1px solid rgba(148, 163, 184, 0.3);
+  overflow: hidden;
+}
+
+.hub-trust-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.3s ease;
+}
+
+.res-btn {
+  cursor: pointer;
+  border-width: 2px !important;
+  box-shadow: 3px 3px 0 #050814;
+  font-family: 'Chakra Petch', sans-serif;
+}
+
+.aaa-slash-tabs {
+  padding: 10px 18px 8px !important;
+  gap: 8px !important;
+  border-bottom: 2px solid rgba(56, 189, 248, 0.25);
+  background: rgba(5, 8, 20, 0.65);
+}
+
+.aaa-tab-btn {
+  padding: 8px 15px !important;
+  border-radius: 8px !important;
+  background: linear-gradient(145deg, rgba(15, 23, 42, 0.94), rgba(9, 14, 28, 0.94)) !important;
+  border: 2px solid rgba(148, 163, 184, 0.3) !important;
+  color: #cbd5e1 !important;
+  transform: skewX(-10deg);
+  box-shadow: 4px 4px 0 #050814;
+}
+
+.aaa-tab-btn:hover {
+  border-color: #38bdf8 !important;
+  color: #ffffff !important;
+  transform: skewX(-10deg) translateY(-2px);
+}
+
+.aaa-tab-btn.active {
+  background: linear-gradient(135deg, #fef08a 0%, #facc15 50%, #f97316 100%) !important;
+  border-color: #050814 !important;
+  outline: 2px solid #fef08a;
+  color: #050814 !important;
+  transform: skewX(-10deg) translateY(-2px) scale(1.03);
+  box-shadow: 5px 5px 0 #050814, 0 0 20px rgba(250, 204, 21, 0.55) !important;
+}
+
+.tab-idx {
+  font-size: 0.65rem;
+  font-weight: 900;
+  opacity: 0.65;
+}
+
+.tab-notify-dot.hot {
+  background: #ef4444;
+  color: #ffffff;
+}
+
+.tab-notify-dot.cyan {
+  background: #38bdf8;
+  color: #050814;
+}
+
+.aaa-hub-stage {
+  animation: mangaTabEnter 0.24s cubic-bezier(0.2, 0.9, 0.3, 1) forwards;
+}
+
+/* 4. MATCHDAY 3-COLUMN HERO STAGE */
+.aaa-matchday-layout {
+  display: grid;
+  grid-template-columns: clamp(200px, 21vw, 255px) minmax(300px, 1.15fr) minmax(290px, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+
+.aaa-matchday-hero-col {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.aaa-hub-portrait-box {
+  width: 100%;
+  aspect-ratio: 3 / 4;
+}
+
+.aaa-lifestyle-mini-strip {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.aaa-lifestyle-mini-strip span {
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: rgba(9, 14, 28, 0.92);
+  border: 1.5px solid rgba(250, 204, 21, 0.4);
+  box-shadow: 3px 3px 0 #050814;
+  font-family: 'Chakra Petch', sans-serif;
+  font-size: 0.75rem;
+  font-weight: 800;
+  color: #fef08a;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.aaa-vs-poster-card {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.aaa-comic-tag {
+  display: inline-block;
+  padding: 3px 10px;
+  border-radius: 6px;
+  border: 2px solid #050814;
+  font-family: 'Russo One', 'Chakra Petch', sans-serif;
+  font-size: 0.7rem;
+  letter-spacing: 0.08em;
+  transform: skewX(-8deg);
+  box-shadow: 3px 3px 0 #050814;
+}
+
+.aaa-comic-tag.cyan {
+  background: #38bdf8;
+  color: #050814;
+}
+
+.aaa-comic-tag.hot {
+  background: linear-gradient(135deg, #facc15, #f97316);
+  color: #050814;
+}
+
+.aaa-poster-title {
+  font-family: 'Russo One', 'Chakra Petch', sans-serif;
+  font-style: italic;
+  letter-spacing: 0.02em;
+  color: #fde047;
+  text-shadow: 3px 3px 0 #050814;
+}
+
+.aaa-vs-arena {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 10px;
+  padding: 16px 14px;
+  border-radius: 12px;
+  background:
+    linear-gradient(115deg, color-mix(in srgb, var(--home-col, #2563eb) 34%, #050814) 0%, #050814 48%, #050814 52%, color-mix(in srgb, var(--away-col, #ef4444) 34%, #050814) 100%);
+  border: 3px solid #050814;
+  outline: 2px solid rgba(250, 204, 21, 0.55);
+  box-shadow: 5px 5px 0 #050814;
+}
+
+.aaa-vs-club {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  text-align: center;
+}
+
+.aaa-club-crest {
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  border: 3px solid #050814;
+  outline: 2px solid #ffffff;
+  box-shadow: 4px 4px 0 #050814;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: 'Russo One', sans-serif;
+  font-size: 0.92rem;
+  color: #ffffff;
+  text-shadow: 2px 2px 0 #050814;
+  transform: skewX(-6deg);
+  flex-shrink: 0;
+}
+
+.aaa-club-crest.mini {
+  width: 40px;
+  height: 40px;
+  font-size: 0.8rem;
+}
+
+.aaa-vs-club strong {
+  font-family: 'Chakra Petch', sans-serif;
+  font-size: 0.96rem;
+  font-weight: 900;
+  color: #ffffff;
+}
+
+.aaa-vs-club small {
+  font-family: 'Chakra Petch', sans-serif;
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: #94a3b8;
+}
+
+.aaa-vs-club small.gold-txt {
+  color: #fde047;
+}
+
+.aaa-vs-flash {
+  width: 50px;
+  height: 50px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #fef08a, #f97316);
+  border: 3px solid #050814;
+  box-shadow: 4px 4px 0 #050814, 0 0 20px rgba(250, 204, 21, 0.7);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transform: rotate(-8deg);
+}
+
+.aaa-vs-flash span {
+  font-family: 'Russo One', sans-serif;
+  font-size: 1.3rem;
+  font-style: italic;
+  color: #050814;
+}
+
+.aaa-mission-banner {
+  padding: 10px 13px;
+  border-radius: 10px;
+  background: rgba(5, 12, 26, 0.88);
+  border: 2px solid rgba(74, 222, 128, 0.45);
+  border-left: 6px solid #22c55e;
+  text-align: left;
+}
+
+.aaa-mission-banner.gold-mission {
+  border-color: rgba(250, 204, 21, 0.55);
+  border-left-color: #facc15;
+}
+
+.mission-tag {
+  display: block;
+  font-family: 'Chakra Petch', sans-serif;
+  font-size: 0.68rem;
+  font-weight: 900;
+  letter-spacing: 0.12em;
+  color: #4ade80;
+  margin-bottom: 2px;
+}
+
+.gold-mission .mission-tag {
+  color: #fde047;
+}
+
+.aaa-mission-banner p {
+  margin: 0;
+  font-size: 0.84rem;
+  color: #e2e8f0;
+  font-weight: 700;
+}
+
+.mission-sub-alert {
+  margin-top: 6px;
+  padding-top: 5px;
+  border-top: 1px dashed rgba(148, 163, 184, 0.3);
+  font-size: 0.78rem;
+  color: #fde047;
+}
+
+.mission-sub-alert.warn {
+  color: #fb923c;
+  font-weight: 800;
+}
+
+.aaa-last-recap {
+  background: rgba(5, 10, 22, 0.75);
+  padding: 10px 12px !important;
+  border-radius: 10px;
+  border: 1.5px solid rgba(148, 163, 184, 0.22) !important;
+}
+
+.aaa-last-scoreline {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.res-badge {
+  padding: 1px 7px;
+  border-radius: 5px;
+  font-family: 'Russo One', sans-serif;
+  font-size: 0.7rem;
+  color: #050814;
+}
+
+.res-badge.res-W { background: #4ade80; }
+.res-badge.res-D { background: #38bdf8; }
+.res-badge.res-L { background: #f87171; }
+
+.mvp-tiny-tag {
+  padding: 1px 7px;
+  border-radius: 5px;
+  background: #facc15;
+  color: #050814;
+  font-size: 0.68rem;
+  font-weight: 900;
+}
+
+.chip-gold { color: #fde047 !important; border: 1px solid rgba(250, 204, 21, 0.4); }
+.chip-green { color: #86efac !important; border: 1px solid rgba(74, 222, 128, 0.4); }
+.chip-cyan { color: #7dd3fc !important; border: 1px solid rgba(56, 189, 248, 0.4); }
+
+/* 5. SQUAD LINEUP CARDS */
+.aaa-squad-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.aaa-squad-slot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 11px;
+  border-radius: 10px;
+  background: rgba(5, 10, 24, 0.85);
+  border: 2px solid rgba(148, 163, 184, 0.22);
+  box-shadow: 3px 3px 0 #050814;
+}
+
+.aaa-squad-slot.is-user {
+  border-color: #facc15;
+  background: linear-gradient(90deg, rgba(250, 204, 21, 0.16), rgba(5, 10, 24, 0.9));
+}
+
+.squad-num-badge {
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  border: 2px solid #050814;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: 'Russo One', sans-serif;
+  font-size: 0.84rem;
+  color: #050814;
+  background: #38bdf8;
+  flex-shrink: 0;
+}
+
+.aaa-squad-slot:not(.is-user) .squad-num-badge {
+  color: #ffffff;
+  text-shadow: 1px 1px 0 #050814;
+}
+
+.squad-slot-info {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.squad-slot-top {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 0.88rem;
+}
+
+.squad-role-pill {
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: rgba(56, 189, 248, 0.2);
+  color: #7dd3fc;
+  font-family: 'Chakra Petch', sans-serif;
+  font-size: 0.68rem;
+  font-weight: 900;
+}
+
+.squad-ovr-bar {
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.18);
+  overflow: hidden;
+}
+
+.squad-ovr-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #38bdf8, #4ade80, #facc15);
+}
+
+.squad-ovr-num {
+  text-align: right;
+  font-family: 'Russo One', sans-serif;
+}
+
+.squad-ovr-num strong {
+  font-size: 1.05rem;
+  color: #fde047;
+}
+
+.squad-ovr-num small {
+  font-size: 0.68rem;
+  color: #64748b;
+}
+
+.aaa-empty-callout {
+  padding: 24px 16px;
+  text-align: center;
+  border-radius: 12px;
+  background: rgba(5, 10, 24, 0.7);
+  border: 2px dashed rgba(56, 189, 248, 0.35);
+}
+
+.aaa-empty-callout > span {
+  font-size: 2rem;
+  display: block;
+  margin-bottom: 6px;
+}
+
+/* 6. TRAINING LAB 20-PIP NEON POWER METERS */
+@keyframes levelUpCardFlash {
+  0% {
+    box-shadow: 0 0 0 3px #4ade80, 0 0 34px rgba(74, 222, 128, 0.95);
+    transform: scale(1.03);
+  }
+  100% {
+    box-shadow: 4px 4px 0 #050814;
+    transform: scale(1);
+  }
+}
+
+.aaa-attr-card {
+  background: linear-gradient(155deg, rgba(8, 14, 30, 0.94), rgba(5, 9, 20, 0.96)) !important;
+  border: 2px solid rgba(148, 163, 184, 0.24) !important;
+  box-shadow: 4px 4px 0 #050814;
+  transition: transform 0.14s ease, border-color 0.15s ease;
+}
+
+.aaa-attr-card.can-upgrade {
+  border-color: rgba(250, 204, 21, 0.55) !important;
+}
+
+.aaa-attr-card.can-upgrade:hover {
+  transform: translateY(-2px);
+  border-color: #facc15 !important;
+}
+
+.aaa-attr-card.attr-levelup-flash {
+  animation: levelUpCardFlash 0.5s ease-out;
+}
+
+.aaa-attr-short {
+  display: inline-block;
+  padding: 1px 6px;
+  margin-right: 6px;
+  border-radius: 5px;
+  border: 1.5px solid #38bdf8;
+  font-family: 'Russo One', sans-serif;
+  font-size: 0.68rem;
+}
+
+.aaa-attr-title {
+  font-family: 'Chakra Petch', sans-serif;
+  font-size: 0.95rem;
+}
+
+.aaa-attr-val {
+  font-family: 'Russo One', sans-serif;
+  font-size: 1.2rem;
+}
+
+.aaa-attr-val small {
+  font-size: 0.72rem;
+  opacity: 0.65;
+}
+
+.aaa-20-pips {
+  display: grid;
+  grid-template-columns: repeat(20, minmax(0, 1fr));
+  gap: 2.5px;
+  margin: 4px 0 6px;
+}
+
+.aaa-pip {
+  height: 9px;
+  border-radius: 2px;
+  background: rgba(148, 163, 184, 0.2);
+}
+
+.aaa-pip.filled {
+  box-shadow: 0 0 6px currentColor;
+}
+
+.aaa-pip.next-pulse {
+  background: rgba(250, 204, 21, 0.55);
+  animation: pulseNotify 1s ease-in-out infinite;
+}
+
+.aaa-pip.cap-locked {
+  background: rgba(15, 23, 42, 0.8);
+  border: 1px solid rgba(100, 116, 139, 0.2);
+}
+
+.aaa-upgrade-btn,
+.aaa-buy-btn,
+.aaa-sign-offer-btn {
+  min-height: 38px !important;
+  padding: 8px 12px !important;
+  font-size: 0.84rem !important;
+  width: 100%;
+}
+
+/* 7. SCOUT RADAR, COMIC SPEECH POSTS & RARITY SHOP CARDS */
+@keyframes radarPing {
+  0% { box-shadow: 0 0 0 0 rgba(74, 222, 128, 0.75); }
+  100% { box-shadow: 0 0 0 12px rgba(74, 222, 128, 0); }
+}
+
+.scout-radar-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.scout-radar-head h3 {
+  margin: 0 !important;
+}
+
+.radar-ping {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: #4ade80;
+  animation: radarPing 1.5s ease-out infinite;
+}
+
+.aaa-scout-radar.radar-hot {
+  border-color: #facc15 !important;
+  box-shadow: 6px 6px 0 #050814, 0 0 24px rgba(250, 204, 21, 0.25) !important;
+}
+
+.aaa-comic-post {
+  background: rgba(5, 10, 24, 0.86) !important;
+  border: 1.5px solid rgba(148, 163, 184, 0.2) !important;
+  border-left-width: 5px !important;
+  box-shadow: 4px 4px 0 #050814;
+}
+
+.aaa-reply-pill {
+  background: rgba(56, 189, 248, 0.14) !important;
+  border: 1.5px solid #38bdf8 !important;
+  font-family: 'Chakra Petch', sans-serif;
+  font-weight: 700;
+}
+
+.aaa-reply-pill strong {
+  color: #fde047;
+}
+
+.aaa-shop-card {
+  position: relative;
+  background: linear-gradient(155deg, rgba(9, 15, 30, 0.95), rgba(5, 8, 20, 0.96)) !important;
+  border-width: 2px !important;
+  box-shadow: 5px 5px 0 #050814;
+  transition: transform 0.14s ease, border-color 0.15s ease;
+}
+
+.aaa-shop-card:hover {
+  transform: translateY(-3px);
+}
+
+.aaa-shop-card.rarity-street { border-color: rgba(148, 163, 184, 0.32) !important; }
+.aaa-shop-card.rarity-pro { border-color: rgba(56, 189, 248, 0.55) !important; }
+.aaa-shop-card.rarity-epic { border-color: rgba(192, 132, 252, 0.65) !important; }
+.aaa-shop-card.rarity-goat {
+  border-color: rgba(250, 204, 21, 0.8) !important;
+  box-shadow: 5px 5px 0 #050814, 0 0 18px rgba(250, 204, 21, 0.22);
+}
+
+.aaa-equip-ribbon {
+  position: absolute;
+  top: -9px;
+  right: 10px;
+  padding: 2px 8px;
+  border-radius: 5px;
+  background: #facc15;
+  color: #050814;
+  border: 2px solid #050814;
+  font-family: 'Russo One', sans-serif;
+  font-size: 0.64rem;
+  transform: skewX(-8deg);
+}
+
+/* 8. DOSSIER, PAUSE & TRANSFER DOSSIER CARDS */
+.aaa-dossier-layout {
+  display: grid;
+  grid-template-columns: clamp(200px, 23vw, 275px) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.aaa-dossier-left {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  align-items: center;
+}
+
+.aaa-dossier-left .boots-showcase-card {
+  position: relative !important;
+  top: auto !important;
+  right: auto !important;
+  width: 100% !important;
+  height: 76px !important;
+}
+
+.aaa-dossier-right {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.aaa-trophy-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.aaa-trophy-box {
+  padding: 10px 8px;
+  border-radius: 10px;
+  background: rgba(5, 10, 24, 0.86);
+  border: 2px solid rgba(148, 163, 184, 0.25);
+  box-shadow: 3px 3px 0 #050814;
+  text-align: center;
+}
+
+.aaa-trophy-box.gold { border-color: rgba(250, 204, 21, 0.65); }
+.aaa-trophy-box.cyan { border-color: rgba(56, 189, 248, 0.6); }
+
+.aaa-trophy-box span {
+  display: block;
+  font-size: 0.66rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  color: #94a3b8;
+}
+
+.aaa-trophy-box strong {
+  font-family: 'Russo One', sans-serif;
+  font-size: 1.15rem;
+  color: #ffffff;
+}
+
+.aaa-trophy-box.gold strong { color: #fde047; }
+.aaa-trophy-box.cyan strong { color: #38bdf8; }
+
+.aaa-pause-card {
+  width: min(440px, 92vw);
+  margin: auto;
+}
+
+.aaa-offer-dossier {
+  background: linear-gradient(155deg, rgba(8, 14, 30, 0.96), rgba(5, 8, 20, 0.96)) !important;
+  box-shadow: 5px 5px 0 #050814;
+}
+
+.aaa-season-standing-box {
+  border: 2px solid rgba(250, 204, 21, 0.45);
+  border-left: 6px solid #facc15;
+}
+
+@media (max-width: 980px) {
+  .aaa-matchday-layout {
+    grid-template-columns: 1fr;
+  }
+  .aaa-matchday-hero-col {
+    display: grid;
+    grid-template-columns: 150px minmax(0, 1fr);
+    align-items: center;
+    gap: 12px;
+  }
+}
+
+@media (max-width: 780px) {
+  .aaa-dossier-layout {
+    grid-template-columns: 1fr;
+  }
+  .aaa-dossier-left {
+    max-width: 210px;
+    margin: 0 auto;
+  }
+}

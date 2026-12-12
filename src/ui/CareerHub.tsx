@@ -18,6 +18,7 @@ import {
   USER_ATTRIBUTE_KEYS,
   USER_ATTRIBUTE_META,
 } from '../engine/attributes';
+import { BootsShowcaseCard, MangaPlayerPortrait } from './MangaPlayerPortrait';
 
 interface CareerHubProps {
   career: CareerState;
@@ -35,6 +36,22 @@ interface CareerHubProps {
 }
 
 type HubTab = 'home' | 'squad' | 'training' | 'feed' | 'shop' | 'profile';
+
+const TAB_BG_BY_ID: Record<HubTab, string> = {
+  home: './assets/career-locker.jpg',
+  squad: './assets/hero-title.jpg',
+  training: './assets/menu-training.jpg',
+  feed: './assets/menu-social.jpg',
+  shop: './assets/menu-shop-lifestyle.jpg',
+  profile: './assets/creator-manga-bg.jpg',
+};
+
+function getShopRarityClass(price: number): string {
+  if (price >= 250_000) return 'rarity-goat';
+  if (price >= 15_000) return 'rarity-epic';
+  if (price >= 1_200) return 'rarity-pro';
+  return 'rarity-street';
+}
 
 export const CareerHub: React.FC<CareerHubProps> = ({
   career,
@@ -56,6 +73,7 @@ export const CareerHub: React.FC<CareerHubProps> = ({
   const [tableLeague, setTableLeague] = useState<LeagueId>(career.leagueId);
   const [nameInput, setNameInput] = useState<string>(career.profile.name);
   const [numInput, setNumInput] = useState<number>(career.profile.number);
+  const [justUpgradedKey, setJustUpgradedKey] = useState<string | null>(null);
 
   const club = getClub(career.clubId);
   const league = career.leagues[career.leagueId];
@@ -82,6 +100,10 @@ export const CareerHub: React.FC<CareerHubProps> = ({
     career.seasonStats.appearances > 0
       ? (career.seasonStats.ratingSum / career.seasonStats.appearances).toFixed(1)
       : '—';
+  const trustPct = Math.max(0, Math.min(100, career.coachTrust ?? 65));
+  const unreadFeedReplies = career.feed.filter(
+    (p) => !p.selectedReply && p.replyOptions && p.replyOptions.length > 0,
+  ).length;
 
   const isEquipped = (itemId: string): boolean => {
     const item = SHOP_ITEMS.find((i) => i.id === itemId);
@@ -94,18 +116,39 @@ export const CareerHub: React.FC<CareerHubProps> = ({
     return false;
   };
 
+  const handleTriggerUpgrade = (key: UpgradeKey) => {
+    setJustUpgradedKey(key);
+    onUpgrade(key);
+    window.setTimeout(() => {
+      setJustUpgradedKey((curr) => (curr === key ? null : curr));
+    }, 520);
+  };
+
   return (
-    <div className="career-shell">
-      <div className="career-topbar career-hero-header">
+    <div className="career-shell aaa-manga-hub">
+      {/* Dynamic Ambient Manga Backdrop */}
+      <img key={tab} src={TAB_BG_BY_ID[tab]} alt="" className="hub-ambient-bg" />
+      <div className="hub-ambient-vignette" />
+      <div className="manga-halftone-layer" />
+      <div className="manga-speedlines-layer" />
+
+      {/* AAA Shonen Command Topbar */}
+      <div className="career-topbar career-hero-header aaa-hub-topbar">
         <img src="./assets/career-locker.jpg" alt="" className="career-header-bg" />
         <div className="career-header-scrim" />
 
         <div className="career-header-left">
-          <div className="fifa-mini-card" style={{ borderColor: club.kit.primary }}>
+          <div
+            className="fifa-mini-card aaa-ovr-shield"
+            style={{ borderColor: club.kit.primary }}
+            onClick={() => setTab('training')}
+            title="Open Training Lab"
+          >
             <span className="fifa-mini-ovr">{userOvr}</span>
-            <span className="fifa-mini-pos">ST</span>
+            <span className="fifa-mini-pos">OVR</span>
             <span className="fifa-mini-num">#{career.profile.number}</span>
           </div>
+
           <div className="career-club-badge">
             <span className="career-club-dot" style={{ backgroundColor: club.kit.primary }} />
             <div>
@@ -114,23 +157,54 @@ export const CareerHub: React.FC<CareerHubProps> = ({
                 <span className="career-pos-pill">#{userPos}</span>
               </div>
               <div className="career-club-sub">
-                <strong>{career.profile.name}</strong> ({career.profile.nationality} · Age {career.profile.age}) · S{career.season} ·{' '}
-                <strong style={{ color: '#fde047' }}>{career.squadRole === 'sub' ? 'Impact Sub' : 'Starter'}</strong> · Trust {career.coachTrust ?? 65}%
+                <strong>{career.profile.name}</strong> ({career.profile.nationality} · Age{' '}
+                {career.profile.age}) · S{career.season} ·{' '}
+                <strong style={{ color: '#fde047' }}>
+                  {career.squadRole === 'sub' ? 'Impact Sub' : 'Starter'}
+                </strong>
+              </div>
+              <div className="hub-trust-meter" title={`Coach Trust: ${trustPct}%`}>
+                <span>TRUST {trustPct}%</span>
+                <div className="hub-trust-track">
+                  <div
+                    className="hub-trust-fill"
+                    style={{
+                      width: `${trustPct}%`,
+                      background:
+                        trustPct >= 70 ? '#4ade80' : trustPct >= 40 ? '#facc15' : '#ef4444',
+                    }}
+                  />
+                </div>
               </div>
             </div>
           </div>
         </div>
 
-        <div className="career-resources">
-          <span className="res-chip coins" title="Match Wages & Coins">
-            🪙 {formatCompactCount(career.coins)}
-          </span>
-          <span className="res-chip tp" title="Training Points">
-            ⚡ {career.trainingPoints} TP
-          </span>
-          <span className="res-chip followers" title="Total Social Followers">
-            🔥 {formatCompactCount(career.followers)}
-          </span>
+        <div className="career-resources aaa-resources">
+          <button
+            type="button"
+            className="res-chip coins res-btn"
+            onClick={() => setTab('shop')}
+            title="Open Lifestyle & Gear Emporium"
+          >
+            🪙 <strong>{formatCompactCount(career.coins)}</strong>
+          </button>
+          <button
+            type="button"
+            className="res-chip tp res-btn"
+            onClick={() => setTab('training')}
+            title="Spend Training Points"
+          >
+            ⚡ <strong>{career.trainingPoints} TP</strong>
+          </button>
+          <button
+            type="button"
+            className="res-chip followers res-btn"
+            onClick={() => setTab('feed')}
+            title="View Social Media Empire"
+          >
+            🔥 <strong>{formatCompactCount(career.followers)}</strong>
+          </button>
           {canInstallApp && onInstallApp && (
             <button type="button" className="secondary-btn compact-btn" onClick={onInstallApp}>
               📲 Install
@@ -142,158 +216,248 @@ export const CareerHub: React.FC<CareerHubProps> = ({
             </button>
           )}
           <button type="button" className="ghost-btn compact-btn" onClick={onReturnTitle}>
-            Title
+            ⬅ Title
           </button>
         </div>
       </div>
 
-      <div className="career-tabs">
+      {/* Skewed Manga Slash Navigation Bar */}
+      <div className="career-tabs aaa-slash-tabs">
         {(
           [
-            ['home', '🏠 Matchday'],
-            ['squad', '👥 Squad & Goals'],
-            ['training', `⚡ Train (${userOvr}/200)`],
-            ['feed', '📰 Feed & Scout'],
-            ['shop', '👟 Shop'],
-            ['profile', '👤 Profile'],
-          ] as Array<[HubTab, string]>
-        ).map(([id, label]) => (
+            ['home', '01', '⚡ Matchday'],
+            ['squad', '02', '👥 Squad & Boot'],
+            ['training', '03', `🔥 Lab (${userOvr})`],
+            ['feed', '04', '📣 Social & Scout'],
+            ['shop', '05', '💎 Emporium'],
+            ['profile', '06', '🏆 Dossier'],
+          ] as Array<[HubTab, string, string]>
+        ).map(([id, code, label]) => (
           <button
             key={id}
             type="button"
-            className={`career-tab-btn ${tab === id ? 'active' : ''}`}
+            className={`career-tab-btn aaa-tab-btn ${tab === id ? 'active' : ''}`}
             onClick={() => setTab(id)}
           >
-            {label}
+            <small className="tab-idx">{code}</small>
+            <span>{label}</span>
+            {id === 'home' && career.pendingTransfers && (
+              <span className="tab-notify-dot hot">OFFERS!</span>
+            )}
             {id === 'training' && career.trainingPoints > 0 && (
               <span className="tab-notify-dot">+{career.trainingPoints}</span>
+            )}
+            {id === 'feed' && unreadFeedReplies > 0 && (
+              <span className="tab-notify-dot cyan">{unreadFeedReplies}</span>
             )}
           </button>
         ))}
       </div>
 
-      <div className="career-body">
+      {/* Animated Tab Stage */}
+      <div className="career-body aaa-hub-stage" key={tab}>
         {tab === 'home' && (
-          <div className="career-grid">
-            <div className="career-card next-match-card">
+          <div className="aaa-matchday-layout">
+            {/* Left Showcase: Live Recolored Anime Striker Card + Active Flex Status */}
+            <div className="aaa-matchday-hero-col">
+              <div className="aaa-hub-portrait-box">
+                <MangaPlayerPortrait
+                  name={career.profile.name}
+                  number={career.profile.number}
+                  nationality={career.profile.nationality}
+                  skinTone={career.profile.skinTone}
+                  hairStyle={career.profile.hairStyle}
+                  hairColor={career.profile.hairColor}
+                  bootColor={career.profile.bootColor}
+                  badgeText={`S${career.season} · AGE ${career.profile.age} · ${userOvr}/200 OVR`}
+                />
+              </div>
+              <div className="aaa-lifestyle-mini-strip">
+                <span onClick={() => setTab('shop')} title="Active Residence">
+                  🏠 {activeHome?.name ?? "Parents' House"}
+                </span>
+                <span onClick={() => setTab('shop')} title="Active Ride">
+                  🚗 {activeRide?.name ?? 'Old Bicycle'}
+                </span>
+              </div>
+            </div>
+
+            {/* Center Showcase: Explosive Manga VS Poster Card */}
+            <div className="career-card next-match-card aaa-vs-poster-card">
               {career.pendingTransfers ? (
-                <>
-                  <span className="eyebrow">SEASON {career.season} COMPLETE</span>
-                  <h2>Transfer Window Open!</h2>
+                <div className="aaa-transfer-ready-box">
+                  <span className="aaa-comic-tag hot">★ SEASON {career.season} COMPLETE ★</span>
+                  <h2 className="aaa-poster-title">TRANSFER WINDOW OPEN!!</h2>
                   <p className="career-muted">
-                    Review promotions & relegations across all 4 divisions and pick your club for Season{' '}
-                    {career.season + 1}.
+                    Review your full End-of-Season Trophy Report, age-up progression, and sign your
+                    contract for Season {career.season + 1}!
                   </p>
-                  <button type="button" className="primary-btn" onClick={onOpenTransfers}>
-                    Open Transfer Window
+                  <button
+                    type="button"
+                    className="manga-cta-btn play-next-btn"
+                    onClick={onOpenTransfers}
+                  >
+                    ✍ OPEN SEASON RECAP &amp; TRANSFERS! ⚡
                   </button>
-                </>
+                </div>
               ) : activeCupOpp ? (
                 <>
                   <div className="next-match-head">
-                    <span className="eyebrow" style={{ color: '#facc15' }}>
-                      🏆 {career.cupMatch!.roundName.toUpperCase()} · DIVISION 1 GIANT
+                    <span className="aaa-comic-tag hot">
+                      🏆 {career.cupMatch!.roundName.toUpperCase()} · KNOCKOUT CLASH
                     </span>
                     <span className="style-tag">{activeCupOpp.styleLabel}</span>
                   </div>
-                  <div className="matchup-banner">
-                    <div className="matchup-side">
-                      <span className="club-swatch" style={{ backgroundColor: club.kit.primary }} />
-                      <strong>{club.name}</strong>
-                      <span className="career-muted">Squad {club.teamBudget}</span>
-                    </div>
-                    <span className="matchup-vs">VS</span>
-                    <div className="matchup-side">
-                      <span
-                        className="club-swatch"
-                        style={{ backgroundColor: activeCupOpp.kit.primary }}
-                      />
-                      <strong>{activeCupOpp.name}</strong>
-                      <span className="career-muted" style={{ color: '#fde047' }}>
-                        DIV 1 · Squad {activeCupOpp.teamBudget}
+
+                  <div
+                    className="aaa-vs-arena"
+                    style={
+                      {
+                        '--home-col': club.kit.primary,
+                        '--away-col': activeCupOpp.kit.primary,
+                      } as React.CSSProperties
+                    }
+                  >
+                    <div className="aaa-vs-club">
+                      <span className="aaa-club-crest" style={{ backgroundColor: club.kit.primary }}>
+                        {club.short}
                       </span>
+                      <strong>{club.name}</strong>
+                      <small>PWR {club.teamBudget}</small>
+                    </div>
+                    <div className="aaa-vs-flash">
+                      <span>VS</span>
+                    </div>
+                    <div className="aaa-vs-club">
+                      <span
+                        className="aaa-club-crest"
+                        style={{ backgroundColor: activeCupOpp.kit.primary }}
+                      >
+                        {activeCupOpp.short}
+                      </span>
+                      <strong>{activeCupOpp.name}</strong>
+                      <small className="gold-txt">
+                        {activeCupOpp.leagueId.toUpperCase()} · PWR {activeCupOpp.teamBudget}
+                      </small>
                     </div>
                   </div>
-                  <div className="coach-goal-box" style={{ borderLeftColor: '#facc15' }}>
-                    <strong>Giant-Killer Bonus:</strong> Score even 1 goal against this Division 1
-                    powerhouse for <strong>+150 Coins, +3 TP, +450 Fans</strong> &amp; instant Scout watch!
+
+                  <div className="aaa-mission-banner gold-mission">
+                    <span className="mission-tag">🏆 GIANT-KILLER BOUNTY</span>
+                    <p>
+                      Score against this powerhouse for <strong>+150 Coins, +3 TP, +450 Fans</strong>{' '}
+                      &amp; instant higher-league Scout radar!
+                    </p>
                   </div>
-                  <button type="button" className="primary-btn play-next-btn" onClick={onPlayNextMatch}>
-                    🏆 Play Arena Cup Match
+
+                  <button
+                    type="button"
+                    className="manga-cta-btn play-next-btn"
+                    onClick={onPlayNextMatch}
+                  >
+                    🏆 KICK OFF ARENA CUP CLASH! ⚡
                   </button>
                 </>
               ) : nextFix ? (
                 <>
                   <div className="next-match-head">
-                    <span className="eyebrow">
-                      ROUND {nextFix.round} / 14 · {nextFix.isHome ? 'HOME' : 'AWAY'}
+                    <span className="aaa-comic-tag cyan">
+                      ⚡ ROUND {nextFix.round} / 14 · {nextFix.isHome ? 'HOME ARENA' : 'AWAY TRIP'}
                     </span>
                     <span className="style-tag">{nextFix.opponent.styleLabel}</span>
                   </div>
-                  <div className="matchup-banner">
-                    <div className="matchup-side">
-                      <span className="club-swatch" style={{ backgroundColor: club.kit.primary }} />
+
+                  <div
+                    className="aaa-vs-arena"
+                    style={
+                      {
+                        '--home-col': club.kit.primary,
+                        '--away-col': nextFix.opponent.kit.primary,
+                      } as React.CSSProperties
+                    }
+                  >
+                    <div className="aaa-vs-club">
+                      <span className="aaa-club-crest" style={{ backgroundColor: club.kit.primary }}>
+                        {club.short}
+                      </span>
                       <strong>{club.name}</strong>
-                      <span className="career-muted">Squad {club.teamBudget}</span>
+                      <small>PWR {club.teamBudget}</small>
                     </div>
-                    <span className="matchup-vs">VS</span>
-                    <div className="matchup-side">
+                    <div className="aaa-vs-flash">
+                      <span>VS</span>
+                    </div>
+                    <div className="aaa-vs-club">
                       <span
-                        className="club-swatch"
+                        className="aaa-club-crest"
                         style={{ backgroundColor: nextFix.opponent.kit.primary }}
-                      />
+                      >
+                        {nextFix.opponent.short}
+                      </span>
                       <strong>{nextFix.opponent.name}</strong>
-                      <span className="career-muted">Squad {nextFix.opponent.teamBudget}</span>
+                      <small>PWR {nextFix.opponent.teamBudget}</small>
                     </div>
                   </div>
-                  <div className="coach-goal-box">
-                    <strong>Coach Goal (+30 Coins):</strong> {club.coachGoal}
+
+                  <div className="aaa-mission-banner">
+                    <span className="mission-tag">🎯 COACH MISSION (+30 COINS)</span>
+                    <p>{club.coachGoal}</p>
                     {career.benchedNextMatch ? (
-                      <div style={{ marginTop: 4, color: '#fb923c', fontWeight: 700 }}>
-                        🪑 Benched for 1 match after back-to-back poor performances — you&rsquo;ll enter in the 2nd half!
+                      <div className="mission-sub-alert warn">
+                        🪑 Benched for 1 match after poor form — enter in the 2nd half &amp; turn it around!
                       </div>
                     ) : career.squadRole === 'sub' ? (
-                      <div style={{ color: '#fde047', marginTop: 4 }}>
-                        Role: <strong>Impact Sub</strong> — you enter at 2nd Half kickoff (reach 70% Trust to start!).
+                      <div className="mission-sub-alert">
+                        ⚡ Role: <strong>Impact Sub</strong> (2nd Half entry · Reach 70% Trust to claim Starting XI!)
                       </div>
                     ) : null}
                   </div>
-                  <button type="button" className="primary-btn play-next-btn" onClick={onPlayNextMatch}>
-                    Play Next Match
+
+                  <button
+                    type="button"
+                    className="manga-cta-btn play-next-btn"
+                    onClick={onPlayNextMatch}
+                  >
+                    ⚡ KICK OFF MATCHDAY! 🔥
                   </button>
                 </>
               ) : null}
 
               {career.lastMatchReward && (
-                <div className="last-reward-bar">
-                  <strong>
-                    Last:{' '}
-                    {career.lastMatchReward.isCup
-                      ? '🏆 Cup'
-                      : career.lastMatchReward.isTrial
-                        ? 'Trial'
+                <div className="last-reward-bar aaa-last-recap">
+                  <div className="aaa-last-scoreline">
+                    <span className={`res-badge res-${career.lastMatchReward.result}`}>
+                      {career.lastMatchReward.result}
+                    </span>
+                    <strong>
+                      {career.lastMatchReward.isCup
+                        ? '🏆 Cup'
                         : `R${career.lastMatchReward.round}`}{' '}
-                    {career.lastMatchReward.homeScore}-{career.lastMatchReward.awayScore} vs{' '}
-                    {career.lastMatchReward.opponentName}
-                  </strong>
+                      · {career.lastMatchReward.homeScore}–{career.lastMatchReward.awayScore} vs{' '}
+                      {career.lastMatchReward.opponentName}
+                    </strong>
+                    {career.lastMatchReward.mvpAward?.won && (
+                      <span className="mvp-tiny-tag">★ MVP</span>
+                    )}
+                  </div>
                   <div className="reward-chips">
-                    <span>RTG {career.lastMatchReward.rating.toFixed(1)}</span>
-                    <span>+{career.lastMatchReward.coinsEarned} Coins</span>
-                    <span>+{career.lastMatchReward.tpEarned} TP</span>
-                    <span>+{career.lastMatchReward.followersDelta} Fans</span>
+                    <span>⭐ {career.lastMatchReward.rating.toFixed(1)}</span>
+                    <span className="chip-gold">🪙 +{career.lastMatchReward.coinsEarned}</span>
+                    <span className="chip-green">⚡ +{career.lastMatchReward.tpEarned} TP</span>
+                    <span className="chip-cyan">🔥 +{career.lastMatchReward.followersDelta}</span>
                   </div>
                   {career.lastMatchReward.scoutUpdate && (
-                    <div className="scout-alert-inline">{career.lastMatchReward.scoutUpdate}</div>
+                    <div className="scout-alert-inline">📡 {career.lastMatchReward.scoutUpdate}</div>
                   )}
                 </div>
               )}
             </div>
 
-            <div className="career-card standings-card">
+            {/* Right Showcase: Manga League Standings or Cup Knockout Bracket */}
+            <div className="career-card standings-card aaa-standings-panel">
               {career.cupMatch?.active && !showLeagueOverCup ? (
                 <div className="cup-bracket-card">
                   <div className="standings-head">
-                    <h3 style={{ color: '#fde047' }}>🏆 Arena Cup — Road to Trophy</h3>
+                    <h3 style={{ color: '#fde047' }}>🏆 Arena Cup Bracket</h3>
                     <button
                       type="button"
                       className="mini-tab"
@@ -303,8 +467,8 @@ export const CareerHub: React.FC<CareerHubProps> = ({
                     </button>
                   </div>
                   <p className="career-muted" style={{ marginTop: 0 }}>
-                    Round 1 vs a Division 1 Giant · Semi-Finals &amp; Final are open draw across ALL 4 divisions!
-                    {(career.cupTrophies ?? 0) > 0 ? ` · 🏆 Won: ${career.cupTrophies}` : ''}
+                    QF vs Division 1 Giant → Open-draw Semi-Final → FINAL Trophy!
+                    {(career.cupTrophies ?? 0) > 0 ? ` · 🏆 Cups Won: ${career.cupTrophies}` : ''}
                   </p>
                   <div className="cup-bracket-grid">
                     <div className="bracket-col">
@@ -350,12 +514,28 @@ export const CareerHub: React.FC<CareerHubProps> = ({
                             key={m.id}
                             className={`bracket-match ${'isUserMatch' in m && m.isUserMatch ? 'user-tie' : ''}`}
                           >
-                            <div className={'winnerClubId' in m && h && m.winnerClubId === h.id ? 'bracket-win' : ''}>
-                              <span>{h ? `${h.short} (${h.leagueId.toUpperCase()})` : 'Winner QF'}</span>
+                            <div
+                              className={
+                                'winnerClubId' in m && h && m.winnerClubId === h.id
+                                  ? 'bracket-win'
+                                  : ''
+                              }
+                            >
+                              <span>
+                                {h ? `${h.short} (${h.leagueId.toUpperCase()})` : 'Winner QF'}
+                              </span>
                               <strong>{'homeScore' in m ? (m.homeScore ?? '–') : '–'}</strong>
                             </div>
-                            <div className={'winnerClubId' in m && a && m.winnerClubId === a.id ? 'bracket-win' : ''}>
-                              <span>{a ? `${a.short} (${a.leagueId.toUpperCase()})` : 'Winner QF'}</span>
+                            <div
+                              className={
+                                'winnerClubId' in m && a && m.winnerClubId === a.id
+                                  ? 'bracket-win'
+                                  : ''
+                              }
+                            >
+                              <span>
+                                {a ? `${a.short} (${a.leagueId.toUpperCase()})` : 'Winner QF'}
+                              </span>
                               <strong>{'awayScore' in m ? (m.awayScore ?? '–') : '–'}</strong>
                             </div>
                           </div>
@@ -370,13 +550,19 @@ export const CareerHub: React.FC<CareerHubProps> = ({
                         const h = fm?.homeClubId ? getClub(fm.homeClubId) : null;
                         const a = fm?.awayClubId ? getClub(fm.awayClubId) : null;
                         return (
-                          <div className={`bracket-match final-tie ${fm?.isUserMatch ? 'user-tie' : ''}`}>
+                          <div
+                            className={`bracket-match final-tie ${fm?.isUserMatch ? 'user-tie' : ''}`}
+                          >
                             <div className={fm && h && fm.winnerClubId === h.id ? 'bracket-win' : ''}>
-                              <span>{h ? `${h.short} (${h.leagueId.toUpperCase()})` : 'Winner SF 1'}</span>
+                              <span>
+                                {h ? `${h.short} (${h.leagueId.toUpperCase()})` : 'Winner SF 1'}
+                              </span>
                               <strong>{fm?.homeScore ?? '–'}</strong>
                             </div>
                             <div className={fm && a && fm.winnerClubId === a.id ? 'bracket-win' : ''}>
-                              <span>{a ? `${a.short} (${a.leagueId.toUpperCase()})` : 'Winner SF 2'}</span>
+                              <span>
+                                {a ? `${a.short} (${a.leagueId.toUpperCase()})` : 'Winner SF 2'}
+                              </span>
                               <strong>{fm?.awayScore ?? '–'}</strong>
                             </div>
                           </div>
@@ -387,82 +573,82 @@ export const CareerHub: React.FC<CareerHubProps> = ({
                 </div>
               ) : (
                 <>
-              <div className="standings-head">
-                <h3>{viewedLeague.name}</h3>
-                <div className="league-toggle">
-                  {career.cupMatch?.active && (
-                    <button
-                      type="button"
-                      className="mini-tab"
-                      style={{ borderColor: '#facc15', color: '#fde047' }}
-                      onClick={() => setShowLeagueOverCup(false)}
-                    >
-                      🏆 Bracket
-                    </button>
-                  )}
-                  {LEAGUE_ORDER.map((lid) => (
-                    <button
-                      key={lid}
-                      type="button"
-                      className={`mini-tab ${tableLeague === lid ? 'active' : ''}`}
-                      onClick={() => setTableLeague(lid)}
-                    >
-                      {career.leagues[lid].shortName}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <table className="standings-table">
-                <thead>
-                  <tr>
-                    <th>#</th>
-                    <th>Club</th>
-                    <th>OVR</th>
-                    <th>P</th>
-                    <th>W</th>
-                    <th>D</th>
-                    <th>L</th>
-                    <th>GD</th>
-                    <th>PTS</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {sortedRows.map((row, idx) => {
-                    const c = getClub(row.clubId);
-                    const isUserClub = row.clubId === career.clubId;
-                    const isPromo = tableLeague !== 'div1' && idx === 0;
-                    const isReleg = tableLeague !== 'div4' && idx === sortedRows.length - 1;
-                    return (
-                      <tr
-                        key={row.clubId}
-                        className={`${isUserClub ? 'user-row' : ''} ${isPromo ? 'promo-row' : ''} ${isReleg ? 'releg-row' : ''}`}
-                      >
-                        <td>{idx + 1}</td>
-                        <td className="club-cell">
-                          <span className="tiny-dot" style={{ backgroundColor: c.kit.primary }} />
-                          <span>{c.name}</span>
-                        </td>
-                        <td>{c.teamBudget}</td>
-                        <td>{row.played}</td>
-                        <td>{row.won}</td>
-                        <td>{row.drawn}</td>
-                        <td>{row.lost}</td>
-                        <td>{row.gf - row.ga}</td>
-                        <td>
-                          <strong>{row.points}</strong>
-                        </td>
+                  <div className="standings-head">
+                    <h3>🏆 {viewedLeague.name}</h3>
+                    <div className="league-toggle">
+                      {career.cupMatch?.active && (
+                        <button
+                          type="button"
+                          className="mini-tab"
+                          style={{ borderColor: '#facc15', color: '#fde047' }}
+                          onClick={() => setShowLeagueOverCup(false)}
+                        >
+                          🏆 Bracket
+                        </button>
+                      )}
+                      {LEAGUE_ORDER.map((lid) => (
+                        <button
+                          key={lid}
+                          type="button"
+                          className={`mini-tab ${tableLeague === lid ? 'active' : ''}`}
+                          onClick={() => setTableLeague(lid)}
+                        >
+                          {career.leagues[lid].shortName}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <table className="standings-table aaa-table">
+                    <thead>
+                      <tr>
+                        <th>#</th>
+                        <th>Club</th>
+                        <th>PWR</th>
+                        <th>P</th>
+                        <th>W</th>
+                        <th>D</th>
+                        <th>L</th>
+                        <th>GD</th>
+                        <th>PTS</th>
                       </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-              <div className="standings-legend">
-                {tableLeague === 'div4'
-                  ? '1st promoted to Division 3 · OVR = 6-player squad rating budget'
-                  : tableLeague === 'div1'
-                    ? '1st = Arena Champions · Last relegated to Division 2'
-                    : '1st promoted · Last relegated'}
-              </div>
+                    </thead>
+                    <tbody>
+                      {sortedRows.map((row, idx) => {
+                        const c = getClub(row.clubId);
+                        const isUserClub = row.clubId === career.clubId;
+                        const isPromo = tableLeague !== 'div1' && idx === 0;
+                        const isReleg = tableLeague !== 'div4' && idx === sortedRows.length - 1;
+                        return (
+                          <tr
+                            key={row.clubId}
+                            className={`${isUserClub ? 'user-row' : ''} ${isPromo ? 'promo-row' : ''} ${isReleg ? 'releg-row' : ''}`}
+                          >
+                            <td>{idx + 1}</td>
+                            <td className="club-cell">
+                              <span className="tiny-dot" style={{ backgroundColor: c.kit.primary }} />
+                              <span>{c.name}</span>
+                            </td>
+                            <td>{c.teamBudget}</td>
+                            <td>{row.played}</td>
+                            <td>{row.won}</td>
+                            <td>{row.drawn}</td>
+                            <td>{row.lost}</td>
+                            <td>{row.gf - row.ga}</td>
+                            <td>
+                              <strong>{row.points}</strong>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                  <div className="standings-legend">
+                    {tableLeague === 'div4'
+                      ? '🟢 1st Promoted to Div 3 · PWR = 6-player squad rating'
+                      : tableLeague === 'div1'
+                        ? '🏆 1st = World Champions · 🔴 Last Relegated'
+                        : '🟢 1st Promoted · 🔴 Last Relegated'}
+                  </div>
                 </>
               )}
             </div>
@@ -473,38 +659,53 @@ export const CareerHub: React.FC<CareerHubProps> = ({
           <div className="career-grid">
             <div className="career-card">
               <div className="section-head">
-                <h3>{club.name} Squad (Budget {club.teamBudget})</h3>
+                <div>
+                  <span className="eyebrow">TACTICAL 6V6 LINEUP</span>
+                  <h3>
+                    {club.name} · Squad Power {club.teamBudget}
+                  </h3>
+                </div>
                 <span className="style-tag">{club.styleLabel}</span>
               </div>
-              <table className="standings-table">
-                <thead>
-                  <tr>
-                    <th>#</th>
-                    <th>Pos</th>
-                    <th>Player</th>
-                    <th>OVR</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {squad.map((p, idx) => (
-                    <tr key={idx} className={p.isUser ? 'user-row' : ''}>
-                      <td>{p.number}</td>
-                      <td>{p.role}</td>
-                      <td>{p.name}{p.isUser ? ' (You)' : ''}</td>
-                      <td><strong>{p.ovr} / 200</strong></td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              <div className="standings-legend">
-                Coach Trust: <strong>{career.coachTrust ?? 65}%</strong> · Role:{' '}
-                <strong>{career.squadRole === 'sub' ? 'Impact Sub (2nd Half)' : 'Starting XI'}</strong>
+
+              <div className="aaa-squad-cards">
+                {squad.map((p, idx) => (
+                  <div key={idx} className={`aaa-squad-slot ${p.isUser ? 'is-user' : ''}`}>
+                    <div
+                      className="squad-num-badge"
+                      style={{ backgroundColor: p.isUser ? '#facc15' : club.kit.primary }}
+                    >
+                      #{p.number}
+                    </div>
+                    <div className="squad-slot-info">
+                      <div className="squad-slot-top">
+                        <span className="squad-role-pill">{p.role}</span>
+                        <strong>
+                          {p.name} {p.isUser ? '★ YOU' : ''}
+                        </strong>
+                      </div>
+                      <div className="squad-ovr-bar">
+                        <div
+                          className="squad-ovr-fill"
+                          style={{ width: `${Math.min(100, (p.ovr / 200) * 100)}%` }}
+                        />
+                      </div>
+                    </div>
+                    <div className="squad-ovr-num">
+                      <strong>{p.ovr}</strong>
+                      <small>/200</small>
+                    </div>
+                  </div>
+                ))}
               </div>
             </div>
 
             <div className="career-card">
               <div className="standings-head">
-                <h3>{viewedLeague.name} Top Scorers</h3>
+                <div>
+                  <span className="eyebrow">GOLDEN BOOT RACE</span>
+                  <h3>⚽ {viewedLeague.name} Top Scorers</h3>
+                </div>
                 <div className="league-toggle">
                   {LEAGUE_ORDER.map((lid) => (
                     <button
@@ -519,13 +720,17 @@ export const CareerHub: React.FC<CareerHubProps> = ({
                 </div>
               </div>
               {topScorers.length === 0 ? (
-                <p className="career-muted">No goals scored yet this season. Play Round 1!</p>
+                <div className="aaa-empty-callout">
+                  <span>⚽</span>
+                  <strong>Season Kickoff Awaits!</strong>
+                  <p className="career-muted">Play Round 1 to take the lead in the Golden Boot race.</p>
+                </div>
               ) : (
-                <table className="standings-table">
+                <table className="standings-table aaa-table">
                   <thead>
                     <tr>
-                      <th>#</th>
-                      <th>Player</th>
+                      <th>Rank</th>
+                      <th>Striker</th>
                       <th>Club</th>
                       <th>Goals</th>
                     </tr>
@@ -533,10 +738,18 @@ export const CareerHub: React.FC<CareerHubProps> = ({
                   <tbody>
                     {topScorers.map((s, idx) => (
                       <tr key={s.playerId} className={s.isUser ? 'user-row' : ''}>
-                        <td>{idx + 1}</td>
-                        <td>{s.name}</td>
+                        <td>
+                          {idx === 0 ? '🥇 1' : idx === 1 ? '🥈 2' : idx === 2 ? '🥉 3' : idx + 1}
+                        </td>
+                        <td>
+                          <strong>{s.name}</strong>
+                        </td>
                         <td>{getClub(s.clubId).short}</td>
-                        <td><strong>{s.goals}</strong></td>
+                        <td>
+                          <strong style={{ color: '#fde047', fontSize: '0.96rem' }}>
+                            {s.goals}
+                          </strong>
+                        </td>
                       </tr>
                     ))}
                   </tbody>
@@ -552,15 +765,17 @@ export const CareerHub: React.FC<CareerHubProps> = ({
               <img src="./assets/menu-training.jpg" alt="" className="tab-banner-img" />
               <div className="tab-banner-scrim" />
               <div className="tab-banner-content">
-                <span className="eyebrow">⚡ PERFORMANCE LAB</span>
-                <h3>Manager Attributes ({userOvr} / 200 OVR)</h3>
+                <span className="eyebrow">⚡ SHONEN PERFORMANCE DOJO</span>
+                <h3>Striker Evolution Lab ({userOvr} / 200 OVR)</h3>
                 <p>
-                  Age {career.profile.age} cap: <strong>{getAgeAttributeCap(career.profile.age)} / 20</strong> per stat ·{' '}
-                  <strong style={{ color: '#86efac' }}>{career.trainingPoints} TP Available</strong>
+                  Age {career.profile.age} Stat Cap:{' '}
+                  <strong>{getAgeAttributeCap(career.profile.age)} / 20</strong> per skill ·{' '}
+                  <strong style={{ color: '#4ade80' }}>⚡ {career.trainingPoints} TP Ready</strong>
                 </p>
               </div>
             </div>
-            <div className="upgrade-grid">
+
+            <div className="upgrade-grid aaa-upgrade-grid">
               {USER_ATTRIBUTE_KEYS.map((key) => {
                 const meta = USER_ATTRIBUTE_META[key];
                 const val = career.attributes[key];
@@ -570,35 +785,60 @@ export const CareerHub: React.FC<CareerHubProps> = ({
                 const cost = getAttributeUpgradeCost(val);
                 const canAfford = !isMax && !isAgeCapped && career.trainingPoints >= cost;
                 const barColor =
-                  val >= 16 ? '#facc15' : val >= 12 ? '#22c55e' : val >= 7 ? '#38bdf8' : '#f97316';
+                  val >= 16 ? '#facc15' : val >= 12 ? '#4ade80' : val >= 7 ? '#38bdf8' : '#fb923c';
+                const flashed = justUpgradedKey === key;
+
                 return (
-                  <div key={key} className="upgrade-item">
+                  <div
+                    key={key}
+                    className={`upgrade-item aaa-attr-card ${canAfford ? 'can-upgrade' : ''} ${flashed ? 'attr-levelup-flash' : ''}`}
+                  >
                     <div className="upgrade-top">
-                      <strong>
-                        {meta.label} <span className="shop-cat">{meta.short}</span>
-                      </strong>
-                      <span className="upgrade-lvl" style={{ color: barColor }}>
-                        {val} / {ageCap < 20 ? `${ageCap} (cap)` : '20'}
+                      <div>
+                        <span className="aaa-attr-short" style={{ borderColor: barColor, color: barColor }}>
+                          {meta.short}
+                        </span>
+                        <strong className="aaa-attr-title">{meta.label}</strong>
+                      </div>
+                      <span className="aaa-attr-val" style={{ color: barColor }}>
+                        {val}
+                        <small>/{ageCap < 20 ? ageCap : 20}</small>
                       </span>
                     </div>
+
                     <p className="career-muted">{meta.description}</p>
-                    <div className="attr-bar-track">
-                      <div
-                        className="attr-bar-fill"
-                        style={{ width: `${(val / 20) * 100}%`, background: barColor }}
-                      />
+
+                    {/* 20-Pip Neon Power Gauge */}
+                    <div className="aaa-20-pips">
+                      {Array.from({ length: 20 }, (_, i) => {
+                        const pipNum = i + 1;
+                        const filled = pipNum <= val;
+                        const nextPip = pipNum === val + 1 && canAfford;
+                        const locked = pipNum > ageCap;
+                        return (
+                          <span
+                            key={i}
+                            className={`aaa-pip ${filled ? 'filled' : ''} ${nextPip ? 'next-pulse' : ''} ${locked ? 'cap-locked' : ''}`}
+                            style={filled ? { backgroundColor: barColor } : undefined}
+                          />
+                        );
+                      })}
                     </div>
+
                     <button
                       type="button"
-                      className={canAfford ? 'primary-btn compact-btn' : 'secondary-btn compact-btn'}
+                      data-sfx="upgrade"
+                      className={
+                        canAfford ? 'manga-cta-btn aaa-upgrade-btn' : 'secondary-btn compact-btn'
+                      }
                       disabled={!canAfford}
-                      onClick={() => onUpgrade(key)}
+                      onClick={() => handleTriggerUpgrade(key)}
                     >
                       {isMax
-                        ? 'MAX (20)'
+                        ? '★ MAXED (20)'
                         : isAgeCapped
-                          ? `Age ${career.profile.age} Cap (${ageCap})`
-                          : `+1 ${meta.short} (${cost} TP)`}
+                          ? `🔒 Age ${career.profile.age} Cap (${ageCap})`
+                          : `⚡ +1 ${meta.short} (${cost} TP)`}
                     </button>
                   </div>
                 );
@@ -616,11 +856,11 @@ export const CareerHub: React.FC<CareerHubProps> = ({
                 <span className="eyebrow" style={{ color: '#facc15' }}>
                   🌟 {fame.title.toUpperCase()} · {formatCompactCount(career.followers)} TOTAL FANS
                 </span>
-                <h3>Social Media Empire &amp; Scout Buzz</h3>
+                <h3>Social Media Empire &amp; Scout Radar</h3>
                 <p>
-                  Active Contract Value Bonus: <strong style={{ color: '#4ade80' }}>+{fame.contractPct}%</strong> ·
-                  Score bicycle kicks, hat-tricks &amp; buy luxury lifestyle to go viral! ·{' '}
-                  <span style={{ color: '#fde047' }}>🤝 Brand Sponsors Coming Soon</span>
+                  Contract Wage Multiplier:{' '}
+                  <strong style={{ color: '#4ade80' }}>+{fame.contractPct}%</strong> · Score overhead
+                  bicycles, hat-tricks &amp; flex luxury gear to blow up!
                 </p>
               </div>
             </div>
@@ -630,7 +870,9 @@ export const CareerHub: React.FC<CareerHubProps> = ({
                 <span className="social-net-icon">📸</span>
                 <div>
                   <div className="social-net-name">InstaPitch</div>
-                  <strong className="social-net-count">{formatCompactCount(socials.instaPitch)}</strong>
+                  <strong className="social-net-count">
+                    {formatCompactCount(socials.instaPitch)}
+                  </strong>
                   <small>Lifestyle, Cars &amp; Goals</small>
                 </div>
               </div>
@@ -638,7 +880,9 @@ export const CareerHub: React.FC<CareerHubProps> = ({
                 <span className="social-net-icon">🎵</span>
                 <div>
                   <div className="social-net-name">KickTok</div>
-                  <strong className="social-net-count">{formatCompactCount(socials.kickTok)}</strong>
+                  <strong className="social-net-count">
+                    {formatCompactCount(socials.kickTok)}
+                  </strong>
                   <small>Viral Bicycles &amp; Tricks</small>
                 </div>
               </div>
@@ -646,7 +890,9 @@ export const CareerHub: React.FC<CareerHubProps> = ({
                 <span className="social-net-icon">🐦</span>
                 <div>
                   <div className="social-net-name">ChirpX</div>
-                  <strong className="social-net-count">{formatCompactCount(socials.chirpX)}</strong>
+                  <strong className="social-net-count">
+                    {formatCompactCount(socials.chirpX)}
+                  </strong>
                   <small>Media &amp; Scout Debates</small>
                 </div>
               </div>
@@ -654,17 +900,26 @@ export const CareerHub: React.FC<CareerHubProps> = ({
                 <span className="social-net-icon">▶</span>
                 <div>
                   <div className="social-net-name">PitchTube</div>
-                  <strong className="social-net-count">{formatCompactCount(socials.pitchTube)}</strong>
+                  <strong className="social-net-count">
+                    {formatCompactCount(socials.pitchTube)}
+                  </strong>
                   <small>Highlights &amp; MVP Reels</small>
                 </div>
               </div>
             </div>
 
             <div className="career-grid">
-              <div className="career-card scout-card">
-                <h3>Scout Watch</h3>
+              <div
+                className={`career-card scout-card aaa-scout-radar ${career.scoutInterest.active ? 'radar-hot' : ''}`}
+              >
+                <div className="scout-radar-head">
+                  <span className="radar-ping" />
+                  <h3>📡 Higher-League Scout Radar</h3>
+                </div>
                 <div className={`scout-badge ${career.scoutInterest.active ? 'hot' : ''}`}>
-                  {career.scoutInterest.active ? 'ACTIVE SCOUT INTEREST' : 'BUILDING REPUTATION'}
+                  {career.scoutInterest.active
+                    ? '🔥 VIP SCOUTS IN THE STANDS!'
+                    : 'SCANNING PERFORMANCE...'}
                 </div>
                 <p className="career-muted">{career.scoutInterest.note}</p>
                 <div className="mini-stats-row">
@@ -674,24 +929,24 @@ export const CareerHub: React.FC<CareerHubProps> = ({
                   </div>
                   <div>
                     <span>Goals</span>
-                    <strong>{career.seasonStats.goals}</strong>
+                    <strong style={{ color: '#fde047' }}>{career.seasonStats.goals}</strong>
                   </div>
                   <div>
                     <span>Assists</span>
-                    <strong>{career.seasonStats.assists}</strong>
+                    <strong style={{ color: '#38bdf8' }}>{career.seasonStats.assists}</strong>
                   </div>
                   <div>
                     <span>Avg RTG</span>
-                    <strong>{avgRating}</strong>
+                    <strong style={{ color: '#4ade80' }}>{avgRating}</strong>
                   </div>
                 </div>
               </div>
 
               <div className="career-card feed-card">
-                <h3>Arena Social Feed</h3>
+                <h3>💬 Live Arena Buzz</h3>
                 <div className="feed-list">
                   {career.feed.map((post) => (
-                    <div key={post.id} className={`feed-post role-${post.role}`}>
+                    <div key={post.id} className={`feed-post aaa-comic-post role-${post.role}`}>
                       <div className="feed-post-head">
                         <strong>{post.author}</strong>
                         <span className="feed-handle">{post.handle}</span>
@@ -700,7 +955,7 @@ export const CareerHub: React.FC<CareerHubProps> = ({
                       <p>{post.body}</p>
                       {post.selectedReply ? (
                         <div className="feed-replied">
-                          You replied: &ldquo;{post.selectedReply}&rdquo;
+                          ✓ Replied: &ldquo;{post.selectedReply}&rdquo;
                         </div>
                       ) : post.replyOptions && post.replyOptions.length > 0 ? (
                         <div className="feed-replies">
@@ -708,10 +963,10 @@ export const CareerHub: React.FC<CareerHubProps> = ({
                             <button
                               key={opt.id}
                               type="button"
-                              className="reply-btn"
+                              className="reply-btn aaa-reply-pill"
                               onClick={() => onReplyPost(post.id, opt.id)}
                             >
-                              &ldquo;{opt.text}&rdquo; (+{opt.followerBonus} Fans)
+                              💬 &ldquo;{opt.text}&rdquo; <strong>+{opt.followerBonus} Fans</strong>
                             </button>
                           ))}
                         </div>
@@ -731,16 +986,19 @@ export const CareerHub: React.FC<CareerHubProps> = ({
               <div className="tab-banner-scrim" />
               <div className="tab-banner-content">
                 <span className="eyebrow" style={{ color: '#facc15' }}>
-                  🛍 18-SEASON LIFESTYLE &amp; GEAR EMPORIUM
+                  💎 18-SEASON LIFESTYLE &amp; PRO GEAR EMPORIUM
                 </span>
                 <h3>From Parents&rsquo; House &amp; Bicycle to Supercars &amp; Private Jets</h3>
                 <p>
                   🏠 <strong>{activeHome?.name ?? "Parents' House"}</strong> · 🚗{' '}
-                  <strong>{activeRide?.name ?? 'Old Commuter Bicycle'}</strong> · 💎 Owned:{' '}
+                  <strong>{activeRide?.name ?? 'Old Commuter Bicycle'}</strong> · Owned:{' '}
                   <strong>
                     {career.ownedItemIds.length}/{SHOP_ITEMS.length}
                   </strong>{' '}
-                  · Net Worth: <strong style={{ color: '#fde047' }}>🪙 {formatCompactCount(totalNetWorth)}</strong>
+                  · Net Worth:{' '}
+                  <strong style={{ color: '#fde047' }}>
+                    🪙 {formatCompactCount(totalNetWorth)}
+                  </strong>
                 </p>
               </div>
             </div>
@@ -748,7 +1006,9 @@ export const CareerHub: React.FC<CareerHubProps> = ({
             <div className="shop-category-bar">
               {SHOP_CATEGORY_GROUPS.map((grp) => {
                 const groupItems = SHOP_ITEMS.filter((i) => grp.categories.includes(i.category));
-                const ownedInGroup = groupItems.filter((i) => career.ownedItemIds.includes(i.id)).length;
+                const ownedInGroup = groupItems.filter((i) =>
+                  career.ownedItemIds.includes(i.id),
+                ).length;
                 return (
                   <button
                     key={grp.id}
@@ -766,7 +1026,7 @@ export const CareerHub: React.FC<CareerHubProps> = ({
               })}
             </div>
 
-            <div className="shop-grid">
+            <div className="shop-grid aaa-shop-grid">
               {SHOP_ITEMS.filter((item) => {
                 const grp = SHOP_CATEGORY_GROUPS.find((g) => g.id === shopGroupId);
                 return grp ? grp.categories.includes(item.category) : true;
@@ -780,11 +1040,14 @@ export const CareerHub: React.FC<CareerHubProps> = ({
                   item.category === 'home' ||
                   item.category === 'car';
                 const canBuy = owned ? isEquipable && !equipped : career.coins >= item.price;
+                const rarityCls = getShopRarityClass(item.price);
+
                 return (
                   <div
                     key={item.id}
-                    className={`shop-item ${equipped ? 'equipped' : owned ? 'owned-asset' : ''}`}
+                    className={`shop-item aaa-shop-card ${rarityCls} ${equipped ? 'equipped' : owned ? 'owned-asset' : ''}`}
                   >
+                    {equipped && <span className="aaa-equip-ribbon">ACTIVE ★</span>}
                     <div className="shop-item-head">
                       {item.previewColor ? (
                         <span
@@ -806,14 +1069,19 @@ export const CareerHub: React.FC<CareerHubProps> = ({
                         </div>
                       </div>
                     </div>
-                    <p className="career-muted">{item.description}</p>
+                    <p className="career-muted" style={{ flex: 1 }}>
+                      {item.description}
+                    </p>
                     <button
                       type="button"
+                      data-sfx={!owned && canBuy ? 'cash' : undefined}
                       className={
                         equipped || (owned && !isEquipable)
                           ? 'ghost-btn compact-btn'
                           : canBuy
-                            ? 'primary-btn compact-btn'
+                            ? !owned
+                              ? 'manga-cta-btn aaa-buy-btn'
+                              : 'primary-btn compact-btn'
                             : 'secondary-btn compact-btn'
                       }
                       disabled={equipped || (owned && !isEquipable) || !canBuy}
@@ -821,19 +1089,19 @@ export const CareerHub: React.FC<CareerHubProps> = ({
                     >
                       {equipped
                         ? item.category === 'home'
-                          ? 'Living Here ✓'
+                          ? '🏠 Living Here ✓'
                           : item.category === 'car'
-                            ? 'Driving ✓'
-                            : 'Equipped ✓'
+                            ? '🚗 Driving ✓'
+                            : '✓ Equipped'
                         : owned
                           ? isEquipable
                             ? item.category === 'home'
-                              ? 'Move In'
+                              ? '🏠 Move In'
                               : item.category === 'car'
-                                ? 'Drive This'
-                                : 'Equip'
-                            : 'Owned ✓'
-                          : `Buy (🪙 ${formatCompactCount(item.price)})`}
+                                ? '🚗 Drive This'
+                                : '⚡ Equip'
+                            : '✓ Owned'
+                          : `BUY · 🪙 ${formatCompactCount(item.price)}`}
                     </button>
                   </div>
                 );
@@ -843,83 +1111,114 @@ export const CareerHub: React.FC<CareerHubProps> = ({
         )}
 
         {tab === 'profile' && (
-          <div className="career-grid">
-            <div className="career-card">
-              <h3>Player Profile</h3>
-              <div className="profile-form">
-                <label>
-                  <span>Display Name</span>
-                  <input
-                    type="text"
-                    maxLength={18}
-                    value={nameInput}
-                    onChange={(e) => setNameInput(e.target.value)}
-                  />
-                </label>
-                <label>
-                  <span>Shirt Number (1–99)</span>
-                  <input
-                    type="number"
-                    min={1}
-                    max={99}
-                    value={numInput}
-                    onChange={(e) => setNumInput(Number(e.target.value))}
-                  />
-                </label>
-                <button
-                  type="button"
-                  className="primary-btn compact-btn"
-                  onClick={() => onUpdateProfile({ name: nameInput, number: numInput })}
-                >
-                  Save Profile
-                </button>
+          <div className="aaa-dossier-layout">
+            <div className="aaa-dossier-left">
+              <div className="aaa-hub-portrait-box">
+                <MangaPlayerPortrait
+                  name={nameInput || career.profile.name}
+                  number={numInput || career.profile.number}
+                  nationality={career.profile.nationality}
+                  skinTone={career.profile.skinTone}
+                  hairStyle={career.profile.hairStyle}
+                  hairColor={career.profile.hairColor}
+                  bootColor={career.profile.bootColor}
+                  badgeText={`${fame.title.toUpperCase()} · ${userOvr} OVR`}
+                />
               </div>
-              {career.trialSummary && (
-                <div className="trial-log-box">
-                  <strong>Career Log:</strong> {career.trialSummary}
-                </div>
-              )}
-              <div className="profile-danger">
-                <button type="button" className="secondary-btn compact-btn" onClick={onResetCareer}>
-                  Reset Career Save
-                </button>
-              </div>
+              <BootsShowcaseCard bootColor={career.profile.bootColor} />
             </div>
 
-            <div className="career-card">
-              <h3>Career History</h3>
-              <div className="mini-stats-row">
-                <div>
-                  <span>OVR</span>
-                  <strong>{userOvr}/200</strong>
+            <div className="aaa-dossier-right">
+              <div className="career-card">
+                <span className="eyebrow">TROPHY CABINET &amp; CAREER STATS</span>
+                <h3>🏆 {career.profile.name} — Striker Dossier</h3>
+                <div className="aaa-trophy-grid">
+                  <div className="aaa-trophy-box gold">
+                    <span>Rating</span>
+                    <strong>{userOvr}/200</strong>
+                  </div>
+                  <div className="aaa-trophy-box gold">
+                    <span>Arena Cups</span>
+                    <strong>🏆 {career.cupTrophies ?? 0}</strong>
+                  </div>
+                  <div className="aaa-trophy-box cyan">
+                    <span>Season MVPs</span>
+                    <strong>★ {career.seasonStats.mvpAwards ?? 0}</strong>
+                  </div>
+                  <div className="aaa-trophy-box">
+                    <span>Hat-Tricks</span>
+                    <strong>🔥 {career.seasonStats.hatTricks ?? 0}</strong>
+                  </div>
+                  <div className="aaa-trophy-box">
+                    <span>Contract</span>
+                    <strong>🪙 {career.wage}/m</strong>
+                  </div>
+                  <div className="aaa-trophy-box gold">
+                    <span>Net Worth</span>
+                    <strong>🪙 {formatCompactCount(totalNetWorth)}</strong>
+                  </div>
                 </div>
-                <div>
-                  <span>Wage</span>
-                  <strong>{career.wage}/m</strong>
-                </div>
-                <div>
-                  <span>Style</span>
-                  <strong>{club.styleLabel}</strong>
-                </div>
-                <div>
-                  <span>Fans</span>
-                  <strong>{career.followers}</strong>
+
+                {career.clubHistory.length === 0 ? (
+                  <p className="career-muted" style={{ marginTop: 10 }}>
+                    Season 1 at <strong>{club.name}</strong> in progress — completed seasons &amp;
+                    club transfers are archived here.
+                  </p>
+                ) : (
+                  <ul className="history-list">
+                    {career.clubHistory.map((h, i) => (
+                      <li key={i}>
+                        Season {h.season}: <strong>{getClub(h.clubId).name}</strong> (
+                        {career.leagues[h.leagueId].shortName}) — {h.goals}G · {h.avgRating} avg
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+
+              <div className="career-card">
+                <span className="eyebrow">CUSTOMIZE JERSEY IDENTITY</span>
+                <h3>⚙ Edit Name &amp; Shirt Number</h3>
+                <div className="profile-form aaa-profile-form">
+                  <div className="creator-row-2">
+                    <label>
+                      <span>Display Name</span>
+                      <input
+                        type="text"
+                        maxLength={18}
+                        value={nameInput}
+                        onChange={(e) => setNameInput(e.target.value)}
+                      />
+                    </label>
+                    <label>
+                      <span>Shirt Number (1–99)</span>
+                      <input
+                        type="number"
+                        min={1}
+                        max={99}
+                        value={numInput}
+                        onChange={(e) => setNumInput(Number(e.target.value))}
+                      />
+                    </label>
+                  </div>
+                  <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 6 }}>
+                    <button
+                      type="button"
+                      className="primary-btn compact-btn"
+                      onClick={() => onUpdateProfile({ name: nameInput, number: numInput })}
+                    >
+                      ✓ Save Jersey Identity
+                    </button>
+                    <button
+                      type="button"
+                      className="secondary-btn compact-btn"
+                      onClick={onResetCareer}
+                    >
+                      🗑 Reset Career Save
+                    </button>
+                  </div>
                 </div>
               </div>
-              {career.clubHistory.length === 0 ? (
-                <p className="career-muted">
-                  Season 1 in progress. Completed seasons and transfers appear here.
-                </p>
-              ) : (
-                <ul className="history-list">
-                  {career.clubHistory.map((h, i) => (
-                    <li key={i}>
-                      Season {h.season}: <strong>{getClub(h.clubId).name}</strong> (
-                      {career.leagues[h.leagueId].shortName}) — {h.goals}G · {h.avgRating} avg
-                    </li>
-                  ))}
-                </ul>
-              )}
             </div>
           </div>
         )}

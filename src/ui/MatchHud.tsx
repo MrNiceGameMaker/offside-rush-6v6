@@ -206,24 +206,31 @@ export const MatchHud: React.FC<MatchHudProps> = ({
       </div>
 
       {paused && hud.phase !== 'fulltime' && (
-        <div className="overlay-backdrop" style={{ zIndex: 45, pointerEvents: 'auto' }}>
-          <div className="overlay-card" style={{ maxWidth: 400, textAlign: 'center' }}>
-            <span className="eyebrow">MATCH PAUSED</span>
-            <h2 style={{ margin: '8px 0 4px', fontStyle: 'italic' }}>
-              {homeShort} {hud.homeScore} – {hud.awayScore} {awayShort}
-            </h2>
-            <p className="career-muted" style={{ marginBottom: 16 }}>
+        <div className="manga-intro-backdrop" style={{ zIndex: 45, pointerEvents: 'auto', background: 'rgba(5, 8, 20, 0.84)' }}>
+          <div className="manga-halftone-layer" />
+          <div className="manga-speedlines-layer" />
+          <div className="ft-manga-card aaa-pause-card">
+            <div className="ft-result-stamp stamp-draw">⏸ TIMEOUT</div>
+            <span className="eyebrow">TACTICAL PAUSE · MATCH SAVED</span>
+            <div className="ft-scoreboard-strip" style={{ margin: '4px 0' }}>
+              <span className="ft-club-name">{homeShort}</span>
+              <strong className="ft-score-digits">
+                {hud.homeScore} – {hud.awayScore}
+              </strong>
+              <span className="ft-club-name">{awayShort}</span>
+            </div>
+            <p className="career-muted" style={{ margin: '0 0 8px', textAlign: 'center' }}>
               {hud.addedTimeSec > 0
-                ? `+ET +${formatClock(hud.addedTimeSec)}`
+                ? `🔥 STOPPAGE TIME +${formatClock(hud.addedTimeSec)}`
                 : `${hud.half === 1 ? '1st Half' : '2nd Half'} · ${formatClock(hud.clockSec)} remaining`}
             </p>
-            <div className="cta-row" style={{ flexDirection: 'column', gap: 10 }}>
-              <button type="button" className="primary-btn" onClick={onTogglePause}>
-                ▶ Resume Match
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <button type="button" className="manga-cta-btn" style={{ width: '100%' }} onClick={onTogglePause}>
+                ▶ RESUME MATCH! ⚡
               </button>
-              <div style={{ display: 'flex', gap: 8, justifyContent: 'center' }}>
+              <div style={{ display: 'flex', gap: 8, justifyContent: 'center', flexWrap: 'wrap' }}>
                 <button type="button" className="secondary-btn compact-btn" onClick={onToggleMute}>
-                  {muted ? 'Unmute SFX' : 'Mute SFX'}
+                  {muted ? '🔇 Unmute SFX' : '🔊 Sound ON'}
                 </button>
                 {onToggleFullscreen && (
                   <button

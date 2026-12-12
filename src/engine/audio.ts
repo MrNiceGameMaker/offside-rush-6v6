@@ -48,6 +48,38 @@ export class SoundEngine {
     osc.stop(now + duration);
   }
 
+  public playUiSound(kind: 'click' | 'cta' | 'tab' | 'upgrade' | 'cash'): void {
+    switch (kind) {
+      case 'cta':
+        // Explosive anime arcade confirm slash!
+        this.playTone(330, 880, 0.11, 'sawtooth', 0.16);
+        this.playTone(140, 58, 0.12, 'triangle', 0.2);
+        setTimeout(() => this.playTone(660, 1320, 0.13, 'triangle', 0.15), 45);
+        break;
+      case 'tab':
+        // Fast manga page / katana whoosh
+        this.playTone(260, 740, 0.065, 'triangle', 0.13);
+        break;
+      case 'upgrade':
+        // Heroic 3-note anime stat level-up chime!
+        this.playTone(523, 587, 0.08, 'triangle', 0.16);
+        setTimeout(() => this.playTone(659, 784, 0.09, 'triangle', 0.16), 60);
+        setTimeout(() => this.playTone(1046, 1318, 0.16, 'triangle', 0.18), 125);
+        break;
+      case 'cash':
+        // Arcade purchase coin + sparkle ring!
+        this.playTone(987, 1318, 0.07, 'sine', 0.15);
+        setTimeout(() => this.playTone(1318, 1975, 0.15, 'triangle', 0.16), 55);
+        break;
+      case 'click':
+      default:
+        // Crisp tactile neon snap
+        this.playTone(540, 860, 0.045, 'triangle', 0.11);
+        this.playTone(150, 75, 0.04, 'sine', 0.12);
+        break;
+    }
+  }
+
   public playEvents(events: GameEvent[]): void {
     for (const ev of events) {
       switch (ev.type) {

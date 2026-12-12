@@ -28,6 +28,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
       <img src="./assets/hero-title.jpg" alt="" className="title-hero-bg" />
       <div className="title-hero-vignette" />
       <div className="manga-halftone-layer" />
+      <div className="manga-speedlines-layer" />
 
       <div className="title-hero-content">
         <div className="title-hero-badges">
@@ -57,8 +58,8 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                 : 'Create your striker, live your 200 OVR World Cup farewell dream, then climb from Age 16 in Division 4 to Legend.'}
             </span>
           </div>
-          <button type="button" className="primary-btn hero-play-btn" onClick={onCareer}>
-            {hasCareerSave ? '⚡ CONTINUE' : '⚡ PLAY NOW'}
+          <button type="button" className="manga-cta-btn hero-play-btn" onClick={onCareer}>
+            {hasCareerSave ? '⚡ CONTINUE CAREER!' : '⚡ START YOUR LEGEND!'}
           </button>
         </div>
 

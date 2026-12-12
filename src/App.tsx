@@ -40,6 +40,7 @@ import {
 import { renderMatch } from './render/renderer';
 import { CareerHub } from './ui/CareerHub';
 import { CharacterCreator } from './ui/CharacterCreator';
+import { MangaClickJuice } from './ui/MangaClickJuice';
 import {
   DebutNewspaperScreen,
   MaraPeleMontage,
@@ -750,6 +751,7 @@ export const App: React.FC = () => {
   return (
     <div className={`game-shell ${forceCssLandscape ? 'force-landscape' : ''}`}>
       <canvas ref={canvasRef} className="pitch-canvas" />
+      <MangaClickJuice sound={soundRef.current} />
 
       {screen === 'match' && (
         <>
