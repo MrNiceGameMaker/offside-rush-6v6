@@ -79,6 +79,33 @@ type MatchContext =
   | 'career_cl'
   | 'career_intl';
 
+const LEAGUE_CROWD_SIZE = { div4: 0.1, div3: 0.28, div2: 0.49, div1: 0.68 };
+
+function getMatchCrowdSize(
+  context: MatchContext,
+  config: MatchConfig,
+  career: CareerState | null,
+): number {
+  const venueLeague = config.homeClub?.leagueId ?? career?.leagueId ?? 'div3';
+  const venueCrowd = LEAGUE_CROWD_SIZE[venueLeague] ?? LEAGUE_CROWD_SIZE.div3;
+
+  switch (context) {
+    case 'marapele_finale':
+      return 1;
+    case 'career_cup':
+      return Math.max(venueCrowd, 0.40 + 0.14 * (career?.cupMatch?.stageIndex ?? 0));
+    case 'career_cl':
+      return 0.73 + 0.09 * (career?.championsLeague?.stageIndex ?? 0);
+    case 'career_intl': {
+      const tournament = career?.internationalTournament;
+      const stage = tournament?.stageIndex ?? 0;
+      return tournament?.isWorldCup ? 0.84 + 0.08 * stage : 0.77 + 0.10 * stage;
+    }
+    default:
+      return venueCrowd;
+  }
+}
+
 const ACTIVE_MATCH_STORAGE_KEY = 'offside_rush_active_match_v1';
 const MENU_MUSIC_MUTED_KEY = 'offside_rush_menu_music_muted';
 
@@ -414,8 +441,14 @@ export const App: React.FC = () => {
       const inMatch = screen === 'match';
       if (document.hidden || (inMatch && (paused || (!finalStats && hud.phase === 'fulltime')))) {
         sound.setScene('quiet');
+      } else if (inMatch && !finalStats) {
+        sound.setScene('arena', getMatchCrowdSize(
+          matchContextRef.current,
+          stateRef.current.config,
+          careerRef.current,
+        ));
       } else {
-        sound.setScene(inMatch && !finalStats ? 'arena' : 'menu');
+        sound.setScene('menu');
       }
     };
     updateAudioScene();
