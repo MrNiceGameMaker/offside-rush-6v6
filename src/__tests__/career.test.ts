@@ -14,8 +14,10 @@ import {
   dismissInternationalTournament,
   generate7ClubSchedule,
   getCareerSocials,
+  getLifestylePerks,
   getNextUserFixture,
   getSocialContractMultiplier,
+  getSocialImpactSummary,
   getUserClubSquad,
 } from '../career/careerEngine';
 import {
@@ -535,5 +537,42 @@ describe('Stage 2 — Career Mode', () => {
     expect(withMvp.coins - noMvp.coins).toBe(withMvp.lastMatchReward!.mvpAward!.coinsBonus);
     expect(withMvp.trainingPoints - noMvp.trainingPoints).toBe(2);
     expect(withMvp.followers - noMvp.followers).toBe(withMvp.lastMatchReward!.mvpAward!.followersBonus);
+  });
+
+  it('computes exact Social Impact Summary & pays passive Business Dividends + Lifestyle Fans every league match', () => {
+    let base = createNewCareer('Yossi');
+    base.followers = 2500; // Unlocks Fast-Track Viral Scouting (>= 2000)
+    const impact = getSocialImpactSummary(base);
+    expect(impact.viralScoutUnlocked).toBe(true);
+    expect(impact.wageMultiplier).toBeGreaterThan(1.5);
+    expect(impact.matchMediaCoins).toBeGreaterThan(0);
+
+    // Give coins to buy a Business investment & a Lifestyle item
+    const investItem = SHOP_ITEMS.find((i) => i.category === 'investment')!;
+    const tvItem = SHOP_ITEMS.find((i) => i.category === 'electronics')!;
+    expect(investItem).toBeDefined();
+    expect(tvItem).toBeDefined();
+
+    let enriched = { ...base, coins: investItem.price + tvItem.price + 500 };
+    enriched = buyOrEquipShopItem(enriched, investItem.id);
+    enriched = buyOrEquipShopItem(enriched, tvItem.id);
+
+    const perks = getLifestylePerks(enriched);
+    expect(perks.businessDividendPerMatch).toBeGreaterThan(0);
+    expect(perks.lifestyleFansPerMatch).toBeGreaterThan(0);
+
+    // Completing a league match MUST pay the passive business dividend on top of normal earnings!
+    const afterBase = completeLeagueMatch(base, makeStats({ homeScore: 1, awayScore: 0, userGoals: 1, userRating: 7.4 }));
+    const enrichedSameFans = { ...enriched, followers: base.followers, socials: base.socials };
+    const afterEnriched = completeLeagueMatch(
+      enrichedSameFans,
+      makeStats({ homeScore: 1, awayScore: 0, userGoals: 1, userRating: 7.4 }),
+    );
+    expect(afterEnriched.lastMatchReward!.coinsEarned - afterBase.lastMatchReward!.coinsEarned).toBe(
+      perks.businessDividendPerMatch,
+    );
+    expect(
+      afterEnriched.lastMatchReward!.followersDelta - afterBase.lastMatchReward!.followersDelta,
+    ).toBe(perks.lifestyleFansPerMatch);
   });
 });

@@ -67,16 +67,156 @@ export function getSocialContractMultiplier(followers: number): number {
 export function getSocialFameTier(followers: number): {
   title: string;
   contractPct: number;
+  prevAt: number;
   nextAt: number | null;
+  nextTitle: string | null;
 } {
   const contractPct = Math.round((getSocialContractMultiplier(followers) - 1) * 100);
-  if (followers >= 5_000_000) return { title: 'GOAT Global Brand', contractPct, nextAt: null };
-  if (followers >= 1_000_000) return { title: 'Global Icon', contractPct, nextAt: 5_000_000 };
-  if (followers >= 200_000) return { title: 'National Sensation', contractPct, nextAt: 1_000_000 };
-  if (followers >= 25_000) return { title: 'Division Star', contractPct, nextAt: 200_000 };
-  if (followers >= 3_000) return { title: 'Viral Prospect', contractPct, nextAt: 25_000 };
-  if (followers >= 500) return { title: 'Local Buzz', contractPct, nextAt: 3_000 };
-  return { title: 'Unknown Rookie', contractPct, nextAt: 500 };
+  if (followers >= 5_000_000)
+    return { title: 'GOAT Global Brand', contractPct, prevAt: 5_000_000, nextAt: null, nextTitle: null };
+  if (followers >= 1_000_000)
+    return { title: 'Global Icon', contractPct, prevAt: 1_000_000, nextAt: 5_000_000, nextTitle: 'GOAT Global Brand' };
+  if (followers >= 200_000)
+    return { title: 'National Sensation', contractPct, prevAt: 200_000, nextAt: 1_000_000, nextTitle: 'Global Icon' };
+  if (followers >= 25_000)
+    return { title: 'Division Star', contractPct, prevAt: 25_000, nextAt: 200_000, nextTitle: 'National Sensation' };
+  if (followers >= 3_000)
+    return { title: 'Viral Prospect', contractPct, prevAt: 3_000, nextAt: 25_000, nextTitle: 'Division Star' };
+  if (followers >= 500)
+    return { title: 'Local Buzz', contractPct, prevAt: 500, nextAt: 3_000, nextTitle: 'Viral Prospect' };
+  return { title: 'Unknown Rookie', contractPct, prevAt: 0, nextAt: 500, nextTitle: 'Local Buzz' };
+}
+
+/** Exact per-item gameplay impact (shown on Store cards, Purchase Reveal & My Crib!) */
+export function getShopItemBenefit(item: (typeof SHOP_ITEMS)[number]): {
+  passiveCoinsPerMatch: number;
+  passiveFansPerMatch: number;
+  shortTag: string;
+  detailLine: string;
+} {
+  if (item.category === 'boot' || item.category === 'hairStyle' || item.category === 'hairColor') {
+    return {
+      passiveCoinsPerMatch: 0,
+      passiveFansPerMatch: 0,
+      shortTag: '🎨 Live Striker Look',
+      detailLine: 'Updates your anime Striker Portrait & on-pitch appearance immediately!',
+    };
+  }
+  if (item.category === 'investment') {
+    const coinsPerMatch = Math.max(15, Math.round(item.price * 0.012));
+    return {
+      passiveCoinsPerMatch: coinsPerMatch,
+      passiveFansPerMatch: Math.max(8, Math.round((item.followerBonus ?? 150) * 0.03)),
+      shortTag: `📈 +${formatCompactCount(coinsPerMatch)} Coins / match`,
+      detailLine: `Pays +${formatCompactCount(coinsPerMatch)} passive Coins after EVERY league match forever!`,
+    };
+  }
+  if (item.price <= 0) {
+    return {
+      passiveCoinsPerMatch: 0,
+      passiveFansPerMatch: 0,
+      shortTag: item.category === 'home' ? '🏠 Starter Crib' : '🚲 Starter Ride',
+      detailLine: 'Your starting gear at age 16 — upgrade to boost your Lifestyle Clout & fanbase!',
+    };
+  }
+  const passiveFans = Math.max(6, Math.round((item.followerBonus ?? Math.round(item.price * 0.08)) * 0.04));
+  if (item.category === 'home') {
+    return {
+      passiveCoinsPerMatch: 0,
+      passiveFansPerMatch: passiveFans,
+      shortTag: `🏠 Crib Upgrade · +${formatCompactCount(passiveFans)} Fans/m`,
+      detailLine: `Upgrades your My Crib stage & Matchday status + earns +${formatCompactCount(passiveFans)} organic Fans every match!`,
+    };
+  }
+  if (item.category === 'car') {
+    return {
+      passiveCoinsPerMatch: 0,
+      passiveFansPerMatch: passiveFans,
+      shortTag: `🚗 Garage Ride · +${formatCompactCount(passiveFans)} Fans/m`,
+      detailLine: `Parked in your My Crib Garage & Matchday card + earns +${formatCompactCount(passiveFans)} organic Fans every match!`,
+    };
+  }
+  return {
+    passiveCoinsPerMatch: 0,
+    passiveFansPerMatch: passiveFans,
+    shortTag: `✨ My Crib Display · +${formatCompactCount(passiveFans)} Fans/m`,
+    detailLine: `Displayed permanently inside My Crib + generates +${formatCompactCount(passiveFans)} organic Fans every match!`,
+  };
+}
+
+/** Aggregates all owned lifestyle, luxury & business perks for a career. */
+export function getLifestylePerks(career: CareerState): {
+  businessDividendPerMatch: number;
+  lifestyleFansPerMatch: number;
+  totalNetWorth: number;
+  ownedLifestyleCount: number;
+} {
+  let businessDividendPerMatch = 0;
+  let lifestyleFansPerMatch = 0;
+  let totalNetWorth = career.coins;
+  let ownedLifestyleCount = 0;
+
+  for (const id of career.ownedItemIds) {
+    const item = SHOP_ITEMS.find((i) => i.id === id);
+    if (!item) continue;
+    totalNetWorth += item.price;
+    if (item.category !== 'boot' && item.category !== 'hairStyle' && item.category !== 'hairColor') {
+      ownedLifestyleCount += 1;
+    }
+    const b = getShopItemBenefit(item);
+    businessDividendPerMatch += b.passiveCoinsPerMatch;
+    lifestyleFansPerMatch += b.passiveFansPerMatch;
+  }
+
+  return {
+    businessDividendPerMatch,
+    lifestyleFansPerMatch,
+    totalNetWorth,
+    ownedLifestyleCount,
+  };
+}
+
+/** Single source of truth explaining EXACTLY how Social Media affects wages, match pay & scouts! */
+export function getSocialImpactSummary(career: CareerState): {
+  tierTitle: string;
+  nextTierTitle: string | null;
+  prevAt: number;
+  nextAt: number | null;
+  progressPct: number;
+  wageMultiplier: number;
+  contractPct: number;
+  matchMediaCoins: number;
+  viralScoutUnlocked: boolean;
+  businessDividendPerMatch: number;
+  lifestyleFansPerMatch: number;
+} {
+  const tier = getSocialFameTier(career.followers);
+  const wageMultiplier = getSocialContractMultiplier(career.followers);
+  const leagueBonusScale =
+    career.leagueId === 'div1' ? 18 : career.leagueId === 'div2' ? 6 : career.leagueId === 'div3' ? 2.4 : 1;
+  const matchMediaCoins = Math.round((wageMultiplier - 1) * 90 * leagueBonusScale);
+  const progressPct =
+    tier.nextAt === null
+      ? 100
+      : Math.max(
+          0,
+          Math.min(100, Math.round(((career.followers - tier.prevAt) / Math.max(1, tier.nextAt - tier.prevAt)) * 100)),
+        );
+  const lifestyle = getLifestylePerks(career);
+
+  return {
+    tierTitle: tier.title,
+    nextTierTitle: tier.nextTitle,
+    prevAt: tier.prevAt,
+    nextAt: tier.nextAt,
+    progressPct,
+    wageMultiplier,
+    contractPct: tier.contractPct,
+    matchMediaCoins,
+    viralScoutUnlocked: career.followers >= 2000,
+    businessDividendPerMatch: lifestyle.businessDividendPerMatch,
+    lifestyleFansPerMatch: lifestyle.lifestyleFansPerMatch,
+  };
 }
 
 export function getCareerSocials(career: CareerState): SocialNetworksState {
@@ -891,9 +1031,16 @@ export function completeLeagueMatch(career: CareerState, stats: MatchStats): Car
       leagueBonusScale,
   );
   const mediaAppearBonus = Math.round((socialMult - 1) * 90 * leagueBonusScale);
+  const lifestylePerks = getLifestylePerks(next);
   const mvpCoinsBonus = wonMvp ? Math.round(75 * leagueBonusScale) : 0;
   const coinsEarned = Math.round(
-    next.wage + winBonus + contribBonus + goalBonus + mediaAppearBonus + mvpCoinsBonus,
+    next.wage +
+      winBonus +
+      contribBonus +
+      goalBonus +
+      mediaAppearBonus +
+      lifestylePerks.businessDividendPerMatch +
+      mvpCoinsBonus,
   );
 
   // Slow, long-term career curve (Age 16 -> 34, ~15-16 elite seasons to reach 200 OVR around age 31-32):
@@ -922,6 +1069,7 @@ export function completeLeagueMatch(career: CareerState, stats: MatchStats): Car
     stats.userWallPasses * 18;
   const followersDelta =
     Math.round(rawFollowers * (leagueBonusScale * 0.5 + 0.5) * Math.min(18, fameGrowthScale)) +
+    lifestylePerks.lifestyleFansPerMatch +
     mvpFollowersBonus;
 
   next.coins += coinsEarned;

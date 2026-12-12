@@ -2,15 +2,18 @@ import React, { useEffect, useState } from 'react';
 import {
   formatCompactCount,
   getCareerSocials,
+  getLifestylePerks,
   getNextUserFixture,
+  getShopItemBenefit,
   getSocialFameTier,
+  getSocialImpactSummary,
   getUserClubSquad,
   getUserLeaguePosition,
   sortStandings,
 } from '../career/careerEngine';
 import { getClub, LEAGUE_ORDER, SHOP_ITEMS } from '../career/clubs';
 import { SHOP_CATEGORY_GROUPS } from '../career/lifestyleShop';
-import { CareerState, CupBracketMatch, LeagueId, UpgradeKey } from '../career/types';
+import { CareerState, CupBracketMatch, LeagueId, ShopItem, UpgradeKey } from '../career/types';
 import {
   getAgeAttributeCap,
   getAttributeUpgradeCost,
@@ -19,6 +22,8 @@ import {
   USER_ATTRIBUTE_META,
 } from '../engine/attributes';
 import { BootsShowcaseCard, MangaPlayerPortrait } from './MangaPlayerPortrait';
+import { MyCribShowcase } from './MyCribShowcase';
+import { PurchaseRevealModal } from './PurchaseRevealModal';
 
 interface CareerHubProps {
   career: CareerState;
@@ -69,6 +74,8 @@ export const CareerHub: React.FC<CareerHubProps> = ({
 }) => {
   const [tab, setTab] = useState<HubTab>('home');
   const [shopGroupId, setShopGroupId] = useState<string>('gear');
+  const [shopView, setShopView] = useState<'store' | 'crib'>('store');
+  const [revealedItem, setRevealedItem] = useState<ShopItem | null>(null);
   const [rightPanel, setRightPanel] = useState<'league' | 'cup' | 'ucl'>(() =>
     career.cupMatch?.active ? 'cup' : career.championsLeague?.active ? 'ucl' : 'league',
   );
@@ -137,12 +144,19 @@ export const CareerHub: React.FC<CareerHubProps> = ({
   const squad = getUserClubSquad(career);
   const socials = getCareerSocials(career);
   const fame = getSocialFameTier(career.followers);
+  const socialImpact = getSocialImpactSummary(career);
+  const lifestylePerks = getLifestylePerks(career);
   const activeHome = SHOP_ITEMS.find((i) => i.id === (career.activeHomeId ?? 'home_parents'));
   const activeRide = SHOP_ITEMS.find((i) => i.id === (career.activeRideId ?? 'car_bicycle'));
-  const totalNetWorth = career.ownedItemIds.reduce((sum, id) => {
-    const found = SHOP_ITEMS.find((i) => i.id === id);
-    return sum + (found?.price ?? 0);
-  }, career.coins);
+  const totalNetWorth = lifestylePerks.totalNetWorth;
+
+  const handleShopItemClick = (item: ShopItem) => {
+    const wasOwned = career.ownedItemIds.includes(item.id);
+    onBuyOrEquip(item.id);
+    if (!wasOwned && career.coins >= item.price) {
+      setRevealedItem(item);
+    }
+  };
   const topScorers = [...(viewedLeague.topScorers ?? [])]
     .sort((a, b) => b.goals - a.goals)
     .slice(0, 10);
@@ -324,10 +338,22 @@ export const CareerHub: React.FC<CareerHubProps> = ({
                 />
               </div>
               <div className="aaa-lifestyle-mini-strip">
-                <span onClick={() => setTab('shop')} title="Active Residence">
+                <span
+                  onClick={() => {
+                    setTab('shop');
+                    setShopView('crib');
+                  }}
+                  title="Inspect My Crib & Estate"
+                >
                   🏠 {activeHome?.name ?? "Parents' House"}
                 </span>
-                <span onClick={() => setTab('shop')} title="Active Ride">
+                <span
+                  onClick={() => {
+                    setTab('shop');
+                    setShopView('crib');
+                  }}
+                  title="Inspect My Garage"
+                >
                   🚗 {activeRide?.name ?? 'Old Bicycle'}
                 </span>
               </div>
@@ -1287,20 +1313,66 @@ export const CareerHub: React.FC<CareerHubProps> = ({
         )}
 
         {tab === 'feed' && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-            <div className="tab-visual-banner social-banner">
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <div className="tab-visual-banner social-banner social-impact-banner">
               <img src="./assets/menu-social.jpg" alt="" className="tab-banner-img" />
               <div className="tab-banner-scrim" />
-              <div className="tab-banner-content">
-                <span className="eyebrow" style={{ color: '#facc15' }}>
-                  🌟 {fame.title.toUpperCase()} · {formatCompactCount(career.followers)} TOTAL FANS
-                </span>
-                <h3>Social Media Empire &amp; Scout Radar</h3>
-                <p>
-                  Contract Wage Multiplier:{' '}
-                  <strong style={{ color: '#4ade80' }}>+{fame.contractPct}%</strong> · Score overhead
-                  bicycles, hat-tricks &amp; flex luxury gear to blow up!
-                </p>
+              <div className="tab-banner-content social-impact-head">
+                <div>
+                  <span className="eyebrow" style={{ color: '#facc15' }}>
+                    🌟 FAME RANK: {socialImpact.tierTitle.toUpperCase()} ·{' '}
+                    {formatCompactCount(career.followers)} FANS
+                  </span>
+                  <h3>How Your Social Fame Boosts Your Career</h3>
+                  {socialImpact.nextAt ? (
+                    <div className="fame-progress-row">
+                      <div className="fame-progress-track">
+                        <div
+                          className="fame-progress-fill"
+                          style={{ width: `${socialImpact.progressPct}%` }}
+                        />
+                      </div>
+                      <small>
+                        {formatCompactCount(career.followers)} /{' '}
+                        {formatCompactCount(socialImpact.nextAt)} →{' '}
+                        <strong>{socialImpact.nextTierTitle}</strong>
+                      </small>
+                    </div>
+                  ) : (
+                    <small style={{ color: '#fde047', fontWeight: 900 }}>
+                      ★ MAX GLOBAL BRAND TIER REACHED!!
+                    </small>
+                  )}
+                </div>
+
+                {/* 3 Concrete Live Gameplay Perks Powered By Followers */}
+                <div className="social-perks-bar">
+                  <div className="social-perk-box gold">
+                    <span>💰 Contract Wages</span>
+                    <strong>
+                      ×{socialImpact.wageMultiplier.toFixed(2)} (+{socialImpact.contractPct}%)
+                    </strong>
+                    <small>Multiplies every club offer</small>
+                  </div>
+                  <div className="social-perk-box cyan">
+                    <span>📺 Match Media Pay</span>
+                    <strong>+{formatCompactCount(socialImpact.matchMediaCoins)} Coins/m</strong>
+                    <small>Auto-paid every league game</small>
+                  </div>
+                  <div
+                    className={`social-perk-box ${socialImpact.viralScoutUnlocked ? 'green' : 'locked'}`}
+                  >
+                    <span>📡 Fast-Track Scouts</span>
+                    <strong>
+                      {socialImpact.viralScoutUnlocked ? '✅ UNLOCKED' : '🔒 At 2.0K Fans'}
+                    </strong>
+                    <small>
+                      {socialImpact.viralScoutUnlocked
+                        ? 'Scouts spot you in 3g @ 6.8+'
+                        : 'Normal: 4 games @ 7.2+ avg'}
+                    </small>
+                  </div>
+                </div>
               </div>
             </div>
 
@@ -1312,7 +1384,7 @@ export const CareerHub: React.FC<CareerHubProps> = ({
                   <strong className="social-net-count">
                     {formatCompactCount(socials.instaPitch)}
                   </strong>
-                  <small>Lifestyle, Cars &amp; Goals</small>
+                  <small>Grow by: Scoring Goals &amp; Buying Crib/Cars</small>
                 </div>
               </div>
               <div className="social-net-card net-kicktok">
@@ -1322,7 +1394,7 @@ export const CareerHub: React.FC<CareerHubProps> = ({
                   <strong className="social-net-count">
                     {formatCompactCount(socials.kickTok)}
                   </strong>
-                  <small>Viral Bicycles &amp; Tricks</small>
+                  <small>Grow by: Bicycles, Tricks &amp; Hat-Tricks</small>
                 </div>
               </div>
               <div className="social-net-card net-chirpx">
@@ -1332,7 +1404,7 @@ export const CareerHub: React.FC<CareerHubProps> = ({
                   <strong className="social-net-count">
                     {formatCompactCount(socials.chirpX)}
                   </strong>
-                  <small>Media &amp; Scout Debates</small>
+                  <small>Grow by: Replying to Posts Below &amp; Transfers</small>
                 </div>
               </div>
               <div className="social-net-card net-tube">
@@ -1342,7 +1414,7 @@ export const CareerHub: React.FC<CareerHubProps> = ({
                   <strong className="social-net-count">
                     {formatCompactCount(socials.pitchTube)}
                   </strong>
-                  <small>Highlights &amp; MVP Reels</small>
+                  <small>Grow by: Winning MVPs &amp; 7.5+ Ratings</small>
                 </div>
               </div>
             </div>
@@ -1423,129 +1495,176 @@ export const CareerHub: React.FC<CareerHubProps> = ({
             <div className="tab-visual-banner shop-banner">
               <img src="./assets/menu-shop-lifestyle.jpg" alt="" className="tab-banner-img" />
               <div className="tab-banner-scrim" />
-              <div className="tab-banner-content">
-                <span className="eyebrow" style={{ color: '#facc15' }}>
-                  💎 18-SEASON LIFESTYLE &amp; PRO GEAR EMPORIUM
-                </span>
-                <h3>From Parents&rsquo; House &amp; Bicycle to Supercars &amp; Private Jets</h3>
-                <p>
-                  🏠 <strong>{activeHome?.name ?? "Parents' House"}</strong> · 🚗{' '}
-                  <strong>{activeRide?.name ?? 'Old Commuter Bicycle'}</strong> · Owned:{' '}
-                  <strong>
-                    {career.ownedItemIds.length}/{SHOP_ITEMS.length}
-                  </strong>{' '}
-                  · Net Worth:{' '}
-                  <strong style={{ color: '#fde047' }}>
-                    🪙 {formatCompactCount(totalNetWorth)}
-                  </strong>
-                </p>
+              <div className="tab-banner-content shop-header-split">
+                <div>
+                  <span className="eyebrow" style={{ color: '#facc15' }}>
+                    💎 LIFESTYLE EMPORIUM · NET WORTH 🪙 {formatCompactCount(totalNetWorth)}
+                  </span>
+                  <h3>
+                    {shopView === 'crib'
+                      ? `🏠 ${career.profile.name}'s Crib & Empire`
+                      : 'Buy Gear, Upgrade Your Crib & Build Passive Income'}
+                  </h3>
+                  <p>
+                    📈 Business Pay:{' '}
+                    <strong style={{ color: '#4ade80' }}>
+                      +{formatCompactCount(lifestylePerks.businessDividendPerMatch)} Coins/m
+                    </strong>{' '}
+                    · 🔥 Crib Clout:{' '}
+                    <strong style={{ color: '#38bdf8' }}>
+                      +{formatCompactCount(lifestylePerks.lifestyleFansPerMatch)} Fans/m
+                    </strong>{' '}
+                    · Owned:{' '}
+                    <strong>
+                      {career.ownedItemIds.length}/{SHOP_ITEMS.length}
+                    </strong>
+                  </p>
+                </div>
+
+                <div className="shop-view-toggle">
+                  <button
+                    type="button"
+                    className={`tourney-switch-btn ${shopView === 'store' ? 'active' : ''}`}
+                    onClick={() => setShopView('store')}
+                  >
+                    🛒 Store Catalog
+                  </button>
+                  <button
+                    type="button"
+                    className={`tourney-switch-btn ${shopView === 'crib' ? 'active' : 'pulse-gold'}`}
+                    onClick={() => setShopView('crib')}
+                  >
+                    🏠 My Crib ({lifestylePerks.ownedLifestyleCount})
+                  </button>
+                </div>
               </div>
             </div>
 
-            <div className="shop-category-bar">
-              {SHOP_CATEGORY_GROUPS.map((grp) => {
-                const groupItems = SHOP_ITEMS.filter((i) => grp.categories.includes(i.category));
-                const ownedInGroup = groupItems.filter((i) =>
-                  career.ownedItemIds.includes(i.id),
-                ).length;
-                return (
-                  <button
-                    key={grp.id}
-                    type="button"
-                    className={`shop-cat-pill ${shopGroupId === grp.id ? 'active' : ''}`}
-                    onClick={() => setShopGroupId(grp.id)}
-                  >
-                    <span>{grp.icon}</span>
-                    <span>{grp.label}</span>
-                    <small>
-                      {ownedInGroup}/{groupItems.length}
-                    </small>
-                  </button>
-                );
-              })}
-            </div>
+            {shopView === 'crib' ? (
+              <MyCribShowcase
+                career={career}
+                onEquipItem={onBuyOrEquip}
+                onOpenStoreCategory={(gid) => {
+                  setShopGroupId(gid);
+                  setShopView('store');
+                }}
+              />
+            ) : (
+              <>
+                <div className="shop-category-bar">
+                  {SHOP_CATEGORY_GROUPS.map((grp) => {
+                    const groupItems = SHOP_ITEMS.filter((i) => grp.categories.includes(i.category));
+                    const ownedInGroup = groupItems.filter((i) =>
+                      career.ownedItemIds.includes(i.id),
+                    ).length;
+                    return (
+                      <button
+                        key={grp.id}
+                        type="button"
+                        className={`shop-cat-pill ${shopGroupId === grp.id ? 'active' : ''}`}
+                        onClick={() => setShopGroupId(grp.id)}
+                      >
+                        <span>{grp.icon}</span>
+                        <span>{grp.label}</span>
+                        <small>
+                          {ownedInGroup}/{groupItems.length}
+                        </small>
+                      </button>
+                    );
+                  })}
+                </div>
 
-            <div className="shop-grid aaa-shop-grid">
-              {SHOP_ITEMS.filter((item) => {
-                const grp = SHOP_CATEGORY_GROUPS.find((g) => g.id === shopGroupId);
-                return grp ? grp.categories.includes(item.category) : true;
-              }).map((item) => {
-                const owned = career.ownedItemIds.includes(item.id);
-                const equipped = isEquipped(item.id);
-                const isEquipable =
-                  item.category === 'boot' ||
-                  item.category === 'hairStyle' ||
-                  item.category === 'hairColor' ||
-                  item.category === 'home' ||
-                  item.category === 'car';
-                const canBuy = owned ? isEquipable && !equipped : career.coins >= item.price;
-                const rarityCls = getShopRarityClass(item.price);
+                <div className="shop-grid aaa-shop-grid">
+                  {SHOP_ITEMS.filter((item) => {
+                    const grp = SHOP_CATEGORY_GROUPS.find((g) => g.id === shopGroupId);
+                    return grp ? grp.categories.includes(item.category) : true;
+                  }).map((item) => {
+                    const owned = career.ownedItemIds.includes(item.id);
+                    const equipped = isEquipped(item.id);
+                    const isEquipable =
+                      item.category === 'boot' ||
+                      item.category === 'hairStyle' ||
+                      item.category === 'hairColor' ||
+                      item.category === 'home' ||
+                      item.category === 'car';
+                    const canBuy = owned ? isEquipable && !equipped : career.coins >= item.price;
+                    const rarityCls = getShopRarityClass(item.price);
+                    const benefit = getShopItemBenefit(item);
 
-                return (
-                  <div
-                    key={item.id}
-                    className={`shop-item aaa-shop-card ${rarityCls} ${equipped ? 'equipped' : owned ? 'owned-asset' : ''}`}
-                  >
-                    {equipped && <span className="aaa-equip-ribbon">ACTIVE ★</span>}
-                    <div className="shop-item-head">
-                      {item.previewColor ? (
-                        <span
-                          className="shop-swatch"
-                          style={{ backgroundColor: item.previewColor }}
-                        />
-                      ) : (
-                        <span className="shop-emoji-icon">{item.icon ?? '✨'}</span>
-                      )}
-                      <div style={{ flex: 1 }}>
-                        <strong>{item.name}</strong>
-                        <div className="shop-cat-row">
-                          <span className="shop-cat">{item.tierTag ?? item.category}</span>
-                          {item.followerBonus && item.followerBonus > 0 && (
-                            <span className="shop-fame-tag">
-                              +{formatCompactCount(item.followerBonus)} Fans
-                            </span>
+                    return (
+                      <div
+                        key={item.id}
+                        className={`shop-item aaa-shop-card ${rarityCls} ${equipped ? 'equipped' : owned ? 'owned-asset' : ''}`}
+                      >
+                        {equipped && <span className="aaa-equip-ribbon">ACTIVE ★</span>}
+                        <div className="shop-item-head">
+                          {item.previewColor ? (
+                            <span
+                              className="shop-swatch"
+                              style={{ backgroundColor: item.previewColor }}
+                            />
+                          ) : (
+                            <span className="shop-emoji-icon">{item.icon ?? '✨'}</span>
                           )}
+                          <div style={{ flex: 1 }}>
+                            <strong>{item.name}</strong>
+                            <div className="shop-cat-row">
+                              <span className="shop-cat">{item.tierTag ?? item.category}</span>
+                              {item.followerBonus && item.followerBonus > 0 && (
+                                <span className="shop-fame-tag">
+                                  +{formatCompactCount(item.followerBonus)} Instant Fans
+                                </span>
+                              )}
+                            </div>
+                          </div>
                         </div>
-                      </div>
-                    </div>
-                    <p className="career-muted" style={{ flex: 1 }}>
-                      {item.description}
-                    </p>
-                    <button
-                      type="button"
-                      data-sfx={!owned && canBuy ? 'cash' : undefined}
-                      className={
-                        equipped || (owned && !isEquipable)
-                          ? 'ghost-btn compact-btn'
-                          : canBuy
-                            ? !owned
-                              ? 'manga-cta-btn aaa-buy-btn'
-                              : 'primary-btn compact-btn'
-                            : 'secondary-btn compact-btn'
-                      }
-                      disabled={equipped || (owned && !isEquipable) || !canBuy}
-                      onClick={() => onBuyOrEquip(item.id)}
-                    >
-                      {equipped
-                        ? item.category === 'home'
-                          ? '🏠 Living Here ✓'
-                          : item.category === 'car'
-                            ? '🚗 Driving ✓'
-                            : '✓ Equipped'
-                        : owned
-                          ? isEquipable
+                        <div
+                          className={`shop-benefit-pill ${item.category === 'investment' ? 'benefit-gold' : ''}`}
+                        >
+                          {benefit.shortTag}
+                        </div>
+                        <p className="career-muted" style={{ flex: 1 }}>
+                          {item.description}
+                        </p>
+                        <button
+                          type="button"
+                          data-sfx={!owned && canBuy ? 'cash' : undefined}
+                          className={
+                            equipped || (owned && !isEquipable)
+                              ? 'ghost-btn compact-btn'
+                              : canBuy
+                                ? !owned
+                                  ? 'manga-cta-btn aaa-buy-btn'
+                                  : 'primary-btn compact-btn'
+                                : 'secondary-btn compact-btn'
+                          }
+                          disabled={equipped || (!owned && !canBuy)}
+                          onClick={() =>
+                            owned && !isEquipable ? setShopView('crib') : handleShopItemClick(item)
+                          }
+                        >
+                          {equipped
                             ? item.category === 'home'
-                              ? '🏠 Move In'
+                              ? '🏠 Living Here ✓'
                               : item.category === 'car'
-                                ? '🚗 Drive This'
-                                : '⚡ Equip'
-                            : '✓ Owned'
-                          : `BUY · 🪙 ${formatCompactCount(item.price)}`}
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
+                                ? '🚗 Driving ✓'
+                                : '✓ Equipped'
+                            : owned
+                              ? isEquipable
+                                ? item.category === 'home'
+                                  ? '🏠 Move In'
+                                  : item.category === 'car'
+                                    ? '🚗 Drive This'
+                                    : '⚡ Equip'
+                                : '🏠 View In My Crib'
+                              : `BUY · 🪙 ${formatCompactCount(item.price)}`}
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </>
+            )}
           </div>
         )}
 
@@ -1667,6 +1786,19 @@ export const CareerHub: React.FC<CareerHubProps> = ({
           </div>
         )}
       </div>
+
+      {revealedItem && (
+        <PurchaseRevealModal
+          career={career}
+          item={revealedItem}
+          onInspectCrib={() => {
+            setRevealedItem(null);
+            setTab('shop');
+            setShopView('crib');
+          }}
+          onClose={() => setRevealedItem(null)}
+        />
+      )}
     </div>
   );
 };
