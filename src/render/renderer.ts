@@ -126,6 +126,7 @@ function traceProjectedPolygon(ctx: CanvasRenderingContext2D, p: Projection, wor
 }
 
 interface VenueTheme {
+  leagueId: 'div4' | 'div3' | 'div2' | 'div1';
   backdropTint: string;
   backdropOpacity: number;
   surroundColor: string;
@@ -133,37 +134,51 @@ interface VenueTheme {
   turfB: string;
   pattern: 'stripes' | 'horizontal' | 'checker';
   accentColor: string;
+  awayColor: string;
+  clubShort: string;
+  venueLabel: string;
   spotAlpha: number;
   centerRingGlow: boolean;
   neonPerimeter: boolean;
+  standTiers: number;
+  crowdFill: number;
 }
 
 function resolveVenueTheme(state: MatchState): VenueTheme {
   const host = state.config.homeClub;
+  const away = state.config.awayClub;
   const leagueId = host?.leagueId ?? 'div3';
   const seed = host?.venueSeed ?? 0;
   const accent = host?.primary ?? '#38bdf8';
+  const awayColor = away?.primary ?? '#ef4444';
+  const clubShort = (host?.short ?? '6V6').toUpperCase();
+  const venueLabel = (host?.venueName ?? 'INDOOR ARENA').toUpperCase();
 
   if (leagueId === 'div4') {
-    // Intimate local community / street / dockside indoor courts with distinct turf hues!
     const palettes = [
-      { turfA: '#1d6f42', turfB: '#227d4b', surround: '#1e293b', tint: 'rgba(15, 23, 42, 0.72)', pattern: 'stripes' as const },
-      { turfA: '#26694a', turfB: '#2d7856', surround: '#27272a', tint: 'rgba(30, 27, 24, 0.74)', pattern: 'horizontal' as const },
-      { turfA: '#155e75', turfB: '#196f8a', surround: '#0f172a', tint: 'rgba(8, 28, 44, 0.72)', pattern: 'stripes' as const },
-      { turfA: '#2b6b3b', turfB: '#337a45', surround: '#1c1917', tint: 'rgba(28, 25, 23, 0.72)', pattern: 'horizontal' as const },
+      { turfA: '#1d6f42', turfB: '#227d4b', surround: '#1e293b', tint: 'rgba(12, 19, 34, 0.56)', pattern: 'stripes' as const },
+      { turfA: '#26694a', turfB: '#2d7856', surround: '#27272a', tint: 'rgba(24, 21, 19, 0.58)', pattern: 'horizontal' as const },
+      { turfA: '#155e75', turfB: '#196f8a', surround: '#0f172a', tint: 'rgba(8, 26, 40, 0.56)', pattern: 'stripes' as const },
+      { turfA: '#2b6b3b', turfB: '#337a45', surround: '#1c1917', tint: 'rgba(22, 20, 18, 0.56)', pattern: 'horizontal' as const },
     ];
     const p = palettes[Math.abs(seed) % palettes.length];
     return {
+      leagueId,
       backdropTint: p.tint,
-      backdropOpacity: 0.35,
+      backdropOpacity: 0.48,
       surroundColor: p.surround,
       turfA: p.turfA,
       turfB: p.turfB,
       pattern: p.pattern,
       accentColor: accent,
-      spotAlpha: 0.11,
+      awayColor,
+      clubShort,
+      venueLabel,
+      spotAlpha: 0.13,
       centerRingGlow: false,
       neonPerimeter: false,
+      standTiers: 3,
+      crowdFill: 0.54,
     };
   }
 
@@ -175,16 +190,22 @@ function resolveVenueTheme(state: MatchState): VenueTheme {
     ];
     const p = palettes[Math.abs(seed) % palettes.length];
     return {
-      backdropTint: 'rgba(10, 18, 36, 0.56)',
-      backdropOpacity: 0.62,
+      leagueId,
+      backdropTint: 'rgba(10, 18, 36, 0.46)',
+      backdropOpacity: 0.68,
       surroundColor: p.surround,
       turfA: p.turfA,
       turfB: p.turfB,
       pattern: p.pattern,
       accentColor: accent,
-      spotAlpha: 0.16,
+      awayColor,
+      clubShort,
+      venueLabel,
+      spotAlpha: 0.17,
       centerRingGlow: false,
       neonPerimeter: false,
+      standTiers: 4,
+      crowdFill: 0.74,
     };
   }
 
@@ -196,20 +217,26 @@ function resolveVenueTheme(state: MatchState): VenueTheme {
     ];
     const p = palettes[Math.abs(seed) % palettes.length];
     return {
-      backdropTint: 'rgba(7, 13, 28, 0.42)',
-      backdropOpacity: 0.84,
+      leagueId,
+      backdropTint: 'rgba(7, 13, 28, 0.36)',
+      backdropOpacity: 0.86,
       surroundColor: p.surround,
       turfA: p.turfA,
       turfB: p.turfB,
       pattern: p.pattern,
       accentColor: accent,
-      spotAlpha: 0.2,
+      awayColor,
+      clubShort,
+      venueLabel,
+      spotAlpha: 0.21,
       centerRingGlow: true,
       neonPerimeter: false,
+      standTiers: 5,
+      crowdFill: 0.9,
     };
   }
 
-  // Division 1 Mega-Arenas & Cup Finals: pristine vibrant turf, club-colored center glow & neon perimeter!
+  // Division 1 Mega-Arenas & Cup Finals: packed 6-tier cauldron, glowing neon & volumetric lights!
   const palettes = [
     { turfA: '#148a44', turfB: '#1ca854', pattern: 'checker' as const },
     { turfA: '#108456', turfB: '#16a36c', pattern: 'stripes' as const },
@@ -217,16 +244,22 @@ function resolveVenueTheme(state: MatchState): VenueTheme {
   ];
   const p = palettes[Math.abs(seed) % palettes.length];
   return {
-    backdropTint: 'rgba(6, 10, 24, 0.24)',
+    leagueId,
+    backdropTint: 'rgba(6, 10, 24, 0.22)',
     backdropOpacity: 1.0,
     surroundColor: '#070c1b',
     turfA: p.turfA,
     turfB: p.turfB,
     pattern: p.pattern,
     accentColor: accent,
-    spotAlpha: 0.25,
+    awayColor,
+    clubShort,
+    venueLabel,
+    spotAlpha: 0.26,
     centerRingGlow: true,
     neonPerimeter: true,
+    standTiers: 6,
+    crowdFill: 0.99,
   };
 }
 
@@ -275,6 +308,520 @@ function drawStadiumBackdrop(
     ctx.fillStyle = grad;
     ctx.fillRect(0, fadeY, width, height - fadeY);
   }
+}
+
+function seatHash(a: number, b: number, seed: number): number {
+  const n = Math.sin(a * 127.1 + b * 311.7 + seed * 74.7) * 43758.5453;
+  return n - Math.floor(n);
+}
+
+const CROWD_SKINS = ['#fde0c8', '#f1c29b', '#d69764', '#a5673c', '#764324'];
+const CROWD_NEUTRALS = ['#e2e8f0', '#94a3b8', '#334155', '#f8fafc', '#1e293b', '#facc15'];
+
+function drawSpectatorDot(
+  ctx: CanvasRenderingContext2D,
+  sx: number,
+  sy: number,
+  scale: number,
+  h: number,
+  shirt: string,
+  tSec: number,
+  excited: boolean,
+  waveScarf: boolean,
+  scarfColor: string,
+): void {
+  const r = Math.max(2.1, scale);
+  const bounceFreq = excited ? 12.5 : 3.4;
+  const bounceAmp = excited ? r * 1.15 : r * 0.22;
+  const bounce = Math.abs(Math.sin(tSec * bounceFreq + h * 19.3)) * bounceAmp;
+  const py = sy - bounce;
+
+  // Shoulders / jersey torso
+  ctx.fillStyle = shirt;
+  ctx.beginPath();
+  ctx.ellipse(sx, py, r * 1.05, r * 0.72, 0, Math.PI, Math.PI * 2);
+  ctx.lineTo(sx + r * 1.05, py + r * 0.55);
+  ctx.lineTo(sx - r * 1.05, py + r * 0.55);
+  ctx.closePath();
+  ctx.fill();
+
+  // Head
+  const skin = CROWD_SKINS[Math.floor(h * 100) % CROWD_SKINS.length];
+  ctx.fillStyle = skin;
+  ctx.beginPath();
+  ctx.arc(sx, py - r * 0.85, r * 0.54, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Raised cheering arms or waving club scarf!
+  if (excited || waveScarf) {
+    const wave = Math.sin(tSec * (excited ? 14 : 6.5) + h * 29) * r * 0.55;
+    if (waveScarf) {
+      ctx.strokeStyle = scarfColor;
+      ctx.lineWidth = Math.max(1.5, r * 0.42);
+      ctx.beginPath();
+      ctx.moveTo(sx - r * 1.1, py - r * 1.45 + wave * 0.5);
+      ctx.lineTo(sx + r * 1.1, py - r * 1.65 - wave * 0.5);
+      ctx.stroke();
+    } else {
+      ctx.strokeStyle = shirt;
+      ctx.lineWidth = Math.max(1.2, r * 0.35);
+      ctx.beginPath();
+      ctx.moveTo(sx - r * 0.75, py - r * 0.3);
+      ctx.lineTo(sx - r * 1.15, py - r * 1.4 + wave * 0.4);
+      ctx.moveTo(sx + r * 0.75, py - r * 0.3);
+      ctx.lineTo(sx + r * 1.15, py - r * 1.4 - wave * 0.4);
+      ctx.stroke();
+    }
+  }
+}
+
+/**
+ * Draws a rich 3D-projected LIVING STADIUM BOWL surrounding all sides of the pitch:
+ * tiered grandstands, animated home/away crowds, waving flags, team dugouts, LED venue ribbon,
+ * corner floodlight towers & volumetric light cones, and goal-celebration camera flashes!
+ */
+function drawLivingStadiumBowl(
+  ctx: CanvasRenderingContext2D,
+  p: Projection,
+  state: MatchState,
+  venue: VenueTheme,
+): void {
+  const tSec = state.simTimeMs * 0.001;
+  const excited = state.phase === 'goal_scored' || state.goalFlashTimer > 0.05;
+  const seed = state.config.homeClub?.venueSeed ?? 7;
+  const homeCol = venue.accentColor;
+  const awayCol = venue.awayColor;
+  const tiers = venue.standTiers;
+
+  // 1. Concrete stadium apron & concourse track wrapping around the entire arena
+  const apronPts = buildRinkWorldPerimeter(9.8, 8);
+  traceProjectedPolygon(ctx, p, apronPts, 0);
+  ctx.fillStyle = venue.leagueId === 'div4' ? '#1c2434' : '#0b1222';
+  ctx.fill();
+  ctx.strokeStyle = venue.neonPerimeter ? `${homeCol}88` : 'rgba(148, 163, 184, 0.25)';
+  ctx.lineWidth = 2.5;
+  ctx.stroke();
+
+  // Subtle painted concourse track border
+  const trackPts = buildRinkWorldPerimeter(4.6, 8);
+  traceProjectedPolygon(ctx, p, trackPts, 0);
+  ctx.strokeStyle = `${homeCol}55`;
+  ctx.lineWidth = 2.2;
+  ctx.stroke();
+
+  // 2. NORTH MAIN GRANDSTAND (behind the far boards y = -HALF_WIDTH - 2.6 .. -30)
+  const northX0 = -HALF_LENGTH - 5.5;
+  const northX1 = HALF_LENGTH + 5.5;
+  const standStartY = -HALF_WIDTH - 2.8;
+  const tierDepth = 1.85;
+  const tierRise = 1.18;
+
+  // Back roof wall / structural columns behind top tier
+  const topY = standStartY - tiers * tierDepth;
+  const topZ = 1.5 + tiers * tierRise;
+  drawWallBandSegment(
+    ctx,
+    p,
+    { x: northX0, y: topY },
+    { x: northX1, y: topY },
+    topZ,
+    topZ + (venue.leagueId === 'div1' ? 3.2 : 1.8),
+    venue.leagueId === 'div4' ? '#1e293b' : '#090f1f',
+    INK,
+    2,
+  );
+  // Roof truss / structural pillars along the back wall
+  for (let x = -28; x <= 28; x += 14) {
+    const b0 = project(p, x, topY, 0);
+    const b1 = project(p, x, topY, topZ + 3.0);
+    ctx.strokeStyle = venue.neonPerimeter ? `${homeCol}99` : 'rgba(148, 163, 184, 0.35)';
+    ctx.lineWidth = Math.max(2, p.ppm * 0.18);
+    ctx.beginPath();
+    ctx.moveTo(b0.x, b0.y);
+    ctx.lineTo(b1.x, b1.y);
+    ctx.stroke();
+  }
+
+  // Draw tiers back-to-front so front rows naturally overlap back rows!
+  for (let tier = tiers - 1; tier >= 0; tier--) {
+    const yFront = standStartY - tier * tierDepth;
+    const yBack = yFront - tierDepth;
+    const zBase = 1.45 + tier * tierRise;
+    const zTop = zBase + tierRise;
+
+    // Tier terrace deck (horizontal floor)
+    drawQuad(
+      ctx,
+      [
+        project(p, northX0, yBack, zBase),
+        project(p, northX1, yBack, zBase),
+        project(p, northX1, yFront, zBase),
+        project(p, northX0, yFront, zBase),
+      ],
+      tier % 2 === 0 ? '#162033' : '#1e293b',
+      'rgba(15, 23, 42, 0.7)',
+      1,
+    );
+
+    // Tier riser wall
+    drawWallBandSegment(
+      ctx,
+      p,
+      { x: northX0, y: yFront },
+      { x: northX1, y: yFront },
+      zBase - tierRise * 0.85,
+      zBase,
+      '#0b1120',
+      'rgba(148, 163, 184, 0.22)',
+      1,
+    );
+
+    // Painted stair aisles every 14m
+    for (const ax of [-21, -7, 7, 21]) {
+      drawQuad(
+        ctx,
+        [
+          project(p, ax - 0.8, yBack, zBase + 0.04),
+          project(p, ax + 0.8, yBack, zBase + 0.04),
+          project(p, ax + 0.8, yFront, zBase + 0.04),
+          project(p, ax - 0.8, yFront, zBase + 0.04),
+        ],
+        'rgba(250, 204, 21, 0.25)',
+      );
+    }
+
+    // Animated Spectators seated along this North tier!
+    const seatStep = 1.45;
+    for (let sx = northX0 + 1.2; sx <= northX1 - 1.2; sx += seatStep) {
+      // Leave staircases clear
+      if (
+        Math.abs(sx + 21) < 1.05 ||
+        Math.abs(sx + 7) < 1.05 ||
+        Math.abs(sx - 7) < 1.05 ||
+        Math.abs(sx - 21) < 1.05
+      ) {
+        continue;
+      }
+      const h = seatHash(Math.round(sx * 10), tier + 11, seed);
+      if (h > venue.crowdFill) continue;
+
+      const sp = project(p, sx, (yFront + yBack) * 0.5, zBase + 0.35);
+      // Rightmost section = Away supporters, rest = Home supporters + casual fans!
+      const isAwaySection = sx > 17;
+      let shirt: string;
+      if (h < 0.52) {
+        shirt = isAwaySection ? awayCol : homeCol;
+      } else if (h < 0.7) {
+        shirt = isAwaySection ? '#f8fafc' : state.config.homeClub?.stripe ?? '#fde047';
+      } else {
+        shirt = CROWD_NEUTRALS[Math.floor(h * 53) % CROWD_NEUTRALS.length];
+      }
+
+      const waveScarf = (excited && h < 0.55) || (!excited && h < 0.14);
+      drawSpectatorDot(
+        ctx,
+        sp.x,
+        sp.y,
+        p.ppm * 0.33 * sp.scale,
+        h,
+        shirt,
+        tSec,
+        excited,
+        waveScarf,
+        isAwaySection ? awayCol : homeCol,
+      );
+
+      // Camera flash sparkle pops across the packed stands!
+      const flashRate = excited ? 0.94 : venue.leagueId === 'div1' ? 0.996 : 0.999;
+      const flashVal = Math.sin(tSec * 9.5 + h * 412.7);
+      if (flashVal > flashRate) {
+        ctx.save();
+        ctx.fillStyle = '#ffffff';
+        ctx.shadowColor = '#fef08a';
+        ctx.shadowBlur = 10;
+        ctx.beginPath();
+        ctx.arc(sp.x, sp.y - p.ppm * 0.35, Math.max(2.5, p.ppm * 0.24), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    // Waving Giant Ultras Flags on upper tiers in Div 3 / Div 2 / Div 1!
+    if (tier === tiers - 1 && venue.leagueId !== 'div4') {
+      const flagXs = [-24, -12, 12, 24];
+      for (let fi = 0; fi < flagXs.length; fi++) {
+        const fx = flagXs[fi];
+        const poleBase = project(p, fx, yFront - 0.5, zBase + 0.2);
+        const poleTop = project(p, fx, yFront - 0.5, zTop + 2.4);
+        const sway = Math.sin(tSec * (excited ? 10 : 4.2) + fi * 1.9) * p.ppm * 0.9;
+        ctx.strokeStyle = '#e2e8f0';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(poleBase.x, poleBase.y);
+        ctx.lineTo(poleTop.x + sway * 0.25, poleTop.y);
+        ctx.stroke();
+
+        const flagCol = fi === 3 ? awayCol : homeCol;
+        ctx.fillStyle = flagCol;
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(poleTop.x + sway * 0.25, poleTop.y);
+        ctx.lineTo(poleTop.x + p.ppm * 2.2 + sway, poleTop.y + p.ppm * 0.35);
+        ctx.lineTo(poleTop.x + p.ppm * 1.8 + sway * 0.8, poleTop.y + p.ppm * 1.35);
+        ctx.lineTo(poleTop.x + sway * 0.15, poleTop.y + p.ppm * 1.15);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+    }
+  }
+
+  // Front LED Ribbon Fascia Board along the North Stand edge!
+  const fasciaColor = excited
+    ? Math.floor(tSec * 10) % 2 === 0
+      ? '#facc15'
+      : '#ef4444'
+    : '#090f1f';
+  drawWallBandSegment(
+    ctx,
+    p,
+    { x: northX0, y: standStartY },
+    { x: northX1, y: standStartY },
+    0.55,
+    1.52,
+    fasciaColor,
+    venue.neonPerimeter ? homeCol : INK,
+    2.0,
+  );
+  // Glowing club banners & venue title along the North Stand LED fascia
+  const fasciaText = excited
+    ? `⚡ GOOOAL!!  ★  ${venue.venueLabel}  ★  GOOOAL!! ⚡`
+    : `★ ${venue.venueLabel}  ·  ${venue.clubShort} ARENA  ·  OFFSIDE RUSH 6V6 ★`;
+  const fasciaMid = project(p, 0, standStartY, 1.04);
+  ctx.save();
+  ctx.fillStyle = excited ? '#050814' : '#fde047';
+  ctx.font = `italic 900 ${Math.max(9, Math.round(p.ppm * 0.56))}px Impact, system-ui, sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(fasciaText, fasciaMid.x, fasciaMid.y);
+  ctx.restore();
+
+  // 3. TEAM DUGOUTS / TECHNICAL BENCHES along the far sideline apron (y = -HALF_WIDTH - 1.55)
+  const dugouts: Array<{ x0: number; x1: number; col: string; label: string }> = [
+    { x0: -13.5, x1: -4.2, col: homeCol, label: `${venue.clubShort} BENCH` },
+    {
+      x0: 4.2,
+      x1: 13.5,
+      col: awayCol,
+      label: `${(state.config.awayClub?.short ?? 'AWY').toUpperCase()} BENCH`,
+    },
+  ];
+  for (const dg of dugouts) {
+    const dy = -HALF_WIDTH - 1.55;
+    // Dugout back shelter & tinted canopy
+    drawWallBandSegment(ctx, p, { x: dg.x0, y: dy - 0.6 }, { x: dg.x1, y: dy - 0.6 }, 0, 1.35, '#0f172a', INK, 1.8);
+    drawQuad(
+      ctx,
+      [
+        project(p, dg.x0, dy - 0.6, 1.38),
+        project(p, dg.x1, dy - 0.6, 1.38),
+        project(p, dg.x1, dy + 0.55, 1.15),
+        project(p, dg.x0, dy + 0.55, 1.15),
+      ],
+      'rgba(186, 230, 253, 0.22)',
+      dg.col,
+      1.6,
+    );
+    // Seated substitute players inside the dugout
+    for (let si = 0; si < 4; si++) {
+      const subX = dg.x0 + 1.3 + si * 2.1;
+      const sp = project(p, subX, dy, 0.45);
+      drawSpectatorDot(ctx, sp.x, sp.y, p.ppm * 0.34, si * 0.21 + 0.1, dg.col, tSec, excited, false, dg.col);
+    }
+  }
+
+  // 4. WEST & EAST END-ZONE STANDS (packed fans behind BOTH goals!)
+  const endTiers = Math.min(4, tiers);
+  for (const side of [-1, 1] as const) {
+    const isAwayEnd = side === 1;
+    const baseEndX = side * (HALF_LENGTH + 4.4);
+    const yTop = -HALF_WIDTH - 1.2;
+    const yBot = HALF_WIDTH + 1.2;
+
+    for (let et = endTiers - 1; et >= 0; et--) {
+      const xIn = baseEndX + side * (et * 1.9);
+      const xOut = xIn + side * 1.9;
+      const zBase = 1.2 + et * 1.15;
+
+      drawQuad(
+        ctx,
+        [
+          project(p, xIn, yTop, zBase),
+          project(p, xOut, yTop, zBase),
+          project(p, xOut, yBot, zBase),
+          project(p, xIn, yBot, zBase),
+        ],
+        et % 2 === 0 ? '#162033' : '#1e293b',
+        'rgba(15, 23, 42, 0.75)',
+        1,
+      );
+      drawWallBandSegment(
+        ctx,
+        p,
+        { x: xIn, y: yTop },
+        { x: xIn, y: yBot },
+        Math.max(0, zBase - 1.1),
+        zBase,
+        '#090f1f',
+        'rgba(148, 163, 184, 0.22)',
+        1,
+      );
+
+      // End-zone fans behind the goal!
+      for (let sy = yTop + 1.2; sy <= yBot - 1.2; sy += 1.75) {
+        const h = seatHash(Math.round(sy * 10), et * 7 + (side === 1 ? 33 : 5), seed);
+        if (h > venue.crowdFill) continue;
+        const sp = project(p, (xIn + xOut) * 0.5, sy, zBase + 0.35);
+        const fanColor =
+          h < 0.6
+            ? isAwayEnd
+              ? awayCol
+              : homeCol
+            : CROWD_NEUTRALS[Math.floor(h * 71) % CROWD_NEUTRALS.length];
+        drawSpectatorDot(
+          ctx,
+          sp.x,
+          sp.y,
+          p.ppm * 0.34 * sp.scale,
+          h,
+          fanColor,
+          tSec,
+          excited,
+          excited && h < 0.45,
+          isAwayEnd ? awayCol : homeCol,
+        );
+      }
+    }
+
+    // Club supporter banner draped along the front rail behind each goal
+    drawWallBandSegment(
+      ctx,
+      p,
+      { x: baseEndX, y: -HALF_GOAL_WIDTH - 2.5 },
+      { x: baseEndX, y: HALF_GOAL_WIDTH + 2.5 },
+      0.3,
+      1.15,
+      isAwayEnd ? awayCol : homeCol,
+      INK,
+      1.8,
+    );
+  }
+
+  // 5. FOUR CORNER STADIUM FLOODLIGHT TOWERS & VOLUMETRIC LIGHT BEAMS!
+  const towers: Array<[number, number]> = [
+    [-HALF_LENGTH - 5.2, -HALF_WIDTH - 4.2],
+    [HALF_LENGTH + 5.2, -HALF_WIDTH - 4.2],
+  ];
+  for (const [tx, ty] of towers) {
+    const base = project(p, tx, ty, 0);
+    const top = project(p, tx, ty, 11.5);
+    // Steel lattice pylon
+    ctx.strokeStyle = '#475569';
+    ctx.lineWidth = Math.max(3, p.ppm * 0.25);
+    ctx.beginPath();
+    ctx.moveTo(base.x, base.y);
+    ctx.lineTo(top.x, top.y);
+    ctx.stroke();
+
+    // Volumetric light beam sweeping toward center pitch!
+    const aim = project(p, tx > 0 ? 10 : -10, 0, 0);
+    const beamGrad = ctx.createLinearGradient(top.x, top.y, aim.x, aim.y);
+    beamGrad.addColorStop(0, `rgba(254, 249, 195, ${venue.spotAlpha * 1.15})`);
+    beamGrad.addColorStop(0.5, `rgba(186, 230, 253, ${venue.spotAlpha * 0.32})`);
+    beamGrad.addColorStop(1, 'rgba(186, 230, 253, 0)');
+    ctx.save();
+    ctx.fillStyle = beamGrad;
+    ctx.beginPath();
+    ctx.moveTo(top.x - p.ppm * 1.2, top.y);
+    ctx.lineTo(top.x + p.ppm * 1.2, top.y);
+    ctx.lineTo(aim.x + p.ppm * 9.5, aim.y + p.ppm * 6.0);
+    ctx.lineTo(aim.x - p.ppm * 9.5, aim.y - p.ppm * 4.0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+
+    // Glowing LED Floodlight Lamp Bank
+    const bankW = Math.max(22, p.ppm * 2.2);
+    const bankH = Math.max(10, p.ppm * 0.95);
+    ctx.save();
+    ctx.fillStyle = '#0f172a';
+    ctx.strokeStyle = '#94a3b8';
+    ctx.lineWidth = 1.6;
+    ctx.fillRect(top.x - bankW * 0.5, top.y - bankH * 0.5, bankW, bankH);
+    ctx.strokeRect(top.x - bankW * 0.5, top.y - bankH * 0.5, bankW, bankH);
+    ctx.fillStyle = '#fef9c3';
+    ctx.shadowColor = '#fde047';
+    ctx.shadowBlur = 16;
+    ctx.fillRect(top.x - bankW * 0.42, top.y - bankH * 0.3, bankW * 0.84, bankH * 0.6);
+    ctx.restore();
+  }
+}
+
+/**
+ * Draws the near-side foreground stadium wall & cheering front-row supporter silhouettes
+ * along the bottom edge so the pitch feels wrapped inside a true 360° stadium cauldron!
+ */
+function drawNearForegroundStand(
+  ctx: CanvasRenderingContext2D,
+  p: Projection,
+  state: MatchState,
+  venue: VenueTheme,
+): void {
+  const tSec = state.simTimeMs * 0.001;
+  const excited = state.phase === 'goal_scored' || state.goalFlashTimer > 0.05;
+  const seed = state.config.homeClub?.venueSeed ?? 7;
+  const homeCol = venue.accentColor;
+  const awayCol = venue.awayColor;
+  const standY = HALF_WIDTH + 2.3;
+
+  // Low dark stadium foreground concrete wall
+  drawQuad(
+    ctx,
+    [
+      project(p, -HALF_LENGTH - 6, standY, 0),
+      project(p, HALF_LENGTH + 6, standY, 0),
+      project(p, HALF_LENGTH + 6, standY + 4.5, 0),
+      project(p, -HALF_LENGTH - 6, standY + 4.5, 0),
+    ],
+    'rgba(7, 11, 22, 0.92)',
+    `${homeCol}66`,
+    2,
+  );
+
+  // Front-row foreground cheering supporters (semi-silhouetted so they frame the pitch dramatically!)
+  ctx.save();
+  ctx.globalAlpha = 0.88;
+  for (let sx = -HALF_LENGTH - 2; sx <= HALF_LENGTH + 2; sx += 1.85) {
+    const h = seatHash(Math.round(sx * 10), 99, seed);
+    if (h > venue.crowdFill) continue;
+    const sp = project(p, sx, standY + 1.35, 0.25);
+    const isAway = sx > 16;
+    const shirt = h < 0.58 ? (isAway ? awayCol : homeCol) : '#1e293b';
+    drawSpectatorDot(
+      ctx,
+      sp.x,
+      sp.y,
+      p.ppm * 0.44 * sp.scale,
+      h,
+      shirt,
+      tSec,
+      excited,
+      excited && h < 0.5,
+      isAway ? awayCol : homeCol,
+    );
+  }
+  ctx.restore();
 }
 
 function drawWallBandSegment(
@@ -532,8 +1079,15 @@ function drawMislIndoorRink(
   // Far straight boards (-ix .. +ix at y = -HALF_WIDTH)
   const panelCount = 6;
   const panelW = (ix * 2) / panelCount;
-  const labels = ['OFFSIDE RUSH', 'MISL 6V6', 'FLOW STATE', 'ARENA BOARDS', 'OFFSIDE RUSH', 'MISL 6V6'];
-  const boardAccents = ['#0ea5e9', '#22c55e', '#facc15', '#ef4444', '#0ea5e9', '#22c55e'];
+  const labels = [
+    venue.clubShort,
+    venue.venueLabel.slice(0, 14),
+    'OFFSIDE RUSH',
+    '6V6 ARENA',
+    venue.clubShort,
+    'LIVE MATCH',
+  ];
+  const boardAccents = [venue.accentColor, '#facc15', '#0ea5e9', venue.awayColor, venue.accentColor, '#22c55e'];
   const pulse = 0.88 + Math.sin(simTimeMs * 0.004) * 0.12;
 
   for (let i = 0; i < panelCount; i++) {
@@ -1444,6 +1998,7 @@ export function renderMatch(
 
   const venue = resolveVenueTheme(state);
   drawStadiumBackdrop(ctx, width, height, proj, sprites, venue);
+  drawLivingStadiumBowl(ctx, proj, state, venue);
   drawMislIndoorRink(ctx, proj, state.simTimeMs, venue);
   drawAttackDirectionFloorHint(ctx, proj, state);
   drawGoal(ctx, proj, 'left', leftRipple);
@@ -1484,6 +2039,7 @@ export function renderMatch(
 
   drawParticles(ctx, proj, state.particles);
   drawNearCurvedBoards(ctx, proj);
+  drawNearForegroundStand(ctx, proj, state, venue);
   drawComicPopups(ctx, proj, state.popups);
   drawUserWorldOverlays(ctx, proj, state);
 

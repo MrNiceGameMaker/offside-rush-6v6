@@ -1206,4 +1206,33 @@ describe('Section 7 — 180ms Single-Button Control System', () => {
     expect(s.ball.vz).toBeGreaterThan(4);
     expect(s.popups.some((p) => p.text === 'GK CLEAR!!')).toBe(true);
   });
+
+  it('starts the 30s farewell dream goal count at 6 so scoring 3 more is 9 goals and never falsely a Hat-Trick', () => {
+    const s = createMatchState('trial', {
+      initialScore: { home: 6, away: 0 },
+      initialUserGoals: 6,
+    });
+    const user = getUserPlayer(s);
+    const awayGk = s.players.find((p) => p.team === 'away' && p.role === 'GK')!;
+    expect(s.stats.userGoals).toBe(6);
+
+    for (const expectedGoalNum of [7, 8, 9]) {
+      s.phase = 'playing';
+      s.clockSec = 18;
+      awayGk.pos = { x: HALF_LENGTH - 3, y: 10 };
+      user.pos = { x: HALF_LENGTH - 3.5, y: 0 };
+      s.ball.ownerId = null;
+      s.ball.lastTouchId = user.id;
+      s.ball.lastTouchTeam = 'home';
+      s.ball.pos = { x: HALF_LENGTH + 0.1, y: 0 };
+      s.ball.vel = { x: 24, y: 0 };
+      s.ball.z = 0.4;
+      s.ball.lastShotKind = 'normal';
+
+      stepMatch(s, { move: { x: 0, y: 0 }, actionDown: false }, 1 / 60);
+      expect(s.stats.userGoals).toBe(expectedGoalNum);
+      expect(s.lastGoalCount).toBe(expectedGoalNum);
+      expect(s.lastGoalKind).not.toBe('hattrick');
+    }
+  });
 });

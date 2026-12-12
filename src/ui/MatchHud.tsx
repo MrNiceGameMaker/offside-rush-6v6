@@ -342,8 +342,10 @@ export const MatchHud: React.FC<MatchHudProps> = ({
         (hud.lastGoalByUser ? (
           (() => {
             const kind = hud.lastGoalKind ?? 'normal';
+            const goalNum = hud.lastGoalCount ?? 1;
+            const isMegaHaul = goalNum >= 4;
             const artSrc =
-              kind === 'clutch_winner' || kind === 'clutch_equalizer' || kind === 'hattrick'
+              kind === 'clutch_winner' || kind === 'clutch_equalizer' || kind === 'hattrick' || goalNum >= 4
                 ? './assets/manga-hattrick.jpg'
                 : kind === 'bicycle'
                   ? './assets/manga-bicycle.jpg'
@@ -359,23 +361,28 @@ export const MatchHud: React.FC<MatchHudProps> = ({
                       ? 'OVERHEAD MIRACLE!!'
                       : kind === 'header'
                         ? 'BULLET HEADER!!'
-                        : kind === 'power'
-                          ? 'BOOM!!'
-                          : 'GOOOAL!!';
+                        : isMegaHaul
+                          ? `GOAL #${goalNum}!!`
+                          : kind === 'power'
+                            ? 'BOOM!!'
+                            : 'GOOOAL!!';
+            const countTag = goalNum >= 2 ? `GOAL #${goalNum} · ` : '';
             const subline =
               kind === 'clutch_winner'
-                ? `⚡ BUZZER-BEATER VICTORY GOAL!! THE ARENA ERUPTS!! · ${hud.lastScorerName ?? 'YOU'}`
+                ? `⚡ BUZZER-BEATER VICTORY GOAL!! (${countTag}${hud.lastScorerName ?? 'YOU'})`
                 : kind === 'clutch_equalizer'
-                  ? `🔥 DRAMATIC FINAL-SECONDS EQUALIZER!! · ${hud.lastScorerName ?? 'YOU'}`
+                  ? `🔥 DRAMATIC FINAL-SECONDS EQUALIZER!! (${countTag}${hud.lastScorerName ?? 'YOU'})`
                   : kind === 'hattrick'
-                    ? `🔥 ${hud.lastGoalCount ?? 3} GOALS — UNSTOPPABLE!! · ${hud.lastScorerName ?? 'YOU'}`
+                    ? `🔥 3 GOALS — HAT-TRICK HERO!! · ${hud.lastScorerName ?? 'YOU'}`
                     : kind === 'bicycle'
-                      ? `⚡ ACROBATIC BICYCLE SCREAMER!! · ${hud.lastScorerName ?? 'YOU'}`
+                      ? `⚡ ${countTag}ACROBATIC BICYCLE SCREAMER!! · ${hud.lastScorerName ?? 'YOU'}`
                       : kind === 'header'
-                        ? `💥 DOMINANT AERIAL FINISH!! · ${hud.lastScorerName ?? 'YOU'}`
-                        : kind === 'power'
-                          ? `🔥 GREEN-ZONE ROCKET!! · ${hud.lastScorerName ?? 'YOU'}`
-                          : `⚽ ${hud.lastScorerName ?? 'YOU'} FINDS THE NET!!`;
+                        ? `💥 ${countTag}DOMINANT AERIAL FINISH!! · ${hud.lastScorerName ?? 'YOU'}`
+                        : isMegaHaul
+                          ? `🔥 ${goalNum} GOALS IN ONE MATCH — LIVING LEGEND!! · ${hud.lastScorerName ?? 'YOU'}`
+                          : kind === 'power'
+                            ? `🔥 ${countTag}GREEN-ZONE ROCKET!! · ${hud.lastScorerName ?? 'YOU'}`
+                            : `⚽ ${countTag}${hud.lastScorerName ?? 'YOU'} FINDS THE NET!!`;
             return (
               <div className={`manga-goal-splash kind-${kind}`}>
                 <div className="manga-panel-frame">

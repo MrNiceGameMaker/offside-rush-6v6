@@ -119,34 +119,36 @@ function updateGoalkeeperAI(
     return;
   }
 
-  // 2b. Close-Range 1v1 Smother & Boom Clearance:
-  //     If an opposing attacker dribbles right up to the goalkeeper (trying to walk around/behind GK),
-  //     the keeper rushes in, snatches the ball off their feet, and booms it clear upfield!
+  // 2b. Close-Range 1v1 Defender Mode: Smother, Lunge-Tackle & Boom Clearance!
+  //     When an opposing attacker dribbles toward or around the goalkeeper, the GK behaves like a
+  //     decisive defender — closing down their predicted path, lunging into tackles, and instantly
+  //     snatching + booming the ball clear upfield so nobody can simply walk around/behind the GK!
   //     (Respects gkReactionTimer so successful Fake-Shot / skill moves still beat the keeper cleanly.)
   const carrier = ball.ownerId ? state.players.find((p) => p.id === ball.ownerId) ?? null : null;
   if (carrier && carrier.team !== gk.team && gk.gkReactionTimer <= 0) {
-    const gkDistToCarrier = dist(gk.pos, ball.pos);
+    const gkDistToBall = dist(gk.pos, ball.pos);
+    const gkDistToCarrier = dist(gk.pos, carrier.pos);
     const carrierDistFromGoal = Math.abs(ball.pos.x - goalLineX);
-    const inDangerBox = carrierDistFromGoal < 9.5 && Math.abs(ball.pos.y) < HALF_GOAL_WIDTH + 3.6;
+    const inDangerBox = carrierDistFromGoal < 12.5 && Math.abs(ball.pos.y) < HALF_GOAL_WIDTH + 6.5;
 
-    // Contact smother range -> snatch & immediately clear upfield!
-    const smotherReach = 1.72 + clamp((gkSkill - 0.85) * 0.45, 0, 0.34);
-    if (gkDistToCarrier <= smotherReach && carrierDistFromGoal < 12.0) {
-      carrier.recoveryTimer = Math.max(carrier.recoveryTimer, 0.42);
+    // 1) Contact smother range -> instantly snatch & boom clear upfield!
+    const smotherReach = 2.02 + clamp((gkSkill - 0.85) * 0.45, 0, 0.36);
+    if ((gkDistToBall <= smotherReach || gkDistToCarrier <= 1.85) && carrierDistFromGoal < 14.0) {
+      carrier.recoveryTimer = Math.max(carrier.recoveryTimer, 0.48);
       ball.ownerId = null;
       ball.lastTouchId = gk.id;
       ball.lastTouchTeam = gk.team;
       ball.passTargetId = null;
       ball.isPowerShot = false;
       ball.wallBouncedSinceTouch = false;
-      ball.pickupCooldown = 0.26;
+      ball.pickupCooldown = 0.28;
       ball.z = 0.25;
-      ball.vz = 5.6 + gkSkill * 1.25;
+      ball.vz = 5.8 + gkSkill * 1.3;
       const sideSign = ball.pos.y >= 0 ? 1 : -1;
-      const clearSpeed = 22.5 + gkSkill * 4.5;
+      const clearSpeed = 23.5 + gkSkill * 4.5;
       ball.vel = {
         x: dir * clearSpeed,
-        y: sideSign * (4.2 + Math.min(5.5, Math.abs(ball.pos.y) * 0.55)),
+        y: sideSign * (4.4 + Math.min(5.5, Math.abs(ball.pos.y) * 0.55)),
       };
       gk.kickAnimTimer = 0.28;
       gk.facing = { x: dir, y: sideSign * 0.2 };
@@ -171,10 +173,34 @@ function updateGoalkeeperAI(
       return;
     }
 
-    // Attacker trying to walk straight into the 6-yard area / behind GK -> rush directly to smother!
-    if (inDangerBox && gkDistToCarrier <= 5.6) {
-      const toCarrier = sub(ball.pos, gk.pos);
-      const rushSpeed = gk.maxSpeed * (1.04 + Math.max(0, gkSkill - 0.95) * 0.15);
+    // 2) Defender Lunge Tackle -> dive/lunge straight into the ball carrier's path at 13+ m/s!
+    if (
+      inDangerBox &&
+      gkDistToBall <= 3.35 &&
+      gk.tackleCooldown <= 0 &&
+      gk.tackleTimer <= 0 &&
+      gk.recoveryTimer <= 0
+    ) {
+      const leadTarget = {
+        x: clamp(ball.pos.x + carrier.vel.x * 0.12, -HALF_LENGTH + 0.8, HALF_LENGTH - 0.8),
+        y: clamp(ball.pos.y + carrier.vel.y * 0.12, -HALF_WIDTH + 1.0, HALF_WIDTH - 1.0),
+      };
+      const lungeDir = normalize(sub(leadTarget, gk.pos));
+      gk.tackleTimer = TACKLE_DURATION;
+      gk.tackleCooldown = 0.55;
+      gk.tackleDir = length(lungeDir) > 0.05 ? lungeDir : { x: dir, y: 0 };
+      gk.facing = gk.tackleDir;
+      return;
+    }
+
+    // 3) Aggressive 1v1 Closing Down -> intercept carrier's predicted run so they can't walk behind GK!
+    if (inDangerBox && gkDistToCarrier <= 8.2) {
+      const predictedPos = {
+        x: clamp(ball.pos.x + carrier.vel.x * 0.18, -HALF_LENGTH + 0.85, HALF_LENGTH - 0.85),
+        y: clamp(ball.pos.y + carrier.vel.y * 0.18, -HALF_WIDTH + 1.0, HALF_WIDTH - 1.0),
+      };
+      const toCarrier = sub(predictedPos, gk.pos);
+      const rushSpeed = gk.maxSpeed * (1.16 + Math.max(0, gkSkill - 0.9) * 0.18);
       movePlayerTowardVelocity(gk, scale(normalize(toCarrier), rushSpeed), dt, false);
       gk.facing = normalize(toCarrier);
       return;
@@ -1386,8 +1412,9 @@ export function updateAllBotAI(state: MatchState, dt: number): void {
     }
 
     if (p.tackleTimer > 0) {
-      p.pos.x += p.tackleDir.x * 12.6 * dt;
-      p.pos.y += p.tackleDir.y * 12.6 * dt;
+      const lungeSpd = p.role === 'GK' ? 13.8 : 12.6;
+      p.pos.x += p.tackleDir.x * lungeSpd * dt;
+      p.pos.y += p.tackleDir.y * lungeSpd * dt;
       continue;
     }
 

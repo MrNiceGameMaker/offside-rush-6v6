@@ -299,7 +299,7 @@ export const MaraPelePressScreen: React.FC<MaraPelePressScreenProps> = ({
   startingClubName,
   onContinue,
 }) => {
-  const totalGoals = 6 + stats.userGoals;
+  const totalGoals = Math.max(6, stats.userGoals);
   const upperName = profile.name.toUpperCase();
 
   return (

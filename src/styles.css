@@ -3785,3 +3785,382 @@ body,
     grid-template-columns: 1fr;
   }
 }
+
+
+/* ── 5. AAA MANGA FULL-TIME REPORT SCREEN (MATCHING MVP CEREMONY QUALITY!) ── */
+.ft-manga-shell {
+  position: relative;
+  z-index: 2;
+  width: min(1080px, 96vw);
+  margin: auto;
+  display: grid;
+  grid-template-columns: clamp(190px, 22vw, 260px) minmax(0, 1fr);
+  gap: clamp(12px, 1.8vw, 20px);
+  align-items: center;
+}
+
+.ft-manga-portrait-col {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ft-portrait-wrap {
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  max-height: 60dvh;
+}
+
+.ft-rating-plaque {
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #0b132b, #172554);
+  border: 3px solid #050814;
+  outline: 2.5px solid #facc15;
+  box-shadow: 5px 5px 0 #050814;
+  text-align: center;
+}
+
+.ft-rating-plaque span {
+  display: block;
+  font-family: 'Chakra Petch', sans-serif;
+  font-size: 0.66rem;
+  font-weight: 900;
+  letter-spacing: 0.14em;
+  color: #7dd3fc;
+}
+
+.ft-rating-plaque strong {
+  display: block;
+  font-family: 'Russo One', sans-serif;
+  font-size: clamp(1.6rem, 3.2vw, 2.2rem);
+  font-style: italic;
+  color: #fde047;
+  line-height: 1.05;
+  text-shadow: 3px 3px 0 #050814;
+}
+
+.ft-rating-plaque small {
+  display: block;
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: #cbd5e1;
+}
+
+.ft-manga-card {
+  position: relative;
+  padding: clamp(12px, 1.8vw, 20px);
+  border-radius: 14px;
+  background:
+    radial-gradient(circle at 85% 15%, rgba(56, 189, 248, 0.18), transparent 46%),
+    linear-gradient(145deg, #0b132b 0%, #0f172a 55%, #172554 100%);
+  border: 4px solid #050814;
+  outline: 3.5px solid #38bdf8;
+  box-shadow: 10px 10px 0 #050814, 0 0 42px rgba(56, 189, 248, 0.35);
+  color: #f8fafc;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  max-height: 94dvh;
+  animation: mangaPaperSlam 0.36s cubic-bezier(0.18, 0.95, 0.32, 1.12) forwards;
+}
+
+.ft-result-stamp {
+  position: absolute;
+  top: -14px;
+  right: 16px;
+  padding: 5px 15px;
+  border: 3px solid #050814;
+  font-family: 'Russo One', sans-serif;
+  font-size: 0.9rem;
+  letter-spacing: 0.05em;
+  transform: rotate(4.5deg);
+  box-shadow: 4px 4px 0 #050814;
+}
+
+.ft-result-stamp.stamp-victory {
+  background: linear-gradient(135deg, #4ade80, #facc15);
+  color: #050814;
+}
+
+.ft-result-stamp.stamp-draw {
+  background: linear-gradient(135deg, #38bdf8, #818cf8);
+  color: #050814;
+}
+
+.ft-result-stamp.stamp-defeat {
+  background: linear-gradient(135deg, #ef4444, #b91c1c);
+  color: #ffffff;
+}
+
+.ft-top-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.ft-kicker {
+  font-family: 'Chakra Petch', sans-serif;
+  font-size: 0.74rem;
+  font-weight: 900;
+  letter-spacing: 0.14em;
+  color: #7dd3fc;
+}
+
+.ft-mvp-reopen-pill {
+  padding: 3px 10px;
+  border-radius: 6px;
+  border: 2px solid #050814;
+  background: linear-gradient(135deg, #facc15, #f97316);
+  color: #050814;
+  font-family: 'Chakra Petch', sans-serif;
+  font-size: 0.72rem;
+  font-weight: 900;
+  cursor: pointer;
+  transform: skewX(-6deg);
+}
+
+.ft-scoreboard-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 16px;
+  border-radius: 10px;
+  background: rgba(5, 8, 20, 0.85);
+  border: 2.5px solid rgba(250, 204, 21, 0.55);
+}
+
+.ft-club-name {
+  font-family: 'Chakra Petch', sans-serif;
+  font-size: clamp(0.84rem, 1.6vw, 1.08rem);
+  font-weight: 900;
+  text-transform: uppercase;
+  color: #f8fafc;
+}
+
+.ft-score-digits {
+  font-family: 'Russo One', sans-serif;
+  font-size: clamp(1.55rem, 3.2vw, 2.25rem);
+  font-style: italic;
+  color: #fde047;
+  text-shadow: 3px 3px 0 #050814;
+  line-height: 1;
+}
+
+.ft-other-mvp-bar {
+  padding: 4px 10px;
+  border-radius: 7px;
+  background: rgba(30, 41, 59, 0.8);
+  border-left: 4px solid #facc15;
+  font-size: 0.78rem;
+  color: #e2e8f0;
+  text-align: left;
+}
+
+.ft-tab-row {
+  display: flex;
+  gap: 8px;
+}
+
+.ft-tab-btn {
+  flex: 1;
+  padding: 6px 12px;
+  border-radius: 8px;
+  border: 2px solid rgba(148, 163, 184, 0.3);
+  background: rgba(5, 10, 24, 0.78);
+  color: #94a3b8;
+  font-family: 'Chakra Petch', sans-serif;
+  font-size: 0.8rem;
+  font-weight: 900;
+  cursor: pointer;
+  transform: skewX(-5deg);
+}
+
+.ft-tab-btn.active {
+  background: linear-gradient(135deg, #38bdf8, #0284c7);
+  border-color: #fef08a;
+  color: #ffffff;
+}
+
+.ft-scroll-body {
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding-right: 2px;
+}
+
+.ft-overview-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+}
+
+.ft-stats-col {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ft-stat-tiles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.ft-stat-tile {
+  padding: 7px 6px;
+  border-radius: 8px;
+  background: rgba(5, 10, 24, 0.84);
+  border: 1.5px solid rgba(56, 189, 248, 0.28);
+  text-align: center;
+}
+
+.ft-stat-tile span {
+  display: block;
+  font-size: 0.64rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #94a3b8;
+}
+
+.ft-stat-tile strong {
+  display: block;
+  font-family: 'Russo One', sans-serif;
+  font-size: 1.02rem;
+  color: #f8fafc;
+}
+
+.ft-stat-tile strong.accent-gold { color: #fde047; }
+.ft-stat-tile strong.accent-cyan { color: #38bdf8; }
+
+.ft-mini-label {
+  display: block;
+  font-family: 'Chakra Petch', sans-serif;
+  font-size: 0.68rem;
+  font-weight: 900;
+  letter-spacing: 0.12em;
+  color: #7dd3fc;
+  margin-bottom: 4px;
+  text-align: left;
+}
+
+.ft-highlights-strip {
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: rgba(5, 10, 24, 0.72);
+  border-left: 3px solid #facc15;
+  text-align: left;
+}
+
+.ft-highlights-strip ul {
+  margin: 0;
+  padding-left: 15px;
+  font-size: 0.74rem;
+  color: #cbd5e1;
+  line-height: 1.4;
+}
+
+.ft-heat-col {
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(5, 10, 24, 0.82);
+  border: 1.5px solid rgba(56, 189, 248, 0.3);
+  text-align: center;
+}
+
+.ft-heat-svg {
+  width: 100%;
+  max-width: 260px;
+  border-radius: 8px;
+  background: #14532d;
+  border: 2px solid rgba(255, 255, 255, 0.28);
+  display: block;
+  margin: 2px auto 4px;
+}
+
+.ft-heat-legend {
+  font-size: 0.68rem;
+  color: #cbd5e1;
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+}
+
+.ft-rewards-strip {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.ft-scout-alert {
+  padding: 7px 11px;
+  border-radius: 8px;
+  background: rgba(250, 204, 21, 0.16);
+  border: 2px solid #facc15;
+  color: #fef08a;
+  font-size: 0.8rem;
+  font-weight: 800;
+  text-align: left;
+}
+
+.ft-players-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ft-box-card {
+  padding: 8px 10px;
+  border-radius: 9px;
+  background: rgba(5, 10, 24, 0.84);
+  border: 1.5px solid rgba(148, 163, 184, 0.25);
+  text-align: left;
+}
+
+.ft-box-card h4 {
+  margin: 0 0 5px;
+  font-family: 'Chakra Petch', sans-serif;
+  font-size: 0.82rem;
+  color: #fde047;
+  text-transform: uppercase;
+}
+
+.ft-continue-btn {
+  width: 100%;
+  flex-shrink: 0;
+}
+
+@media (max-width: 780px) {
+  .ft-manga-shell {
+    grid-template-columns: 1fr;
+  }
+  .ft-manga-portrait-col {
+    display: none;
+  }
+  .ft-overview-split,
+  .ft-rewards-strip {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-height: 540px) {
+  .ft-manga-shell {
+    grid-template-columns: 145px minmax(0, 1fr);
+    gap: 10px;
+  }
+  .ft-rating-plaque {
+    padding: 4px 8px;
+  }
+  .ft-rating-plaque strong {
+    font-size: 1.3rem;
+  }
+  .ft-manga-card {
+    padding: 8px 12px;
+    gap: 6px;
+  }
+}

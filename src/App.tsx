@@ -163,6 +163,7 @@ function buildFarewellDreamMatchConfig(
     passHoldThresholdMs: holdMs,
     trialDurationSec: 30,
     initialScore: { home: 6, away: 0 },
+    initialUserGoals: 6,
     userTier: 5,
     homeTier: 5,
     opponentTier: 3,
@@ -875,6 +876,7 @@ export const App: React.FC = () => {
             awayName={stateRef.current.config.awayClub?.name}
             playerProfile={career.profile}
             mvpAward={career.lastMatchReward?.mvpAward}
+            lastMatchReward={career.lastMatchReward}
             careerContinue={() => {
               setScreen('career');
               if (career.pendingTransfers) {

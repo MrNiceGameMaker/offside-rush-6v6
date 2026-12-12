@@ -409,8 +409,10 @@ export interface MatchConfig {
   passHoldThresholdMs: number;
   halfDurationSec: number;
   trialDurationSec: number;
-  /** Optional starting score override (e.g. 6-0 for MaraPele's retirement finale or 2nd-half sub) */
+  /** Optional starting score override (e.g. 6-0 for the farewell finale or 2nd-half sub) */
   initialScore?: { home: number; away: number };
+  /** Optional starting user goal count (e.g. 6 in the 6-0 farewell finale so next goals are #7, #8, #9!) */
+  initialUserGoals?: number;
   /** If true, match begins directly at 2nd Half kickoff (for Impact Sub role!) */
   startAtHalf2?: boolean;
   homeClub?: MatchClubVisual;

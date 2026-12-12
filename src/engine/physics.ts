@@ -214,9 +214,49 @@ export function updatePlayerTimersAndTackles(state: MatchState, dt: number): voi
       const canStealFromOpp = ballOwner !== null && ballOwner.team !== p.team && !ownerEvading;
       const canClaimLoose = ballOwner === null && ball.z < 1.15;
 
-      if (dBall <= TACKLE_REACH && (canStealFromOpp || canClaimLoose)) {
+      const tackleReach = p.role === 'GK' ? TACKLE_REACH + 0.45 : TACKLE_REACH;
+      if (dBall <= tackleReach && (canStealFromOpp || canClaimLoose)) {
         if (ballOwner) {
-          ballOwner.recoveryTimer = Math.max(ballOwner.recoveryTimer, 0.36);
+          ballOwner.recoveryTimer = Math.max(ballOwner.recoveryTimer, p.role === 'GK' ? 0.5 : 0.36);
+        }
+        if (p.role === 'GK') {
+          // GK tackle instantly booms the ball clear upfield so attackers can never walk past the keeper!
+          const clearDir = getTeamAttackDir(p.team, state.half);
+          const sideSign = ball.pos.y >= 0 ? 1 : -1;
+          ball.ownerId = null;
+          ball.lastTouchId = p.id;
+          ball.lastTouchTeam = p.team;
+          ball.passTargetId = null;
+          ball.isPowerShot = false;
+          ball.wallBouncedSinceTouch = false;
+          ball.pickupCooldown = 0.28;
+          ball.z = 0.25;
+          ball.vz = 6.2;
+          ball.vel = {
+            x: clearDir * 25.0,
+            y: sideSign * (4.8 + Math.min(5.0, Math.abs(ball.pos.y) * 0.5)),
+          };
+          p.tackleTimer = 0;
+          p.kickAnimTimer = 0.28;
+          p.matchSaves += 1;
+          p.matchRating = clamp(p.matchRating + 0.18, 4.0, 9.6);
+          state.events.push({
+            type: 'save',
+            actorId: p.id,
+            team: p.team,
+            time: state.simTimeMs,
+          });
+          state.popups.push({
+            text: 'GK CLEAR!!',
+            x: p.pos.x,
+            y: p.pos.y,
+            z: 2.3,
+            color: '#38bdf8',
+            life: 0.9,
+            maxLife: 0.9,
+            scale: 1.05,
+          });
+          continue;
         }
         // In MISL, crunching tackles often pop the ball loose or win it cleanly!
         ball.ownerId = p.id;
@@ -259,12 +299,15 @@ export function resolvePlayerCollisionsAndBounds(players: Player[]): void {
       const d = length(delta);
       const minDist = a.radius + b.radius;
       if (d > 1e-4 && d < minDist) {
-        const overlap = (minDist - d) * 0.5;
+        const totalOverlap = minDist - d;
         const n = scale(delta, 1 / d);
-        a.pos.x -= n.x * overlap;
-        a.pos.y -= n.y * overlap;
-        b.pos.x += n.x * overlap;
-        b.pos.y += n.y * overlap;
+        // Goalkeepers hold their ground firmly so attackers cannot shove them into the net!
+        const aPush = a.role === 'GK' && b.role !== 'GK' ? 0.2 : b.role === 'GK' && a.role !== 'GK' ? 0.8 : 0.5;
+        const bPush = 1 - aPush;
+        a.pos.x -= n.x * totalOverlap * aPush;
+        a.pos.y -= n.y * totalOverlap * aPush;
+        b.pos.x += n.x * totalOverlap * bPush;
+        b.pos.y += n.y * totalOverlap * bPush;
       }
     }
   }

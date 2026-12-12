@@ -206,10 +206,15 @@ export function createMatchState(
     mode,
   };
 
+  const initialUserGoals = config.initialUserGoals ?? 0;
   const players = [
     ...createTeamPlayers('home', config),
     ...createTeamPlayers('away', config),
   ];
+  const initUser = players.find((p) => p.isUser);
+  if (initUser && initialUserGoals > 0) {
+    initUser.matchGoals = initialUserGoals;
+  }
   const state: MatchState = {
     config,
     phase: 'playing',
@@ -240,7 +245,7 @@ export function createMatchState(
     stats: {
       homeScore: config.initialScore ? config.initialScore.home : mode === 'trial' ? 1 : 0,
       awayScore: config.initialScore ? config.initialScore.away : mode === 'trial' ? 1 : 0,
-      userGoals: 0,
+      userGoals: initialUserGoals,
       userAssists: 0,
       userPassesCompleted: 0,
       userPassesAttempted: 0,
@@ -687,7 +692,7 @@ export function stepMatch(state: MatchState, input: InputState, dt: number): voi
         state.lastGoalKind = 'clutch_equalizer';
         state.stats.userFancyGoals = (state.stats.userFancyGoals ?? 0) + 2;
         state.stats.userRating = clamp(state.stats.userRating + 0.4, 4.0, 10.0);
-      } else if (state.stats.userGoals >= 3 && state.stats.userGoals % 3 === 0) {
+      } else if (state.stats.userGoals === 3) {
         state.lastGoalKind = 'hattrick';
       } else if (state.ball.lastShotKind === 'bicycle') {
         state.lastGoalKind = 'bicycle';
