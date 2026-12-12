@@ -48,6 +48,7 @@ body,
 .hud-layer {
   position: absolute;
   inset: 0;
+  z-index: 1;
   pointer-events: none;
 }
 
@@ -104,47 +105,85 @@ body,
   justify-content: space-between;
 }
 
-/* Mobile Controls (Landscape) */
+/* Touch controls follow the visible game area, including when it is rotated. */
 .mobile-controls {
   position: absolute;
   inset: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  container-type: size;
   pointer-events: none;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
 }
 
-.joystick-touch-zone {
-  position: absolute;
-  left: 0;
-  bottom: 0;
-  width: 46vw;
-  height: 62vh;
+.force-landscape .mobile-controls {
+  --safe-top: env(safe-area-inset-right, 0px);
+  --safe-right: env(safe-area-inset-bottom, 0px);
+  --safe-bottom: env(safe-area-inset-left, 0px);
+  --safe-left: env(safe-area-inset-top, 0px);
+}
+
+.joystick-touch-zone,
+.action-touch-zone {
+  position: relative;
   pointer-events: auto;
   touch-action: none;
   -webkit-touch-callout: none;
+  --control-margin: clamp(12px, 5cqmin, 24px);
+}
+
+.action-touch-zone {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.action-touch-zone:focus-visible {
+  outline: none;
+}
+
+.action-touch-zone:focus-visible .action-btn {
+  outline: 2px solid white;
+  outline-offset: 3px;
 }
 
 .joystick-base {
   position: absolute;
-  left: max(24px, env(safe-area-inset-left));
-  bottom: max(22px, env(safe-area-inset-bottom));
-  width: 116px;
-  height: 116px;
+  --stick-size: clamp(72px, 28cqmin, 116px);
+  left: calc(var(--safe-left) + var(--control-margin));
+  bottom: calc(var(--safe-bottom) + var(--control-margin));
+  width: var(--stick-size);
+  height: var(--stick-size);
   border-radius: 50%;
   background: rgba(15, 23, 42, 0.44);
   border: 2.5px solid rgba(255, 255, 255, 0.28);
-  display: flex;
-  align-items: center;
-  justify-content: center;
   pointer-events: none;
 }
 
 .joystick-base.active {
+  left: clamp(
+    calc(var(--safe-left) + var(--control-margin)),
+    calc(var(--stick-x) - var(--stick-size) / 2),
+    calc(100% - var(--stick-size) - var(--control-margin))
+  );
+  top: clamp(
+    calc(var(--safe-top) + var(--control-margin)),
+    calc(var(--stick-y) - var(--stick-size) / 2),
+    calc(100% - var(--safe-bottom) - var(--stick-size) - var(--control-margin))
+  );
+  bottom: auto;
   background: rgba(15, 23, 42, 0.62);
   border-color: rgba(250, 204, 21, 0.72);
 }
 
 .joystick-knob {
-  width: 50px;
-  height: 50px;
+  position: absolute;
+  width: 42%;
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
   border-radius: 50%;
   background: rgba(248, 250, 252, 0.9);
   border: 2.5px solid #090d16;
@@ -154,10 +193,10 @@ body,
 
 .action-btn {
   position: absolute;
-  right: max(24px, env(safe-area-inset-right));
-  bottom: max(24px, env(safe-area-inset-bottom));
-  width: 108px;
-  height: 108px;
+  right: calc(var(--safe-right) + var(--control-margin));
+  bottom: calc(var(--safe-bottom) + var(--control-margin));
+  width: clamp(68px, 26cqmin, 108px);
+  aspect-ratio: 1;
   border-radius: 50%;
   border: 3px solid #090d16;
   background: rgba(22, 163, 74, 0.88);
@@ -167,9 +206,8 @@ body,
   font-style: italic;
   letter-spacing: 0.04em;
   text-transform: uppercase;
-  pointer-events: auto;
-  touch-action: none;
-  -webkit-touch-callout: none;
+  padding: 0 0.4em;
+  pointer-events: none;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45), inset 0 2px 0 rgba(255, 255, 255, 0.35);
   transition: transform 0.08s ease, background 0.1s ease;
   display: flex;
@@ -995,10 +1033,10 @@ body,
 /* ───────── IN-APP CSS LANDSCAPE ROTATION (FALLBACK WHEN OS ORIENTATION LOCK IS BLOCKED) ───────── */
 .game-shell.force-landscape {
   position: fixed;
-  top: 50%;
-  left: 50%;
-  width: 100vh;
-  height: 100vw;
+  top: 50dvh;
+  left: 50dvw;
+  width: 100dvh;
+  height: 100dvw;
   transform: translate(-50%, -50%) rotate(90deg);
   transform-origin: center center;
 }

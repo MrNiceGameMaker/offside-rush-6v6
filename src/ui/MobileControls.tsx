@@ -1,22 +1,42 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ControlState, Vec2 } from '../engine/types';
 
+export type TouchAction = 'press' | 'release' | 'cancel';
+
 interface MobileControlsProps {
-  visible: boolean;
-  rotated90?: boolean;
+  rotated90: boolean;
   actionLabel: ControlState['actionLabel'];
   isShooting: boolean;
   shotPower: number;
   onMoveChange: (v: Vec2) => void;
-  onActionChange: (down: boolean) => void;
-  onQuickBurst?: (dir: Vec2) => void;
+  onActionChange: (action: TouchAction) => void;
+  onQuickBurst: (dir: Vec2) => void;
 }
 
-const JOYSTICK_MAX_RADIUS = 48;
+interface JoystickPointer {
+  id: number;
+  origin: Vec2;
+  runDirection: Vec2 | null;
+}
+
+const JOYSTICK_RADIUS = 48;
+const NEUTRAL_MOVE: Vec2 = { x: 0, y: 0 };
+
+function gamePoint(x: number, y: number, rotated90: boolean): Vec2 {
+  return rotated90 ? { x: y, y: -x } : { x, y };
+}
+
+function capturePointer(event: React.PointerEvent<HTMLElement>): void {
+  event.preventDefault();
+  try {
+    event.currentTarget.setPointerCapture(event.pointerId);
+  } catch {
+    // The browser may already have released an interrupted touch.
+  }
+}
 
 export const MobileControls: React.FC<MobileControlsProps> = ({
-  visible,
-  rotated90 = false,
+  rotated90,
   actionLabel,
   isShooting,
   shotPower,
@@ -24,258 +44,192 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
   onActionChange,
   onQuickBurst,
 }) => {
-  const zoneRef = useRef<HTMLDivElement | null>(null);
-  const activePointerId = useRef<number | null>(null);
-  const originRef = useRef<Vec2 | null>(null);
-  const lastRunDirRef = useRef<Vec2 | null>(null);
-  const lastLiftTimeRef = useRef<number>(0);
-  const lastLiftPosRef = useRef<Vec2 | null>(null);
-
-  const [stickOrigin, setStickOrigin] = useState<Vec2 | null>(null);
-  const [knobOffset, setKnobOffset] = useState<Vec2>({ x: 0, y: 0 });
+  const movePointer = useRef<JoystickPointer | null>(null);
+  const actionPointer = useRef<number | null>(null);
+  const lastLift = useRef<{ time: number; position: Vec2; direction: Vec2 } | null>(null);
+  const [stick, setStick] = useState<{ origin: Vec2; direction: Vec2 } | null>(null);
   const [actionPressed, setActionPressed] = useState(false);
 
-  // CRITICAL: Reset pointer & input state whenever controls hide (e.g. after a Goal or Halftime!)
-  // Prevents stale activePointerId from permanently freezing the joystick.
   useEffect(() => {
-    if (!visible) {
-      activePointerId.current = null;
-      originRef.current = null;
-      setStickOrigin(null);
-      setKnobOffset({ x: 0, y: 0 });
+    const resetInput = () => {
+      onMoveChange(NEUTRAL_MOVE);
+      onActionChange('cancel');
+    };
+    const handleBlur = () => {
+      movePointer.current = null;
+      actionPointer.current = null;
+      lastLift.current = null;
+      setStick(null);
       setActionPressed(false);
-      onMoveChange({ x: 0, y: 0 });
-      onActionChange(false);
-    }
-  }, [visible, onMoveChange, onActionChange]);
+      resetInput();
+    };
+    window.addEventListener('blur', handleBlur);
+    return () => {
+      window.removeEventListener('blur', handleBlur);
+      resetInput();
+    };
+  }, [onMoveChange, onActionChange]);
 
-  if (!visible) return null;
+  const handleMoveDown = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0 || movePointer.current) return;
+    capturePointer(event);
 
-  const toLocalDelta = (clientX: number, clientY: number, origin: Vec2): Vec2 => {
-    const rawDx = clientX - origin.x;
-    const rawDy = clientY - origin.y;
-    // When app is CSS-rotated 90deg clockwise in portrait mode, remap screen axes to game axes
-    return rotated90 ? { x: rawDy, y: -rawDx } : { x: rawDx, y: rawDy };
-  };
+    const touch = gamePoint(event.clientX, event.clientY, rotated90);
+    const lifted = lastLift.current;
+    lastLift.current = null;
+    let direction = NEUTRAL_MOVE;
 
-  const updateStick = (clientX: number, clientY: number) => {
-    const origin = originRef.current;
-    if (!origin) return;
-    let { x: dx, y: dy } = toLocalDelta(clientX, clientY, origin);
-    const dist = Math.hypot(dx, dy);
-    if (dist > JOYSTICK_MAX_RADIUS) {
-      dx = (dx / dist) * JOYSTICK_MAX_RADIUS;
-      dy = (dy / dist) * JOYSTICK_MAX_RADIUS;
-    }
-    const nx = dx / JOYSTICK_MAX_RADIUS;
-    const ny = dy / JOYSTICK_MAX_RADIUS;
-    setKnobOffset({ x: dx, y: dy });
-    onMoveChange({ x: nx, y: ny });
-
-    if (Math.hypot(nx, ny) >= 0.35) {
-      lastRunDirRef.current = { x: nx, y: ny };
-    }
-  };
-
-  const resetStick = () => {
-    activePointerId.current = null;
-    originRef.current = null;
-    setStickOrigin(null);
-    setKnobOffset({ x: 0, y: 0 });
-    onMoveChange({ x: 0, y: 0 });
-  };
-
-  const handleZoneDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (activePointerId.current !== null) return;
-    e.preventDefault();
-    try {
-      e.currentTarget.setPointerCapture(e.pointerId);
-    } catch {
-      // Ignore if pointer capture is unavailable
-    }
-    activePointerId.current = e.pointerId;
-
-    const now = performance.now();
-    const prevLift = lastLiftTimeRef.current;
-    const prevPos = lastLiftPosRef.current;
-    const prevDir = lastRunDirRef.current;
-
-    let triggeredBurst = false;
-    // Lift-and-Tap Mobile BURST: lift thumb and tap back near the same spot within 380ms -> BURST!
+    // A quick retap near the last drag triggers a burst in the same direction.
     if (
-      onQuickBurst &&
-      prevDir &&
-      prevPos &&
-      now - prevLift <= 380 &&
-      Math.hypot(e.clientX - prevPos.x, e.clientY - prevPos.y) <= 95
+      lifted &&
+      performance.now() - lifted.time <= 380 &&
+      Math.hypot(touch.x - lifted.position.x, touch.y - lifted.position.y) <= 95
     ) {
-      onQuickBurst(prevDir);
-      lastLiftTimeRef.current = 0;
-      triggeredBurst = true;
+      const scale = 0.9 / Math.hypot(lifted.direction.x, lifted.direction.y);
+      direction = { x: lifted.direction.x * scale, y: lifted.direction.y * scale };
+      onQuickBurst(lifted.direction);
     }
 
-    const rect = zoneRef.current?.getBoundingClientRect();
+    const origin = {
+      x: touch.x - direction.x * JOYSTICK_RADIUS,
+      y: touch.y - direction.y * JOYSTICK_RADIUS,
+    };
+    const rect = event.currentTarget.getBoundingClientRect();
+    const zoneOrigin = gamePoint(rotated90 ? rect.right : rect.left, rect.top, rotated90);
 
-    if (triggeredBurst && prevDir) {
-      // Keep the virtual stick offset behind the thumb along prevDir so running NEVER stops after Burst!
-      const mag = Math.max(0.01, Math.hypot(prevDir.x, prevDir.y));
-      const nx = prevDir.x / mag;
-      const ny = prevDir.y / mag;
-      const pushDist = JOYSTICK_MAX_RADIUS * 0.9;
-      const screenShiftX = rotated90 ? -ny * pushDist : nx * pushDist;
-      const screenShiftY = rotated90 ? nx * pushDist : ny * pushDist;
-
-      const virtualOriginClientX = e.clientX - screenShiftX;
-      const virtualOriginClientY = e.clientY - screenShiftY;
-      originRef.current = { x: virtualOriginClientX, y: virtualOriginClientY };
-
-      let localOrigin: Vec2 | null = null;
-      if (rect) {
-        if (rotated90) {
-          localOrigin = {
-            x: virtualOriginClientY - rect.top,
-            y: rect.right - virtualOriginClientX,
-          };
-        } else {
-          localOrigin = {
-            x: virtualOriginClientX - rect.left,
-            y: virtualOriginClientY - rect.top,
-          };
-        }
-      }
-      setStickOrigin(localOrigin);
-      setKnobOffset({ x: nx * pushDist, y: ny * pushDist });
-      onMoveChange({ x: nx * 0.9, y: ny * 0.9 });
-      return;
-    }
-
-    let localOrigin: Vec2 | null = null;
-    if (rect) {
-      if (rotated90) {
-        localOrigin = {
-          x: e.clientY - rect.top,
-          y: rect.right - e.clientX,
-        };
-      } else {
-        localOrigin = { x: e.clientX - rect.left, y: e.clientY - rect.top };
-      }
-    }
-
-    originRef.current = { x: e.clientX, y: e.clientY };
-    setStickOrigin(localOrigin);
-    setKnobOffset({ x: 0, y: 0 });
-    onMoveChange({ x: 0, y: 0 });
+    movePointer.current = { id: event.pointerId, origin, runDirection: null };
+    setStick({
+      origin: { x: origin.x - zoneOrigin.x, y: origin.y - zoneOrigin.y },
+      direction,
+    });
+    onMoveChange(direction);
   };
 
-  const handleZoneMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (activePointerId.current !== e.pointerId) return;
-    e.preventDefault();
-    updateStick(e.clientX, e.clientY);
+  const handleMoveDrag = (event: React.PointerEvent<HTMLDivElement>) => {
+    const pointer = movePointer.current;
+    if (pointer?.id !== event.pointerId) return;
+
+    const touch = gamePoint(event.clientX, event.clientY, rotated90);
+    const dx = touch.x - pointer.origin.x;
+    const dy = touch.y - pointer.origin.y;
+    const radius = Math.max(JOYSTICK_RADIUS, Math.hypot(dx, dy));
+    const direction = { x: dx / radius, y: dy / radius };
+
+    if (Math.hypot(direction.x, direction.y) >= 0.35) pointer.runDirection = direction;
+    setStick((current) => (current ? { ...current, direction } : null));
+    onMoveChange(direction);
   };
 
-  const handleZoneUp = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (activePointerId.current !== e.pointerId) return;
-    e.preventDefault();
-    lastLiftTimeRef.current = performance.now();
-    lastLiftPosRef.current = { x: e.clientX, y: e.clientY };
-    resetStick();
-  };
-
-  const handleActionDown = (e: React.PointerEvent<HTMLButtonElement>) => {
-    e.preventDefault();
-    try {
-      e.currentTarget.setPointerCapture(e.pointerId);
-    } catch {
-      // Ignore
+  const handleMoveEnd = (event: React.PointerEvent<HTMLDivElement>) => {
+    const pointer = movePointer.current;
+    if (pointer?.id !== event.pointerId) return;
+    if (event.type === 'pointerup' && pointer.runDirection) {
+      lastLift.current = {
+        time: performance.now(),
+        position: gamePoint(event.clientX, event.clientY, rotated90),
+        direction: pointer.runDirection,
+      };
     }
+    movePointer.current = null;
+    setStick(null);
+    onMoveChange(NEUTRAL_MOVE);
+  };
+
+  const handleActionDown = (event: React.PointerEvent<HTMLButtonElement>) => {
+    if (event.button !== 0 || actionPointer.current !== null) return;
+    capturePointer(event);
+    actionPointer.current = event.pointerId;
     setActionPressed(true);
-    if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
-      try {
-        navigator.vibrate(10);
-      } catch {
-        // Ignore on unsupported browsers
-      }
-    }
-    onActionChange(true);
+    onActionChange('press');
+    navigator.vibrate?.(10);
   };
 
-  const handleActionUp = (e: React.PointerEvent<HTMLButtonElement>) => {
-    e.preventDefault();
+  const handleActionEnd = (event: React.PointerEvent<HTMLButtonElement>) => {
+    if (actionPointer.current !== event.pointerId) return;
+    actionPointer.current = null;
     setActionPressed(false);
-    onActionChange(false);
+    onActionChange(event.type === 'pointerup' ? 'release' : 'cancel');
   };
 
+  const direction = stick?.direction ?? NEUTRAL_MOVE;
   const isAerial = actionLabel === 'Header' || actionLabel === 'Bicycle';
   const ringCircumference = 2 * Math.PI * 48;
   const ringOffset = ringCircumference * (1 - Math.min(1, Math.max(0, shotPower)));
 
   return (
-    <div className="mobile-controls" aria-label="Mobile Landscape Controls">
+    <div className="mobile-controls">
       <div
-        ref={zoneRef}
         className="joystick-touch-zone"
-        onPointerDown={handleZoneDown}
-        onPointerMove={handleZoneMove}
-        onPointerUp={handleZoneUp}
-        onPointerCancel={handleZoneUp}
-        onLostPointerCapture={handleZoneUp}
+        onPointerDown={handleMoveDown}
+        onPointerMove={handleMoveDrag}
+        onPointerUp={handleMoveEnd}
+        onPointerCancel={handleMoveEnd}
+        onLostPointerCapture={handleMoveEnd}
       >
         <div
-          className={`joystick-base ${stickOrigin ? 'active' : ''}`}
+          className={`joystick-base ${stick ? 'active' : ''}`}
           style={
-            stickOrigin
-              ? {
-                  left: `${stickOrigin.x - 58}px`,
-                  top: `${stickOrigin.y - 58}px`,
-                  bottom: 'auto',
-                }
+            stick
+              ? ({
+                  '--stick-x': `${stick.origin.x}px`,
+                  '--stick-y': `${stick.origin.y}px`,
+                } as React.CSSProperties)
               : undefined
           }
         >
           <div
             className="joystick-knob"
-            style={{
-              transform: `translate(${knobOffset.x}px, ${knobOffset.y}px)`,
-            }}
+            style={{ left: `${50 + 29 * direction.x}%`, top: `${50 + 29 * direction.y}%` }}
           />
         </div>
       </div>
 
       <button
         type="button"
-        className={`action-btn ${actionPressed ? 'pressed' : ''} ${isShooting ? 'shooting' : ''} ${
-          isAerial ? 'aerial' : ''
-        }`}
+        className="action-touch-zone"
         onPointerDown={handleActionDown}
-        onPointerUp={handleActionUp}
-        onPointerCancel={handleActionUp}
-        onLostPointerCapture={handleActionUp}
+        onPointerUp={handleActionEnd}
+        onPointerCancel={handleActionEnd}
+        onLostPointerCapture={handleActionEnd}
+        onClick={(event) => {
+          // Keyboard and assistive technology activate the button without a pointer.
+          if (event.detail === 0 && actionPointer.current === null) {
+            onActionChange('press');
+            onActionChange('release');
+          }
+        }}
       >
-        {isShooting && (
-          <svg className="action-charge-ring" viewBox="0 0 108 108" aria-hidden="true">
-            <circle
-              cx="54"
-              cy="54"
-              r="48"
-              fill="none"
-              stroke="rgba(255,255,255,0.25)"
-              strokeWidth="6"
-            />
-            <circle
-              cx="54"
-              cy="54"
-              r="48"
-              fill="none"
-              stroke="#facc15"
-              strokeWidth="6"
-              strokeLinecap="round"
-              strokeDasharray={ringCircumference}
-              strokeDashoffset={ringOffset}
-              transform="rotate(-90 54 54)"
-            />
-          </svg>
-        )}
-        <span className="action-btn-label">{isShooting ? 'Release' : actionLabel}</span>
+        <span
+          className={`action-btn ${actionPressed ? 'pressed' : ''} ${isShooting ? 'shooting' : ''} ${
+            isAerial ? 'aerial' : ''
+          }`}
+        >
+          {isShooting && (
+            <svg className="action-charge-ring" viewBox="0 0 108 108" aria-hidden="true">
+              <circle
+                cx="54"
+                cy="54"
+                r="48"
+                fill="none"
+                stroke="rgba(255,255,255,0.25)"
+                strokeWidth="6"
+              />
+              <circle
+                cx="54"
+                cy="54"
+                r="48"
+                fill="none"
+                stroke="#facc15"
+                strokeWidth="6"
+                strokeLinecap="round"
+                strokeDasharray={ringCircumference}
+                strokeDashoffset={ringOffset}
+                transform="rotate(-90 54 54)"
+              />
+            </svg>
+          )}
+          <span>{isShooting ? 'Release' : actionLabel}</span>
+        </span>
       </button>
     </div>
   );

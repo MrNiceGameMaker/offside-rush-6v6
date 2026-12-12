@@ -30,8 +30,7 @@ export const MangaClickJuice: React.FC<MangaClickJuiceProps> = ({ sound }) => {
       const target = e.target as HTMLElement | null;
       if (!target) return;
 
-      // Ignore in-match virtual joystick & action pad touches so match gameplay stays distraction-free
-      if (target.closest('.mobile-controls-layer') || target.closest('.pitch-canvas')) {
+      if (target.closest('.mobile-controls, .pitch-canvas')) {
         return;
       }
 

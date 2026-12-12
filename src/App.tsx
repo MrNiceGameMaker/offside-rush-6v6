@@ -59,7 +59,7 @@ import {
   MaraPelePressScreen,
 } from './ui/MaraPeleIntro';
 import { HudSnapshot, MatchHud } from './ui/MatchHud';
-import { MobileControls } from './ui/MobileControls';
+import { MobileControls, type TouchAction } from './ui/MobileControls';
 import { FulltimeScreen, TitleScreen } from './ui/OverlayScreens';
 import { TransferWindow } from './ui/TransferWindow';
 
@@ -399,7 +399,7 @@ export const App: React.FC = () => {
 
   const keysRef = useRef<Set<string>>(new Set());
   const touchMoveRef = useRef<Vec2>({ x: 0, y: 0 });
-  const touchActionRef = useRef<boolean>(false);
+  const touchActionRef = useRef({ down: false, pendingPress: false });
 
   const [career, setCareer] = useState<CareerState | null>(() => loadCareer());
   const [draftProfile, setDraftProfile] = useState<PlayerProfile | null>(null);
@@ -684,8 +684,17 @@ export const App: React.FC = () => {
     touchMoveRef.current = v;
   }, []);
 
-  const handleTouchAction = useCallback((down: boolean) => {
-    touchActionRef.current = down;
+  const handleTouchAction = useCallback((action: TouchAction) => {
+    const touch = touchActionRef.current;
+    if (action === 'press') touch.pendingPress = true;
+    if (action === 'cancel') {
+      if ((touch.down || touch.pendingPress) && !keysRef.current.has('Space')) {
+        // An interrupted touch should discard a charge instead of releasing a shot.
+        stateRef.current.controls.isHoldingBallAction = false;
+      }
+      touch.pendingPress = false;
+    }
+    touch.down = action === 'press';
   }, []);
 
   const handleQuickBurst = useCallback((dir: Vec2) => {
@@ -850,7 +859,7 @@ export const App: React.FC = () => {
 
     const onBlur = () => {
       keysRef.current.clear();
-      touchActionRef.current = false;
+      handleTouchAction('cancel');
       touchMoveRef.current = { x: 0, y: 0 };
     };
 
@@ -862,7 +871,7 @@ export const App: React.FC = () => {
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', onBlur);
     };
-  }, []);
+  }, [handleTouchAction]);
 
   useEffect(() => {
     let rafId = 0;
@@ -883,7 +892,10 @@ export const App: React.FC = () => {
       const tMove = touchMoveRef.current;
       const useTouchMove = Math.hypot(tMove.x, tMove.y) > 0.05;
       const move: Vec2 = useTouchMove ? tMove : { x: kx, y: ky };
-      const actionDown = keys.has('Space') || touchActionRef.current;
+      // Deliver a tap even if both pointer events landed between simulation steps.
+      const touch = touchActionRef.current;
+      const actionDown = keys.has('Space') || touch.down || touch.pendingPress;
+      touch.pendingPress = false;
 
       return { move, actionDown };
     };
@@ -916,10 +928,9 @@ export const App: React.FC = () => {
         } else if (screen === 'match' && !paused) {
           const simMult = state.stats.userSubbedOff ? benchSpeedRef.current : 1;
           accumulator += dt * simMult;
-          const input = readInput();
           while (accumulator >= FIXED_DT) {
             const prevPhase = state.phase;
-            stepMatch(state, input, FIXED_DT);
+            stepMatch(state, readInput(), FIXED_DT);
             if (state.events.length > 0) {
               soundRef.current.playEvents(state.events, state.phase);
             }
@@ -1021,16 +1032,18 @@ export const App: React.FC = () => {
             onSkipToFulltime={handleSkipToFulltime}
           />
 
-          <MobileControls
-            visible={showTouchControls && hud.phase === 'playing' && !paused && !hud.userSubbedOff}
-            rotated90={forceCssLandscape}
-            actionLabel={hud.actionLabel}
-            isShooting={hud.isShooting}
-            shotPower={hud.shotPower}
-            onMoveChange={handleTouchMove}
-            onActionChange={handleTouchAction}
-            onQuickBurst={handleQuickBurst}
-          />
+          {showTouchControls && hud.phase === 'playing' && !paused && !isReplaying && !hud.userSubbedOff && (
+            <MobileControls
+              key={forceCssLandscape ? 'rotated' : 'upright'}
+              rotated90={forceCssLandscape}
+              actionLabel={hud.actionLabel}
+              isShooting={hud.isShooting}
+              shotPower={hud.shotPower}
+              onMoveChange={handleTouchMove}
+              onActionChange={handleTouchAction}
+              onQuickBurst={handleQuickBurst}
+            />
+          )}
         </>
       )}
 
