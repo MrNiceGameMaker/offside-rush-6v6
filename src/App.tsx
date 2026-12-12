@@ -911,7 +911,7 @@ export const App: React.FC = () => {
             const prevPhase = state.phase;
             stepMatch(state, input, FIXED_DT);
             if (state.events.length > 0) {
-              soundRef.current.playEvents(state.events);
+              soundRef.current.playEvents(state.events, state.phase);
             }
             if (goalReplay.recordStep(state, prevPhase)) {
               saveActiveMatch(matchContextRef.current, state);

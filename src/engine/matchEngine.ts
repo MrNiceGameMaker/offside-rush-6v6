@@ -329,8 +329,9 @@ function updateCamera(state: MatchState, dt: number): void {
   const ball = state.ball;
   let targetX: number;
   let targetY: number;
-  if (state.stats.userSubbedOff) {
-    // Watching from the bench: follow the ball smoothly across the arena!
+  const showLateSave = (state.halftimeSave?.visibleUntilMs ?? 0) > state.simTimeMs;
+  const followLastAttempt = state.clockSec <= 0 && (state.firstHalfShot || showLateSave);
+  if (state.stats.userSubbedOff || followLastAttempt) {
     targetX = clamp(ball.pos.x * 0.85, -HALF_LENGTH * 0.65, HALF_LENGTH * 0.65);
     targetY = clamp(ball.pos.y * 0.68, -HALF_WIDTH * 0.45, HALF_WIDTH * 0.45);
   } else {
@@ -373,6 +374,61 @@ function shouldExtendForActiveAttack(state: MatchState): boolean {
   if (ball.pos.x < -6 && ball.vel.x < -3.0) return true;
 
   return false;
+}
+
+const HALFTIME_SAVE_DISPLAY_SEC = 0.20;
+
+function shouldExtendPeriod(state: MatchState): boolean {
+  if (state.config.mode === 'full' && state.half === 1) {
+    const save = state.halftimeSave;
+    if (save && state.simTimeMs < save.visibleUntilMs) return true;
+    if (save?.secured) return false;
+    if (state.firstHalfShot || state.controls.aerialQte.active) return true;
+    if (
+      state.controls.isHoldingBallAction &&
+      state.players.some((player) => player.isUser && player.id === state.ball.ownerId)
+    ) {
+      return true;
+    }
+  }
+  return shouldExtendForActiveAttack(state);
+}
+
+function trackFirstHalfShot(state: MatchState): void {
+  let shot = state.firstHalfShot;
+  for (const event of state.events) {
+    if (
+      (event.type === 'quick_shot' || event.type === 'charged_shot' ||
+        event.type === 'aerial_header' || event.type === 'aerial_bicycle') &&
+      event.actorId && event.team
+    ) {
+      shot = { shooterId: event.actorId, team: event.team };
+    }
+  }
+  if (!shot) return;
+
+  const ball = state.ball;
+  if (state.clockSec <= HALFTIME_SAVE_DISPLAY_SEC) {
+    const keeper = state.players.find((player) =>
+      player.id === ball.ownerId && player.role === 'GK' && player.team !== shot.team,
+    );
+    const save = state.events.some((event) => event.type === 'save' && event.team !== shot.team);
+    if (keeper || save) {
+      state.halftimeSave = {
+        visibleUntilMs: state.simTimeMs + HALFTIME_SAVE_DISPLAY_SEC * 1000,
+        secured: Boolean(keeper),
+      };
+      if (keeper) {
+        keeper.aiDecisionTimer = Math.max(keeper.aiDecisionTimer, HALFTIME_SAVE_DISPLAY_SEC);
+      }
+    }
+  }
+
+  const attackDir = getTeamAttackDir(shot.team, state.half);
+  const inFlight = ball.ownerId === null &&
+    ball.lastTouchId === shot.shooterId &&
+    ball.vel.x * attackDir > 0.5;
+  state.firstHalfShot = inFlight ? shot : undefined;
 }
 
 const BENCH_NAMES = ['Rossi', 'Keller', 'Diallo', 'Nunez', 'Kato', 'Sorensen', 'Moura', 'Babic'];
@@ -495,6 +551,8 @@ export function checkCoachSubstitutions(state: MatchState): boolean {
 function finishHalfOrMatch(state: MatchState): void {
   state.addedTimeSec = 0;
   if (state.config.mode === 'full' && state.half === 1) {
+    state.firstHalfShot = undefined;
+    state.halftimeSave = undefined;
     state.phase = 'halftime';
     state.phaseTimer = 2.6;
     state.events.push({ type: 'whistle', time: state.simTimeMs });
@@ -568,7 +626,7 @@ export function stepMatch(state: MatchState, input: InputState, dt: number): voi
     state.clockSec = Math.max(0, state.clockSec - dt);
   }
   if (state.clockSec <= 0) {
-    if (shouldExtendForActiveAttack(state)) {
+    if (shouldExtendPeriod(state)) {
       state.addedTimeSec += dt;
     } else {
       finishHalfOrMatch(state);
@@ -605,6 +663,9 @@ export function stepMatch(state: MatchState, input: InputState, dt: number): voi
   resolvePlayerCollisionsAndBounds(state.players);
   updateParticles(state, simDt);
   const scoredBy = updateBallPhysics(state, simDt);
+  if (state.config.mode === 'full' && state.half === 1) {
+    trackFirstHalfShot(state);
+  }
 
   // Track user distance, 6x4 Heat Zone grid, and ball-hog selfishness meter while on the pitch!
   if (userOnPitch) {

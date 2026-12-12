@@ -456,6 +456,10 @@ export interface MatchState {
   addedTimeSec: number;
   phaseTimer: number;
   simTimeMs: number;
+  /** Shot still travelling when the first-half clock runs out. */
+  firstHalfShot?: { shooterId: string; team: TeamSide };
+  /** Brief visibility window for a save before the halftime overlay. */
+  halftimeSave?: { visibleUntilMs: number; secured: boolean };
   players: Player[];
   ball: Ball;
   controls: ControlState;

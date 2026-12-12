@@ -1,6 +1,6 @@
 import { HALF_LENGTH, PENALTY_AREA_LENGTH, PENALTY_AREA_WIDTH } from './constants';
 import { clamp } from './math';
-import { GameEvent, Vec2 } from './types';
+import { GameEvent, MatchPhase, Vec2 } from './types';
 
 type AudioScene = 'menu' | 'arena' | 'quiet';
 
@@ -22,7 +22,7 @@ interface CrowdAudio {
 }
 
 async function loadCrowdClip(ctx: AudioContext, name: string): Promise<AudioBuffer> {
-  const response = await fetch(`./assets/audio/crowd-${name}.mp3`);
+  const response = await fetch(`./assets/audio/crowd-${name}.mp3?v=2`);
   if (!response.ok) throw new Error(`Could not load crowd clip: ${name}`);
   return ctx.decodeAudioData(await response.arrayBuffer());
 }
@@ -258,7 +258,7 @@ export class SoundEngine {
     }
   }
 
-  public playEvents(events: GameEvent[]): void {
+  public playEvents(events: GameEvent[], phase: MatchPhase): void {
     for (const ev of events) {
       switch (ev.type) {
         case 'pass':
@@ -299,7 +299,7 @@ export class SoundEngine {
           setTimeout(() => this.playTone(660, 880, 0.28, 'triangle', 0.10), 140);
           break;
         case 'whistle':
-          this.playTone(2200, 2350, 0.24, 'sine', 0.09);
+          if (phase === 'halftime') this.playTone(2200, 2350, 0.24, 'sine', 0.09);
           break;
         default:
           break;
