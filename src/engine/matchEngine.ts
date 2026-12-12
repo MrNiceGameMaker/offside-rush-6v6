@@ -729,6 +729,7 @@ export function stepMatch(state: MatchState, input: InputState, dt: number): voi
 
     const isClutch =
       state.lastGoalKind === 'clutch_winner' || state.lastGoalKind === 'clutch_equalizer';
+    state.ball.guaranteedGoalShot = false;
     state.kickoffTeam = scoredBy === 'home' ? 'away' : 'home';
     state.phase = 'goal_scored';
     state.phaseTimer = isClutch ? 3.1 : userScored ? 2.4 : 1.9;

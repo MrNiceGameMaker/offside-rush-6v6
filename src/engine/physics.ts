@@ -580,6 +580,18 @@ export function updateBallPhysics(state: MatchState, dt: number): TeamSide | nul
       state.events.push({ type: 'wall_bounce', time: state.simTimeMs });
     }
 
+    // Keep guaranteed onboarding first-shot rockets cleanly under the crossbar & unstoppable!
+    if (ball.guaranteedGoalShot) {
+      if (ball.z > GOAL_HEIGHT - 0.35) {
+        ball.z = GOAL_HEIGHT - 0.35;
+        ball.vz = Math.min(ball.vz, 0);
+      }
+      const curSpd = length(ball.vel);
+      if (curSpd > 0.1 && curSpd < 28) {
+        ball.vel = scale(normalize(ball.vel), 28);
+      }
+    }
+
     // End Boards & Goals (x = ±HALF_LENGTH)
     const inGoalMouthY = Math.abs(ball.pos.y) < HALF_GOAL_WIDTH - ball.radius * 0.25;
     const underCrossbar = ball.z < GOAL_HEIGHT;
@@ -623,7 +635,7 @@ export function updateBallPhysics(state: MatchState, dt: number): TeamSide | nul
 
   // Defender shot blocks (only on hard shots >24 m/s so normal midfield passes stay crisp!)
   const incomingSpeed = length(ball.vel);
-  if (incomingSpeed > 24.0 && ball.z < 1.75) {
+  if (!ball.guaranteedGoalShot && incomingSpeed > 24.0 && ball.z < 1.75) {
     for (const p of state.players) {
       if (p.role === 'GK') continue;
       if (ball.lastTouchTeam === null || p.team === ball.lastTouchTeam) continue;
@@ -663,6 +675,7 @@ export function updateBallPhysics(state: MatchState, dt: number): TeamSide | nul
     let bestDist = Infinity;
 
     for (const p of state.players) {
+      if (ball.guaranteedGoalShot) continue;
       if (p.recoveryTimer > 0.2) continue;
       if (ball.pickupCooldown > 0 && ball.lastTouchId === p.id) continue;
 

@@ -285,6 +285,36 @@ function computeMislShotDir(
   return normalize(rotate(baseDir, deviationRad));
 }
 
+/**
+ * Onboarding boost for the first 3 career matches:
+ * Guarantees the player's very first shot toward goal rockets cleanly into the open corner!
+ */
+function maybeApplyGuaranteedFirstShotGoal(
+  state: MatchState,
+  shooter: Player,
+  oppGk: Player | undefined,
+): boolean {
+  if (!shooter.isUser || !state.config.guaranteedFirstShotGoal || state.stats.userShots > 0) {
+    return false;
+  }
+  const attackSign = getTeamAttackDir(shooter.team, state.half);
+  const targetY = oppGk && oppGk.pos.y >= 0 ? -HALF_GOAL_WIDTH * 0.62 : HALF_GOAL_WIDTH * 0.62;
+  const targetX = attackSign * (HALF_LENGTH + 0.8);
+  const strikeDir = normalize({
+    x: targetX - state.ball.pos.x,
+    y: targetY - state.ball.pos.y,
+  });
+  state.ball.vel = scale(strikeDir, 36.5);
+  state.ball.vz = 1.35;
+  state.ball.isPowerShot = true;
+  state.ball.guaranteedGoalShot = true;
+  shooter.facing = strikeDir;
+  if (oppGk) {
+    oppGk.gkReactionTimer = Math.max(oppGk.gkReactionTimer, 0.72);
+  }
+  return true;
+}
+
 export function executeQuickShot(
   state: MatchState,
   shooter: Player,
@@ -309,6 +339,7 @@ export function executeQuickShot(
   state.ball.passTargetId = null;
   state.ball.wallBouncedSinceTouch = false;
   state.ball.isPowerShot = false;
+  state.ball.guaranteedGoalShot = false;
   state.ball.lastShotKind = 'normal';
   state.ball.vel = scale(aimDir, QUICK_SHOT_SPEED);
   state.ball.vz = 3.1 + pressure * 2.2;
@@ -317,7 +348,7 @@ export function executeQuickShot(
   shooter.matchShots += 1;
 
   const oppGk = state.players.find((p) => p.team !== shooter.team && p.role === 'GK');
-  if (oppGk && distToGoal < 18) {
+  if (!maybeApplyGuaranteedFirstShotGoal(state, shooter, oppGk) && oppGk && distToGoal < 18) {
     oppGk.gkReactionTimer = Math.max(oppGk.gkReactionTimer, 0.08);
   }
 
@@ -456,6 +487,7 @@ export function executeChargedShot(
   state.ball.passTargetId = null;
   state.ball.wallBouncedSinceTouch = false;
   state.ball.isPowerShot = quality !== 'wide';
+  state.ball.guaranteedGoalShot = false;
   state.ball.lastShotKind = quality === 'perfect' ? 'power' : 'normal';
   state.ball.vel = scale(finalDir, speed);
   // Green-zone shots rocket cleanly under the crossbar; pressured/overpowered wide shots sky way over!
@@ -470,7 +502,10 @@ export function executeChargedShot(
   shooter.matchShots += 1;
 
   const oppGk = oppGkForAim;
-  if (oppGk && distToGoal < 22) {
+  if (maybeApplyGuaranteedFirstShotGoal(state, shooter, oppGk)) {
+    quality = 'perfect';
+    state.ball.lastShotKind = 'power';
+  } else if (oppGk && distToGoal < 22) {
     const gkTier = oppGk.team === 'home' ? state.config.homeTier : state.config.opponentTier;
     // Lower-tier GKs react noticeably slower; green-zone rockets add extra reaction stun!
     const baseDelay = gkTier === 1 ? 0.26 : gkTier === 2 ? 0.19 : gkTier === 3 ? 0.12 : 0.07;
@@ -653,11 +688,12 @@ export function executeAerialFinish(
   state.ball.passTargetId = null;
   state.ball.wallBouncedSinceTouch = false;
   state.ball.isPowerShot = quality !== 'wide';
+  state.ball.guaranteedGoalShot = false;
   state.ball.lastShotKind = kind === 'bicycle' ? 'bicycle' : 'header';
   state.ball.vel = scale(strikeDir, speed);
   state.ball.vz = quality === 'wide' ? 5.5 : kind === 'header' ? -1.5 : 1.7;
 
-  if (oppGk) {
+  if (!maybeApplyGuaranteedFirstShotGoal(state, user, oppGk) && oppGk) {
     // Green-zone overhead bicycle kicks (especially off rebounds!) stun the keeper so they almost always score!
     const aerialStun =
       kind === 'bicycle'

@@ -205,6 +205,8 @@ function buildCareerMatchConfig(
     : undefined;
 
   const venueClub = cupOpponentId ? opp : fix && !fix.isHome ? opp : club;
+  const isFirstThreeCareerMatches =
+    !cupOpponentId && career.season === 1 && career.seasonStats.appearances < 3;
 
   return {
     passHoldThresholdMs: holdMs,
@@ -213,6 +215,7 @@ function buildCareerMatchConfig(
     opponentTier: opp.tier,
     startAtHalf2: isSubEntry,
     initialScore: subFirstHalf,
+    guaranteedFirstShotGoal: isFirstThreeCareerMatches,
     homeClub: toClubVisual(club, undefined, venueClub),
     awayClub: toClubVisual(opp, resolvedAwayKit, venueClub),
     homeRosterAttrs: getClubRosterAttributes(club.id),

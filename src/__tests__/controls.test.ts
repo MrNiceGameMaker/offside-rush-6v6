@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { updateAllBotAI } from '../engine/ai';
 import { getTeamAttackDir, HALF_GOAL_WIDTH, HALF_LENGTH, HALF_WIDTH } from '../engine/constants';
-import { executeAerialFinish, executeChargedShot, executePass, getUserPlayer, updateControls } from '../engine/controls';
+import { executeAerialFinish, executeChargedShot, executePass, executeQuickShot, getUserPlayer, updateControls } from '../engine/controls';
 import { checkCoachSubstitutions, createMatchState, stepMatch } from '../engine/matchEngine';
 import { movePlayerTowardVelocity, updateBallPhysics } from '../engine/physics';
 import { computeShotWindow, findPassTarget } from '../engine/targeting';
@@ -1234,5 +1234,39 @@ describe('Section 7 — 180ms Single-Button Control System', () => {
       expect(s.lastGoalCount).toBe(expectedGoalNum);
       expect(s.lastGoalKind).not.toBe('hattrick');
     }
+  });
+
+  it('guarantees the user first shot scores in the first 3 career matches and restores normal saves on shot #2', () => {
+    const s = createMatchState('full', {
+      opponentTier: 5,
+      guaranteedFirstShotGoal: true,
+    });
+    const user = getUserPlayer(s);
+    const awayGk = s.players.find((p) => p.team === 'away' && p.role === 'GK')!;
+
+    user.pos = { x: 10, y: 0 };
+    awayGk.pos = { x: HALF_LENGTH - 1.5, y: 0 };
+    s.ball.ownerId = user.id;
+    s.ball.pos = { x: 10.8, y: 0 };
+
+    // First shot (even a quick tap / poor timing under pressure!) MUST sail straight into the net!
+    executeQuickShot(s, user, { x: 1, y: 0 });
+    expect(s.ball.guaranteedGoalShot).toBe(true);
+
+    let scoredBy: string | null = null;
+    for (let i = 0; i < 60; i++) {
+      const res = updateBallPhysics(s, 1 / 60);
+      if (res) {
+        scoredBy = res;
+        break;
+      }
+    }
+    expect(scoredBy).toBe('home');
+
+    // Second shot in the same match uses normal physics (guaranteedGoalShot === false)!
+    s.ball.ownerId = user.id;
+    s.ball.pos = { x: 10.8, y: 0 };
+    executeQuickShot(s, user, { x: 1, y: 0 });
+    expect(s.ball.guaranteedGoalShot).toBe(false);
   });
 });

@@ -202,6 +202,8 @@ export interface Ball {
   isPowerShot: boolean;
   /** Shot category for manga goal celebration cut-ins */
   lastShotKind?: 'normal' | 'power' | 'header' | 'bicycle';
+  /** Set true on a guaranteed first-shot goal (career matches 1–3) so defenders/GK never block it */
+  guaranteedGoalShot?: boolean;
 }
 
 export interface ComicPopup {
@@ -413,6 +415,8 @@ export interface MatchConfig {
   initialScore?: { home: number; away: number };
   /** Optional starting user goal count (e.g. 6 in the 6-0 farewell finale so next goals are #7, #8, #9!) */
   initialUserGoals?: number;
+  /** If true (first 3 career matches), the user's very first shot toward goal is guaranteed to score! */
+  guaranteedFirstShotGoal?: boolean;
   /** If true, match begins directly at 2nd Half kickoff (for Impact Sub role!) */
   startAtHalf2?: boolean;
   homeClub?: MatchClubVisual;
