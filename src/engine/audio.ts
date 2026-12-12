@@ -22,7 +22,7 @@ interface CrowdAudio {
 }
 
 async function loadCrowdClip(ctx: AudioContext, name: string): Promise<AudioBuffer> {
-  const response = await fetch(`./assets/audio/crowd-${name}.mp3?v=2`);
+  const response = await fetch(`./assets/audio/crowd-${name}.mp3?v=3`);
   if (!response.ok) throw new Error(`Could not load crowd clip: ${name}`);
   return ctx.decodeAudioData(await response.arrayBuffer());
 }
