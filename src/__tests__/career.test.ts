@@ -396,16 +396,20 @@ describe('Stage 2 — Career Mode', () => {
     expect(c.cupMatch?.stageIndex).toBe(3);
     expect(c.cupMatch?.semiFinals).toHaveLength(2);
 
-    // Win SF -> advances to FINAL!
+    // Win SF -> advances to FINAL with dedicated Cup Final milestone artwork!
     c = completeCupMatch(c, makeStats({ homeScore: 3, awayScore: 2, userGoals: 2, userRating: 8.6 }));
     expect(c.cupMatch?.active).toBe(true);
     expect(c.cupMatch?.stageIndex).toBe(4);
     expect(c.cupMatch?.finalMatch).not.toBeNull();
+    expect(c.lastMatchReward?.tournamentMilestone?.kind).toBe('reached_final');
+    expect(c.lastMatchReward?.tournamentMilestone?.artPath).toBe('./assets/cup-final.jpg');
 
-    // Win FINAL -> lifts Arena Cup trophy!
+    // Win FINAL -> lifts Arena Cup trophy with dedicated Cup Victory artwork!
     c = completeCupMatch(c, makeStats({ homeScore: 2, awayScore: 0, userGoals: 1, userRating: 8.8 }));
     expect(c.cupMatch?.active).toBe(false);
     expect(c.cupTrophies).toBe(1);
+    expect(c.lastMatchReward?.tournamentMilestone?.kind).toBe('won_trophy');
+    expect(c.lastMatchReward?.tournamentMilestone?.artPath).toBe('./assets/cup-win.jpg');
   });
 
   it('runs a 16-club Arena Champions League for Top 2 Division 1 clubs through R16 -> QF -> SF -> FINAL', () => {
@@ -439,12 +443,16 @@ describe('Stage 2 — Career Mode', () => {
     c = completeChampionsLeagueMatch(c, makeStats({ homeScore: 2, awayScore: 0, userGoals: 1, userRating: 8.6 }));
     expect(c.championsLeague?.stageIndex).toBe(3);
     expect(c.championsLeague?.finalMatch).not.toBeNull();
+    expect(c.lastMatchReward?.tournamentMilestone?.kind).toBe('reached_final');
+    expect(c.lastMatchReward?.tournamentMilestone?.artPath).toBe('./assets/ucl-final.jpg');
 
     c.championsLeague!.active = true;
     c = completeChampionsLeagueMatch(c, makeStats({ homeScore: 3, awayScore: 2, userGoals: 2, userRating: 9.1 }));
     expect(c.championsLeague?.finishedForUser).toBe(true);
     expect(c.championsLeague?.championClubId).toBe('olympus_elite');
     expect(c.championsLeagueTrophies).toBe(1);
+    expect(c.lastMatchReward?.tournamentMilestone?.kind).toBe('won_trophy');
+    expect(c.lastMatchReward?.tournamentMilestone?.artPath).toBe('./assets/ucl-win.jpg');
   });
 
   it('runs off-season National Team Championships: strictly blocks non-Div1 call-ups and awards World Cup trophy in Div 1', () => {
@@ -468,14 +476,18 @@ describe('Stage 2 — Career Mode', () => {
     expect(c.internationalTournament.active).toBe(true);
     expect(c.internationalTournament.quarterFinals).toHaveLength(4);
 
-    // Win QF -> SF -> FINAL!
+    // Win QF -> SF -> FINAL with dedicated World Cup Final & Victory artwork!
     c = completeInternationalMatch(c, makeStats({ homeScore: 2, awayScore: 1, userGoals: 1, userRating: 8.4 }));
     expect(c.internationalTournament?.stageIndex).toBe(1);
     c = completeInternationalMatch(c, makeStats({ homeScore: 3, awayScore: 1, userGoals: 2, userRating: 8.9 }));
     expect(c.internationalTournament?.stageIndex).toBe(2);
+    expect(c.lastMatchReward?.tournamentMilestone?.kind).toBe('reached_final');
+    expect(c.lastMatchReward?.tournamentMilestone?.artPath).toBe('./assets/intl-final.jpg');
     c = completeInternationalMatch(c, makeStats({ homeScore: 2, awayScore: 0, userGoals: 1, userRating: 9.0 }));
     expect(c.internationalTournament?.completed).toBe(true);
     expect(c.internationalTournament?.userWonTrophy).toBe(true);
+    expect(c.lastMatchReward?.tournamentMilestone?.kind).toBe('won_trophy');
+    expect(c.lastMatchReward?.tournamentMilestone?.artPath).toBe('./assets/intl-win.jpg');
     expect(c.internationalCaps).toBe(3);
     expect(c.internationalGoals).toBe(4);
     expect(c.internationalTrophies).toBe(1);

@@ -141,6 +141,15 @@ export interface MvpAwardReward {
   coachTrustBonus: number;
 }
 
+export interface TournamentMilestoneReward {
+  tournament: 'cup' | 'ucl' | 'intl';
+  kind: 'reached_final' | 'won_trophy';
+  title: string;
+  subtitle: string;
+  stamp: string;
+  artPath: string;
+}
+
 export interface LastMatchReward {
   round: number;
   opponentName: string;
@@ -155,6 +164,7 @@ export interface LastMatchReward {
   coachGoalMet?: boolean;
   coachTrustDelta?: number;
   mvpAward?: MvpAwardReward;
+  tournamentMilestone?: TournamentMilestoneReward;
   isTrial?: boolean;
   isCup?: boolean;
   isChampionsLeague?: boolean;

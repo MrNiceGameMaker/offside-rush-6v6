@@ -5946,3 +5946,282 @@ body,
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+/* ═══════════════════════════════════════════════════════════════════════════════
+   AAA MANGA ARTWORK BANNERS & FINAL / TROPHY CELEBRATION CEREMONIES
+   ═══════════════════════════════════════════════════════════════════════════════ */
+.poster-stage-banner {
+  position: relative;
+  border-radius: 10px;
+  overflow: hidden;
+  height: 76px;
+  border: 2.5px solid #050814;
+  outline: 2px solid rgba(250, 204, 21, 0.55);
+  box-shadow: 4px 4px 0 #050814;
+  display: flex;
+  align-items: flex-end;
+  padding: 7px 10px;
+}
+
+.poster-stage-banner.ucl-stage-banner {
+  outline-color: rgba(96, 165, 250, 0.72);
+}
+
+.poster-stage-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  filter: saturate(1.18) contrast(1.08);
+}
+
+.poster-stage-scrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(5, 8, 20, 0.2) 0%, rgba(5, 8, 20, 0.85) 100%);
+}
+
+.poster-stage-overlay {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Compact Visual Banner Header inside Cup (28) & UCL (16) Right Panel */
+.tourney-mini-banner {
+  position: relative;
+  border-radius: 9px;
+  overflow: hidden;
+  padding: 8px 10px;
+  margin-bottom: 7px;
+  border: 2px solid #050814;
+  outline: 1.5px solid rgba(250, 204, 21, 0.5);
+  box-shadow: 3px 3px 0 #050814;
+}
+
+.tourney-mini-banner.ucl-banner-strip {
+  outline-color: rgba(96, 165, 250, 0.65);
+}
+
+.tourney-mini-banner-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  filter: saturate(1.2) contrast(1.06);
+}
+
+.tourney-mini-banner-scrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(95deg, rgba(5, 8, 20, 0.9) 0%, rgba(5, 8, 20, 0.58) 55%, rgba(5, 8, 20, 0.82) 100%);
+}
+
+.tourney-mini-banner-row {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.tourney-mini-kicker {
+  display: block;
+  font-family: 'Chakra Petch', sans-serif;
+  font-size: 0.6rem;
+  font-weight: 900;
+  letter-spacing: 0.12em;
+  color: #fef08a;
+  text-transform: uppercase;
+}
+
+.ucl-banner-strip .tourney-mini-kicker {
+  color: #bfdbfe;
+}
+
+/* International Modal Stage Art Banner & Corner Comic Stamp */
+.intl-right-col {
+  position: relative;
+}
+
+.intl-corner-stamp {
+  position: absolute;
+  top: -14px;
+  right: 14px;
+  z-index: 6;
+  padding: 5px 14px;
+  border: 3px solid #050814;
+  font-family: 'Russo One', sans-serif;
+  font-size: 0.86rem;
+  letter-spacing: 0.05em;
+  transform: rotate(4.5deg);
+  box-shadow: 4px 4px 0 #050814;
+}
+
+.intl-corner-stamp.stamp-gold {
+  background: linear-gradient(135deg, #facc15, #f97316);
+  color: #050814;
+}
+
+.intl-corner-stamp.stamp-final {
+  background: linear-gradient(135deg, #fb923c, #ef4444);
+  color: #ffffff;
+}
+
+.intl-corner-stamp.stamp-green {
+  background: linear-gradient(135deg, #4ade80, #22c55e);
+  color: #050814;
+}
+
+.intl-corner-stamp.stamp-red {
+  background: linear-gradient(135deg, #f43f5e, #9f1239);
+  color: #ffffff;
+}
+
+.intl-art-banner {
+  position: relative;
+  border-radius: 10px;
+  overflow: hidden;
+  min-height: 92px;
+  padding: 10px 14px;
+  border: 2.5px solid #050814;
+  outline: 2px solid rgba(56, 189, 248, 0.5);
+  box-shadow: 4px 4px 0 #050814;
+  display: flex;
+  align-items: flex-end;
+}
+
+.intl-manga-shell.is-called-up .intl-art-banner,
+.intl-manga-shell.is-champion .intl-art-banner {
+  outline-color: rgba(250, 204, 21, 0.72);
+}
+
+.intl-art-banner-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  filter: saturate(1.18) contrast(1.06);
+}
+
+.intl-art-banner-scrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(5, 8, 20, 0.22) 0%, rgba(5, 8, 20, 0.88) 100%);
+}
+
+.intl-art-banner-content {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+/* Final / Trophy Celebration Milestone Ceremony in FulltimeScreen */
+.milestone-ceremony-card.milestone-ucl {
+  outline-color: #60a5fa;
+  box-shadow: 10px 10px 0 #050814, 0 0 54px rgba(59, 130, 246, 0.55);
+}
+
+.milestone-ceremony-card.milestone-intl {
+  outline-color: #facc15;
+  box-shadow: 10px 10px 0 #050814, 0 0 56px rgba(250, 204, 21, 0.55);
+}
+
+.milestone-art-frame {
+  position: relative;
+  width: 100%;
+  height: clamp(115px, 21dvh, 175px);
+  border-radius: 10px;
+  overflow: hidden;
+  border: 3px solid #050814;
+  outline: 2.5px solid rgba(250, 204, 21, 0.65);
+  box-shadow: 5px 5px 0 #050814;
+}
+
+.milestone-ceremony-card.milestone-ucl .milestone-art-frame {
+  outline-color: rgba(96, 165, 250, 0.78);
+}
+
+.milestone-art-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  display: block;
+}
+
+.milestone-art-scrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, transparent 40%, rgba(5, 8, 20, 0.86) 100%);
+}
+
+.milestone-art-caption {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 7px;
+  z-index: 2;
+  font-family: 'Russo One', sans-serif;
+  font-size: 0.86rem;
+  color: #fde047;
+  text-shadow: 2px 2px 0 #050814;
+  text-transform: uppercase;
+}
+
+.milestone-subline {
+  margin: -4px 0 0;
+  font-size: 0.86rem;
+  color: #cbd5e1;
+  font-weight: 700;
+}
+
+.milestone-payout-strip {
+  justify-content: space-between;
+}
+
+/* Phone Landscape Zero-Scroll Overrides for New Art Banners & Ceremonies */
+@media (max-height: 520px) {
+  .poster-stage-banner {
+    height: 46px !important;
+    padding: 4px 8px !important;
+  }
+  .tourney-mini-banner {
+    padding: 4px 8px !important;
+    margin-bottom: 4px !important;
+  }
+  .tourney-mini-kicker {
+    display: none;
+  }
+  .intl-art-banner {
+    min-height: 54px !important;
+    padding: 5px 10px !important;
+  }
+  .intl-corner-stamp {
+    top: -10px !important;
+    right: 10px !important;
+    padding: 3px 10px !important;
+    font-size: 0.72rem !important;
+  }
+  .milestone-art-frame {
+    height: 82px !important;
+  }
+  .milestone-subline {
+    font-size: 0.72rem !important;
+  }
+}

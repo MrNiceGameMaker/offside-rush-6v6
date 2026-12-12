@@ -104,6 +104,33 @@ export const CareerHub: React.FC<CareerHubProps> = ({
     !activeCupOpp && career.championsLeague?.active && career.championsLeague.opponentClubId
       ? getClub(career.championsLeague.opponentClubId)
       : null;
+
+  const cupWonThisSeason = career.cupMatch?.championClubId === career.clubId;
+  const cupInFinal = Boolean(career.cupMatch?.active && (career.cupMatch.stageIndex ?? 0) === 4);
+  const cupArtPath = cupWonThisSeason
+    ? './assets/cup-win.jpg'
+    : cupInFinal
+      ? './assets/cup-final.jpg'
+      : './assets/cup-banner.jpg';
+
+  const uclWonThisSeason = career.championsLeague?.championClubId === career.clubId;
+  const uclInFinal = Boolean(
+    career.championsLeague?.active && career.championsLeague.stageIndex === 3,
+  );
+  const uclArtPath = uclWonThisSeason
+    ? './assets/ucl-win.jpg'
+    : uclInFinal
+      ? './assets/ucl-final.jpg'
+      : './assets/ucl-banner.jpg';
+
+  const ambientBgSrc =
+    tab === 'home'
+      ? rightPanel === 'cup' || activeCupOpp
+        ? cupArtPath
+        : rightPanel === 'ucl' || activeClOpp
+          ? uclArtPath
+          : TAB_BG_BY_ID.home
+      : TAB_BG_BY_ID[tab];
   const viewedLeague = career.leagues[tableLeague];
   const sortedRows = sortStandings(viewedLeague.standings);
   const userOvr = getUserOverallRating(career.attributes);
@@ -151,7 +178,7 @@ export const CareerHub: React.FC<CareerHubProps> = ({
   return (
     <div className="career-shell aaa-manga-hub">
       {/* Dynamic Ambient Manga Backdrop */}
-      <img key={tab} src={TAB_BG_BY_ID[tab]} alt="" className="hub-ambient-bg" />
+      <img key={ambientBgSrc} src={ambientBgSrc} alt="" className="hub-ambient-bg" />
       <div className="hub-ambient-vignette" />
       <div className="manga-halftone-layer" />
       <div className="manga-speedlines-layer" />
@@ -326,11 +353,17 @@ export const CareerHub: React.FC<CareerHubProps> = ({
                 </div>
               ) : activeCupOpp ? (
                 <>
-                  <div className="next-match-head">
-                    <span className="aaa-comic-tag hot">
-                      🏆 {career.cupMatch!.roundName.toUpperCase()} · KNOCKOUT CLASH
-                    </span>
-                    <span className="style-tag">{activeCupOpp.styleLabel}</span>
+                  <div className="poster-stage-banner cup-stage-banner">
+                    <img src={cupArtPath} alt="Arena Cup" className="poster-stage-img" />
+                    <div className="poster-stage-scrim" />
+                    <div className="poster-stage-overlay">
+                      <span className="aaa-comic-tag hot">
+                        {cupInFinal
+                          ? '🔥 GRAND FINAL SHOWDOWN!!'
+                          : `🏆 ${career.cupMatch!.roundName.toUpperCase()}`}
+                      </span>
+                      <span className="style-tag">{activeCupOpp.styleLabel}</span>
+                    </div>
                   </div>
 
                   <div
@@ -384,11 +417,17 @@ export const CareerHub: React.FC<CareerHubProps> = ({
                 </>
               ) : activeClOpp ? (
                 <>
-                  <div className="next-match-head">
-                    <span className="aaa-comic-tag ucl">
-                      ⭐ {career.championsLeague!.roundName.toUpperCase()}
-                    </span>
-                    <span className="style-tag">{activeClOpp.styleLabel}</span>
+                  <div className="poster-stage-banner ucl-stage-banner">
+                    <img src={uclArtPath} alt="Champions League" className="poster-stage-img" />
+                    <div className="poster-stage-scrim" />
+                    <div className="poster-stage-overlay">
+                      <span className="aaa-comic-tag ucl">
+                        {uclInFinal
+                          ? '⭐ CHAMPIONS LEAGUE FINAL!!'
+                          : `⭐ ${career.championsLeague!.roundName.toUpperCase()}`}
+                      </span>
+                      <span className="style-tag">{activeClOpp.styleLabel}</span>
+                    </div>
                   </div>
 
                   <div
@@ -564,33 +603,46 @@ export const CareerHub: React.FC<CareerHubProps> = ({
 
               {rightPanel === 'cup' ? (
                 <div className="cup-bracket-card">
-                  <div className="standings-head">
-                    <h3 style={{ color: '#fde047' }}>🏆 All-28 Arena Cup</h3>
-                    {career.cupMatch && (
-                      <div className="league-toggle">
-                        <button
-                          type="button"
-                          className={`mini-tab ${cupStageTab === 'r1' ? 'active' : ''}`}
-                          onClick={() => setCupStageTab('r1')}
-                        >
-                          R1 (28)
-                        </button>
-                        <button
-                          type="button"
-                          className={`mini-tab ${cupStageTab === 'r16' ? 'active' : ''}`}
-                          onClick={() => setCupStageTab('r16')}
-                        >
-                          R16 (16)
-                        </button>
-                        <button
-                          type="button"
-                          className={`mini-tab ${cupStageTab === 'ko' ? 'active' : ''}`}
-                          onClick={() => setCupStageTab('ko')}
-                        >
-                          QF→🏆
-                        </button>
+                  <div className="tourney-mini-banner cup-banner-strip">
+                    <img src={cupArtPath} alt="" className="tourney-mini-banner-img" />
+                    <div className="tourney-mini-banner-scrim" />
+                    <div className="tourney-mini-banner-row">
+                      <div>
+                        <span className="tourney-mini-kicker">
+                          {cupWonThisSeason
+                            ? '🏆 CHAMPIONS!!'
+                            : cupInFinal
+                              ? '🔥 FINAL STAGE!!'
+                              : 'ALL 28 DOMESTIC CLUBS'}
+                        </span>
+                        <h3 style={{ color: '#fde047', margin: 0 }}>🏆 Arena Cup</h3>
                       </div>
-                    )}
+                      {career.cupMatch && (
+                        <div className="league-toggle">
+                          <button
+                            type="button"
+                            className={`mini-tab ${cupStageTab === 'r1' ? 'active' : ''}`}
+                            onClick={() => setCupStageTab('r1')}
+                          >
+                            R1 (28)
+                          </button>
+                          <button
+                            type="button"
+                            className={`mini-tab ${cupStageTab === 'r16' ? 'active' : ''}`}
+                            onClick={() => setCupStageTab('r16')}
+                          >
+                            R16
+                          </button>
+                          <button
+                            type="button"
+                            className={`mini-tab ${cupStageTab === 'ko' ? 'active' : ''}`}
+                            onClick={() => setCupStageTab('ko')}
+                          >
+                            QF→🏆
+                          </button>
+                        </div>
+                      )}
+                    </div>
                   </div>
 
                   {!career.cupMatch ? (
@@ -783,23 +835,36 @@ export const CareerHub: React.FC<CareerHubProps> = ({
                 </div>
               ) : rightPanel === 'ucl' ? (
                 <div className="cup-bracket-card ucl-bracket-card">
-                  <div className="standings-head">
-                    <h3 style={{ color: '#93c5fd' }}>⭐ Champions League (16)</h3>
-                    <div className="league-toggle">
-                      <button
-                        type="button"
-                        className={`mini-tab ${uclStageTab === 'r16' ? 'active' : ''}`}
-                        onClick={() => setUclStageTab('r16')}
-                      >
-                        R16 (16)
-                      </button>
-                      <button
-                        type="button"
-                        className={`mini-tab ${uclStageTab === 'ko' ? 'active' : ''}`}
-                        onClick={() => setUclStageTab('ko')}
-                      >
-                        QF→⭐
-                      </button>
+                  <div className="tourney-mini-banner ucl-banner-strip">
+                    <img src={uclArtPath} alt="" className="tourney-mini-banner-img" />
+                    <div className="tourney-mini-banner-scrim" />
+                    <div className="tourney-mini-banner-row">
+                      <div>
+                        <span className="tourney-mini-kicker">
+                          {uclWonThisSeason
+                            ? '⭐ UCL CHAMPIONS!!'
+                            : uclInFinal
+                              ? '⭐ FINAL NIGHT!!'
+                              : 'ELITE 16 WORLD SUPER-CLUBS'}
+                        </span>
+                        <h3 style={{ color: '#93c5fd', margin: 0 }}>⭐ Champions League</h3>
+                      </div>
+                      <div className="league-toggle">
+                        <button
+                          type="button"
+                          className={`mini-tab ${uclStageTab === 'r16' ? 'active' : ''}`}
+                          onClick={() => setUclStageTab('r16')}
+                        >
+                          R16 (16)
+                        </button>
+                        <button
+                          type="button"
+                          className={`mini-tab ${uclStageTab === 'ko' ? 'active' : ''}`}
+                          onClick={() => setUclStageTab('ko')}
+                        >
+                          QF→⭐
+                        </button>
+                      </div>
                     </div>
                   </div>
 

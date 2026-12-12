@@ -1520,6 +1520,25 @@ export function completeCupMatch(career: CareerState, stats: MatchStats): Career
         }
       : undefined,
     isCup: true,
+    tournamentMilestone: wonTrophy
+      ? {
+          tournament: 'cup',
+          kind: 'won_trophy',
+          title: 'ARENA CUP CHAMPIONS!!',
+          subtitle: `All 28 domestic clubs conquered — ${club.name} lift the Golden Arena Cup!`,
+          stamp: '🏆 CUP CHAMPS!!',
+          artPath: './assets/cup-win.jpg',
+        }
+      : stage === 3 && userAdvanced
+        ? {
+            tournament: 'cup',
+            kind: 'reached_final',
+            title: 'ARENA CUP FINALISTS!!',
+            subtitle: `${club.name} punch their ticket to the 28-Club Arena Cup FINAL!`,
+            stamp: '🔥 FINALISTS!!',
+            artPath: './assets/cup-final.jpg',
+          }
+        : undefined,
   };
 
   return next;
@@ -1874,6 +1893,25 @@ export function completeChampionsLeagueMatch(career: CareerState, stats: MatchSt
         }
       : undefined,
     isChampionsLeague: true,
+    tournamentMilestone: wonTrophy
+      ? {
+          tournament: 'ucl',
+          kind: 'won_trophy',
+          title: 'CHAMPIONS LEAGUE WINNERS!!',
+          subtitle: `${club.name} rule the starry Mega-Dome as Champions of the World!`,
+          stamp: '⭐ UCL CHAMPS!!',
+          artPath: './assets/ucl-win.jpg',
+        }
+      : stage === 2 && userAdvanced
+        ? {
+            tournament: 'ucl',
+            kind: 'reached_final',
+            title: 'CHAMPIONS LEAGUE FINALISTS!!',
+            subtitle: `One giant night left — ${club.name} reach the Arena Champions League FINAL!`,
+            stamp: '⭐ UCL FINAL!!',
+            artPath: './assets/ucl-final.jpg',
+          }
+        : undefined,
   };
 
   return next;
@@ -2174,6 +2212,29 @@ export function completeInternationalMatch(career: CareerState, stats: MatchStat
         }
       : undefined,
     isInternational: true,
+    tournamentMilestone: wonTrophy
+      ? {
+          tournament: 'intl',
+          kind: 'won_trophy',
+          title: intl.isWorldCup
+            ? '6v6 WORLD CUP CHAMPIONS!!'
+            : `${intl.title.toUpperCase()} CHAMPIONS!!`,
+          subtitle: `${intl.userTeam.flag} ${intl.userTeam.name} stand on top of the football world!`,
+          stamp: intl.isWorldCup ? '🌍 WORLD CHAMPS!!' : '🏆 INTL CHAMPS!!',
+          artPath: './assets/intl-win.jpg',
+        }
+      : stage === 1 && userAdvanced
+        ? {
+            tournament: 'intl',
+            kind: 'reached_final',
+            title: intl.isWorldCup
+              ? 'WORLD CUP FINALISTS!!'
+              : `${intl.shortTitle} FINALISTS!!`,
+            subtitle: `${intl.userTeam.flag} ${intl.userTeam.name} storm into the Grand Final!`,
+            stamp: '🌍 FINALISTS!!',
+            artPath: './assets/intl-final.jpg',
+          }
+        : undefined,
   };
 
   return next;

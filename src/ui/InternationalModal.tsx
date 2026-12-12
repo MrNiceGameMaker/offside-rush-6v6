@@ -43,6 +43,35 @@ export const InternationalModal: React.FC<InternationalModalProps> = ({
 
   const userOvr = getUserOverallRating(career.attributes);
   const nextClub = getClub(career.clubId);
+  const isInFinal = intl.calledUp && intl.active && intl.stageIndex === 2;
+
+  const stageArtPath = intl.userWonTrophy
+    ? './assets/intl-win.jpg'
+    : isInFinal
+      ? './assets/intl-final.jpg'
+      : intl.calledUp
+        ? './assets/intl-callup.jpg'
+        : './assets/intl-snubbed.jpg';
+
+  const cornerStampText = intl.userWonTrophy
+    ? intl.isWorldCup
+      ? '🌍 WORLD CHAMPS!!'
+      : '🏆 CHAMPIONS!!'
+    : isInFinal
+      ? '🔥 FINAL STAGE!!'
+      : intl.calledUp
+        ? intl.active
+          ? '⚡ CALLED UP!!'
+          : '🏁 KNOCKED OUT'
+        : '📺 NOT SELECTED';
+
+  const cornerStampClass = intl.userWonTrophy
+    ? 'stamp-gold'
+    : isInFinal
+      ? 'stamp-final'
+      : intl.calledUp && intl.active
+        ? 'stamp-green'
+        : 'stamp-red';
 
   const sfList: InternationalMatch[] =
     intl.semiFinals.length > 0
@@ -68,7 +97,14 @@ export const InternationalModal: React.FC<InternationalModalProps> = ({
 
   return (
     <div className="overlay-backdrop manga-intro-backdrop intl-modal-backdrop">
-      <div className={`intl-manga-shell ${intl.calledUp ? 'is-called-up' : 'not-called-up'}`}>
+      <img src={stageArtPath} alt="" className="manga-intro-bg" />
+      <div className="manga-intro-vignette" />
+      <div className="manga-halftone-layer" />
+      <div className="manga-speedlines-layer" />
+
+      <div
+        className={`intl-manga-shell ${intl.calledUp ? 'is-called-up' : 'not-called-up'} ${intl.userWonTrophy ? 'is-champion' : isInFinal ? 'is-final' : ''}`}
+      >
         {/* Left Hero Column */}
         <div className="intl-left-col">
           <div className="intl-portrait-box">
@@ -81,9 +117,11 @@ export const InternationalModal: React.FC<InternationalModalProps> = ({
               hairColor={career.profile.hairColor}
               bootColor={career.profile.bootColor}
               badgeText={
-                intl.calledUp
-                  ? `${intl.userTeam.flag} CALLED UP · ${userOvr} OVR`
-                  : `${intl.userTeam.flag} NOT SELECTED · ${userOvr} OVR`
+                intl.userWonTrophy
+                  ? `${intl.userTeam.flag} CHAMPIONS!! · ${userOvr} OVR`
+                  : intl.calledUp
+                    ? `${intl.userTeam.flag} CALLED UP · ${userOvr} OVR`
+                    : `${intl.userTeam.flag} NOT SELECTED · ${userOvr} OVR`
               }
             />
           </div>
@@ -100,29 +138,39 @@ export const InternationalModal: React.FC<InternationalModalProps> = ({
 
         {/* Right Tournament Column */}
         <div className="intl-right-col">
-          <div className="intl-head-row">
-            <span className={`aaa-comic-tag ${intl.calledUp ? 'hot' : 'cyan'}`}>
-              {intl.icon} OFF-SEASON INTERNATIONAL · AFTER SEASON {intl.season}
-            </span>
-            <span className="intl-cycle-pill">
-              {intl.isWorldCup ? '🌍 WORLD CUP YEAR!!' : `${intl.icon} ${intl.shortTitle}`}
-            </span>
-          </div>
+          <div className={`intl-corner-stamp ${cornerStampClass}`}>{cornerStampText}</div>
 
-          <h2 className="intl-title">
-            {intl.icon} {intl.title.toUpperCase()}
-          </h2>
+          {/* Dedicated Stage Manga Art Banner */}
+          <div className="intl-art-banner">
+            <img src={stageArtPath} alt={intl.title} className="intl-art-banner-img" />
+            <div className="intl-art-banner-scrim" />
+            <div className="intl-art-banner-content">
+              <div className="intl-head-row">
+                <span className={`aaa-comic-tag ${intl.calledUp ? 'hot' : 'cyan'}`}>
+                  {intl.icon} OFF-SEASON · AFTER SEASON {intl.season}
+                </span>
+                <span className="intl-cycle-pill">
+                  {intl.isWorldCup ? '🌍 WORLD CUP YEAR!!' : `${intl.icon} ${intl.shortTitle}`}
+                </span>
+              </div>
+              <h2 className="intl-title">
+                {intl.icon} {intl.title.toUpperCase()}
+              </h2>
+            </div>
+          </div>
 
           {/* Call-Up Verdict Banner */}
           <div className={`intl-verdict-box ${intl.calledUp ? 'verdict-yes' : 'verdict-no'}`}>
             <div className="intl-verdict-badge">
               {intl.userWonTrophy
-                ? `🏆 ${intl.userTeam.flag} CHAMPIONS!!`
-                : intl.calledUp
-                  ? intl.active
-                    ? `⚡ NATIONAL TEAM CALL-UP!!`
-                    : `🏁 TOURNAMENT COMPLETE`
-                  : `📺 WATCHING FROM HOME`}
+                ? `🏆 ${intl.userTeam.flag} ${intl.userTeam.name.toUpperCase()} LIFT THE TROPHY!!`
+                : isInFinal
+                  ? `🔥 GRAND FINAL SHOWDOWN — ONE MATCH FOR IMMORTALITY!!`
+                  : intl.calledUp
+                    ? intl.active
+                      ? `⚡ NATIONAL TEAM CALL-UP!!`
+                      : `🏁 TOURNAMENT COMPLETE`
+                    : `📺 WATCHING FROM HOME — REACH DIVISION 1!`}
             </div>
             <p>{intl.callUpReason}</p>
           </div>

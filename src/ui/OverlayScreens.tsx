@@ -160,6 +160,8 @@ export const FulltimeScreen: React.FC<FulltimeScreenProps> = ({
   );
   const motmId = motmRow?.id;
   const isUserMvp = Boolean(motmRow?.isUser || mvpAward?.won);
+  const milestone = lastMatchReward?.tournamentMilestone ?? null;
+  const [showMilestoneCeremony, setShowMilestoneCeremony] = useState<boolean>(Boolean(milestone));
   const [showMvpCeremony, setShowMvpCeremony] = useState<boolean>(isUserMvp);
   const homeRows = allPlayers.filter((p) => p.team === 'home');
   const awayRows = allPlayers.filter((p) => p.team === 'away');
@@ -171,6 +173,96 @@ export const FulltimeScreen: React.FC<FulltimeScreenProps> = ({
   const mvpFollowers = mvpAward?.followersBonus ?? 180;
   const mvpTp = mvpAward?.tpBonus ?? 2;
   const mvpTrust = mvpAward?.coachTrustBonus ?? 8;
+
+  if (showMilestoneCeremony && milestone) {
+    const isWin = milestone.kind === 'won_trophy';
+    const themeCls =
+      milestone.tournament === 'ucl'
+        ? 'milestone-ucl'
+        : milestone.tournament === 'intl'
+          ? 'milestone-intl'
+          : 'milestone-cup';
+    return (
+      <div className={`manga-intro-backdrop milestone-ceremony-backdrop ${themeCls}`}>
+        <img src={milestone.artPath} alt="" className="manga-intro-bg" />
+        <div className="manga-intro-vignette" />
+        <div className="manga-halftone-layer" />
+        <div className="manga-speedlines-layer" />
+
+        <div className="mvp-ceremony-shell milestone-ceremony-shell">
+          {playerProfile && (
+            <div className="mvp-ceremony-portrait">
+              <MangaPlayerPortrait
+                name={playerProfile.name}
+                number={playerProfile.number}
+                nationality={playerProfile.nationality}
+                skinTone={playerProfile.skinTone}
+                hairStyle={playerProfile.hairStyle}
+                hairColor={playerProfile.hairColor}
+                bootColor={playerProfile.bootColor}
+                badgeText={isWin ? `${milestone.stamp} · ${stats.userRating.toFixed(1)}` : milestone.stamp}
+              />
+            </div>
+          )}
+
+          <div className={`mvp-ceremony-card milestone-ceremony-card ${themeCls}`}>
+            <div className="mvp-ceremony-stamp milestone-stamp">{milestone.stamp}</div>
+
+            <div className="milestone-art-frame">
+              <img src={milestone.artPath} alt={milestone.title} className="milestone-art-img" />
+              <div className="milestone-art-scrim" />
+              <div className="milestone-art-caption">
+                <span>
+                  {homeName ?? HOME_CLUB.name} {stats.homeScore} – {stats.awayScore}{' '}
+                  {awayName ?? awayProfile.clubName}
+                </span>
+              </div>
+            </div>
+
+            <div className="mvp-ceremony-kicker">
+              {isWin ? '★ HISTORIC TROPHY LIFT ★' : '🔥 KNOCKOUT MILESTONE UNLOCKED 🔥'}
+            </div>
+
+            <h1 className="mvp-ceremony-headline">{milestone.title}</h1>
+            <p className="milestone-subline">{milestone.subtitle}</p>
+
+            {lastMatchReward && (
+              <div className="mvp-ceremony-perf-strip milestone-payout-strip">
+                <span>
+                  🪙 <strong>+{lastMatchReward.coinsEarned.toLocaleString()}</strong> Coins
+                </span>
+                <span>
+                  ⚡ <strong>+{lastMatchReward.tpEarned}</strong> TP
+                </span>
+                <span>
+                  🔥 <strong>+{lastMatchReward.followersDelta.toLocaleString()}</strong> Fans
+                </span>
+                <span>
+                  ⚽ <strong>{stats.userGoals}G</strong> · ⭐{' '}
+                  <strong>{stats.userRating.toFixed(1)}</strong>
+                </span>
+              </div>
+            )}
+
+            <div className="mvp-ceremony-actions">
+              <button
+                type="button"
+                className="manga-cta-btn"
+                onClick={() => setShowMilestoneCeremony(false)}
+              >
+                {isUserMvp
+                  ? '🏆 Next: Claim Man of the Match Trophy →'
+                  : '📊 View Full Match Report & Heat Map →'}
+              </button>
+              <button type="button" className="secondary-btn" onClick={careerContinue}>
+                ⚡ Continue Career
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   if (showMvpCeremony && isUserMvp) {
     return (
@@ -275,8 +367,17 @@ export const FulltimeScreen: React.FC<FulltimeScreenProps> = ({
       : resultLabel === 'DEFEAT'
         ? 'stamp-defeat'
         : 'stamp-draw';
-  const fulltimeBg =
-    resultLabel === 'VICTORY' ? './assets/hero-title.jpg' : './assets/career-locker.jpg';
+  const fulltimeBg = lastMatchReward?.tournamentMilestone?.artPath
+    ? lastMatchReward.tournamentMilestone.artPath
+    : lastMatchReward?.isChampionsLeague
+      ? './assets/ucl-banner.jpg'
+      : lastMatchReward?.isInternational
+        ? './assets/intl-callup.jpg'
+        : lastMatchReward?.isCup
+          ? './assets/cup-banner.jpg'
+          : resultLabel === 'VICTORY'
+            ? './assets/hero-title.jpg'
+            : './assets/career-locker.jpg';
 
   return (
     <div className="manga-intro-backdrop fulltime-manga-backdrop">
