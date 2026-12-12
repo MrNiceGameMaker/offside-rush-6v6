@@ -43,12 +43,14 @@ export interface HudSnapshot {
 interface MatchHudProps {
   hud: HudSnapshot;
   muted: boolean;
+  replaying: boolean;
   paused?: boolean;
   isFullscreen?: boolean;
   showTouchControls: boolean;
   holdThresholdMs: number;
   calibrationOpen: boolean;
   onToggleMute: () => void;
+  onSkipReplay: () => void;
   onTogglePause?: () => void;
   onToggleFullscreen?: () => void;
   onToggleCalibration: () => void;
@@ -76,12 +78,14 @@ function formatClock(sec: number): string {
 export const MatchHud: React.FC<MatchHudProps> = ({
   hud,
   muted,
+  replaying,
   paused = false,
   isFullscreen = false,
   showTouchControls,
   holdThresholdMs,
   calibrationOpen,
   onToggleMute,
+  onSkipReplay,
   onTogglePause,
   onToggleFullscreen,
   onToggleCalibration,
@@ -345,7 +349,20 @@ export const MatchHud: React.FC<MatchHudProps> = ({
         </div>
       )}
 
-      {hud.phase === 'goal_scored' &&
+      {replaying && !paused && (
+        <div className="goal-replay-hud">
+          <span className="goal-replay-badge" role="status">Instant Replay · Slow Motion</span>
+          <button
+            type="button"
+            className="hud-icon-btn"
+            onClick={onSkipReplay}
+          >
+            Skip Replay
+          </button>
+        </div>
+      )}
+
+      {!replaying && hud.phase === 'goal_scored' &&
         (hud.lastGoalByUser ? (
           (() => {
             const kind = hud.lastGoalKind ?? 'normal';

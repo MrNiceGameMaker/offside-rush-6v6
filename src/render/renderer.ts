@@ -11,6 +11,7 @@ import {
   PENALTY_AREA_WIDTH,
 } from '../engine/constants';
 import { getUserPlayer } from '../engine/controls';
+import type { GoalReplayFrame } from '../engine/goalReplay';
 import { clamp, normalize, rotate } from '../engine/math';
 import { Ball, ComicPopup, MatchState, Particle, Player, Vec2 } from '../engine/types';
 import { drawArticulatedAnimePlayer } from './animeRig';
@@ -1978,8 +1979,10 @@ export function renderMatch(
   ctx: CanvasRenderingContext2D,
   width: number,
   height: number,
-  state: MatchState,
+  liveState: MatchState,
+  replayFrame?: GoalReplayFrame,
 ): void {
+  const state = replayFrame ? { ...liveState, ...replayFrame } : liveState;
   ctx.clearRect(0, 0, width, height);
 
   const sprites = getAnimeSpriteBank();
@@ -2000,10 +2003,10 @@ export function renderMatch(
   drawStadiumBackdrop(ctx, width, height, proj, sprites, venue);
   drawLivingStadiumBowl(ctx, proj, state, venue);
   drawMislIndoorRink(ctx, proj, state.simTimeMs, venue);
-  drawAttackDirectionFloorHint(ctx, proj, state);
+  if (!replayFrame) drawAttackDirectionFloorHint(ctx, proj, state);
   drawGoal(ctx, proj, 'left', leftRipple);
   drawGoal(ctx, proj, 'right', rightRipple);
-  drawPassTargetIndicators(ctx, proj, state);
+  if (!replayFrame) drawPassTargetIndicators(ctx, proj, state);
 
   type RenderEntity =
     | { kind: 'player'; y: number; player: Player }
@@ -2019,7 +2022,7 @@ export function renderMatch(
 
   for (const ent of entities) {
     if (ent.kind === 'player') {
-      const isCharging = ent.player.isUser && state.controls.shotMeter.active;
+      const isCharging = !replayFrame && ent.player.isUser && state.controls.shotMeter.active;
       drawPlayerEntity(
         ctx,
         proj,
@@ -2041,7 +2044,7 @@ export function renderMatch(
   drawNearCurvedBoards(ctx, proj);
   drawNearForegroundStand(ctx, proj, state, venue);
   drawComicPopups(ctx, proj, state.popups);
-  drawUserWorldOverlays(ctx, proj, state);
+  if (!replayFrame) drawUserWorldOverlays(ctx, proj, state);
 
   if (state.speedLinesTimer > 0) {
     drawMangaSpeedLines(ctx, width, height, Math.min(1, state.speedLinesTimer * 2.2), state.simTimeMs);

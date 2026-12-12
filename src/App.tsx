@@ -33,6 +33,7 @@ import { createMaraPeleAttributes, getUserOverallRating } from './engine/attribu
 import { SoundEngine } from './engine/audio';
 import { DEFAULT_PASS_HOLD_THRESHOLD_MS, FIXED_DT } from './engine/constants';
 import { getUserPlayer } from './engine/controls';
+import { GoalReplay } from './engine/goalReplay';
 import { createMatchState, stepMatch } from './engine/matchEngine';
 import { triggerUserBurst } from './engine/tricks';
 import {
@@ -79,6 +80,15 @@ type MatchContext =
   | 'career_intl';
 
 const ACTIVE_MATCH_STORAGE_KEY = 'offside_rush_active_match_v1';
+const MENU_MUSIC_MUTED_KEY = 'offside_rush_menu_music_muted';
+
+function loadMenuMusicMuted(): boolean {
+  try {
+    return window.localStorage.getItem(MENU_MUSIC_MUTED_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
 
 interface SavedActiveMatch {
   context: MatchContext;
@@ -368,6 +378,7 @@ export const App: React.FC = () => {
 
   const [holdThresholdMs, setHoldThresholdMs] = useState<number>(DEFAULT_PASS_HOLD_THRESHOLD_MS);
   const [muted, setMuted] = useState<boolean>(false);
+  const [musicMuted, setMusicMuted] = useState(loadMenuMusicMuted);
   const [showTouchControls, setShowTouchControls] = useState<boolean>(() => detectTouchDevice());
   const [isPortraitMobile, setIsPortraitMobile] = useState<boolean>(false);
   const [dismissedRotate, setDismissedRotate] = useState<boolean>(false);
@@ -381,6 +392,36 @@ export const App: React.FC = () => {
   const [hud, setHud] = useState<HudSnapshot>(() => snapshotHud(stateRef.current));
   const [finalStats, setFinalStats] = useState<MatchStats | null>(null);
   const [pendingShootoutStats, setPendingShootoutStats] = useState<MatchStats | null>(null);
+  const [goalReplay] = useState(() => new GoalReplay());
+  const [isReplaying, setIsReplaying] = useState(false);
+
+  useEffect(() => {
+    const sound = soundRef.current;
+    sound.setMusicMuted(loadMenuMusicMuted());
+    const unlock = () => sound.unlock();
+    window.addEventListener('pointerup', unlock, true);
+    window.addEventListener('keydown', unlock, true);
+    return () => {
+      window.removeEventListener('pointerup', unlock, true);
+      window.removeEventListener('keydown', unlock, true);
+      sound.setScene('quiet');
+    };
+  }, []);
+
+  useEffect(() => {
+    const updateAudioScene = () => {
+      const sound = soundRef.current;
+      const inMatch = screen === 'match';
+      if (document.hidden || (inMatch && (paused || (!finalStats && hud.phase === 'fulltime')))) {
+        sound.setScene('quiet');
+      } else {
+        sound.setScene(inMatch && !finalStats ? 'arena' : 'menu');
+      }
+    };
+    updateAudioScene();
+    document.addEventListener('visibilitychange', updateAudioScene);
+    return () => document.removeEventListener('visibilitychange', updateAudioScene);
+  }, [screen, paused, hud.phase, finalStats]);
 
   const commitCareer = useCallback((next: CareerState) => {
     careerRef.current = next;
@@ -612,12 +653,26 @@ export const App: React.FC = () => {
   }, []);
 
   const handleToggleMute = useCallback(() => {
-    setMuted((prev) => {
-      const next = !prev;
-      soundRef.current.muted = next;
-      return next;
-    });
-  }, []);
+    const next = !muted;
+    soundRef.current.setSfxMuted(next);
+    setMuted(next);
+  }, [muted]);
+
+  const handleToggleMusic = useCallback(() => {
+    const next = !musicMuted;
+    soundRef.current.setMusicMuted(next);
+    setMusicMuted(next);
+    try {
+      window.localStorage.setItem(MENU_MUSIC_MUTED_KEY, String(next));
+    } catch {
+      // The setting still applies for this session.
+    }
+  }, [musicMuted]);
+
+  const handleSkipReplay = useCallback(() => {
+    goalReplay.stop();
+    setIsReplaying(false);
+  }, [goalReplay]);
 
   const handleToggleBenchSpeed = useCallback(() => {
     setBenchSpeed((prev) => {
@@ -791,7 +846,8 @@ export const App: React.FC = () => {
     };
 
     const frame = (now: number) => {
-      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      const frameMs = now - lastTime;
+      const dt = Math.min(0.05, frameMs / 1000);
       lastTime = now;
 
       const canvas = canvasRef.current;
@@ -807,7 +863,14 @@ export const App: React.FC = () => {
         }
 
         const state = stateRef.current;
-        if (screen === 'match' && !paused) {
+        const previousReplayFrame = goalReplay.frame;
+        goalReplay.followMatch(state);
+        if (previousReplayFrame && !goalReplay.frame) setIsReplaying(false);
+
+        if (screen === 'match' && !paused && goalReplay.frame) {
+          goalReplay.advance(frameMs);
+          if (!goalReplay.frame) setIsReplaying(false);
+        } else if (screen === 'match' && !paused) {
           const simMult = state.stats.userSubbedOff ? benchSpeedRef.current : 1;
           accumulator += dt * simMult;
           const input = readInput();
@@ -816,6 +879,13 @@ export const App: React.FC = () => {
             stepMatch(state, input, FIXED_DT);
             if (state.events.length > 0) {
               soundRef.current.playEvents(state.events);
+            }
+            if (goalReplay.recordStep(state, prevPhase)) {
+              saveActiveMatch(matchContextRef.current, state);
+              setHud(snapshotHud(state));
+              setIsReplaying(true);
+              accumulator = 0;
+              break;
             }
             if (prevPhase !== 'fulltime' && state.phase === 'fulltime') {
               clearActiveMatch();
@@ -844,6 +914,7 @@ export const App: React.FC = () => {
           if (now - lastHudSync > 70) {
             lastHudSync = now;
             setHud(snapshotHud(state));
+            soundRef.current.updateCrowd(state.ball.pos, state.phase === 'playing');
           }
           if (now - lastAutoSave > 1500 && state.phase !== 'fulltime') {
             lastAutoSave = now;
@@ -858,7 +929,7 @@ export const App: React.FC = () => {
           if (ctx) {
             ctx.save();
             ctx.scale(dpr, dpr);
-            renderMatch(ctx, cssW, cssH, state);
+            renderMatch(ctx, cssW, cssH, state, goalReplay.frame);
             ctx.restore();
           }
         }
@@ -869,7 +940,7 @@ export const App: React.FC = () => {
 
     rafId = requestAnimationFrame(frame);
     return () => cancelAnimationFrame(rafId);
-  }, [screen, paused]);
+  }, [screen, paused, goalReplay]);
 
   const noopTier = useCallback(() => {}, []);
 
@@ -883,12 +954,14 @@ export const App: React.FC = () => {
           <MatchHud
             hud={hud}
             muted={muted}
+            replaying={isReplaying}
             paused={paused}
             isFullscreen={isFullscreen}
             showTouchControls={showTouchControls}
             holdThresholdMs={holdThresholdMs}
             calibrationOpen={calibrationOpen}
             onToggleMute={handleToggleMute}
+            onSkipReplay={handleSkipReplay}
             onTogglePause={handleTogglePause}
             onToggleFullscreen={handleToggleFullscreen}
             onToggleCalibration={() => setCalibrationOpen((v) => !v)}
@@ -926,6 +999,8 @@ export const App: React.FC = () => {
               : null
           }
           onCareer={handleOpenCareer}
+          musicMuted={musicMuted}
+          onToggleMusic={handleToggleMusic}
           canInstallApp={Boolean(installPrompt)}
           onInstallApp={handleInstallApp}
           onUpdateApp={handleUpdateApp}
@@ -972,6 +1047,8 @@ export const App: React.FC = () => {
           onRetireCareer={() => commitCareer(retireCareer(career))}
           onUpdateProfile={(patch) => commitCareer(updatePlayerProfile(career, patch))}
           onReturnTitle={() => setScreen('title')}
+          musicMuted={musicMuted}
+          onToggleMusic={handleToggleMusic}
           canInstallApp={Boolean(installPrompt)}
           onInstallApp={handleInstallApp}
           onUpdateApp={handleUpdateApp}

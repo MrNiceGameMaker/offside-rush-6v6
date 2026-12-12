@@ -15,45 +15,45 @@ interface MyCribShowcaseProps {
 
 const HOME_SCENE_META: Record<
   string,
-  { backdropGrad: string; subtitle: string; badge: string }
+  { artwork: string; subtitle: string; badge: string }
 > = {
   home_parents: {
-    backdropGrad: 'linear-gradient(135deg, #1e293b 0%, #334155 55%, #0f172a 100%)',
+    artwork: 'parents',
     subtitle: 'Starter Bedroom · Posters on the wall & big dreams!',
     badge: 'STARTER CRIB',
   },
   home_studio: {
-    backdropGrad: 'linear-gradient(135deg, #172554 0%, #1e40af 55%, #0f172a 100%)',
+    artwork: 'studio',
     subtitle: 'City Studio · Your first keys & solo living!',
     badge: 'DIV 4 STUDIO',
   },
   home_loft: {
-    backdropGrad: 'linear-gradient(135deg, #3b1d12 0%, #9a3412 52%, #0f172a 100%)',
+    artwork: 'loft',
     subtitle: 'Arena Brick Loft · Skyline terrace & trophy wall!',
     badge: 'DIV 3 LOFT',
   },
   home_suburban: {
-    backdropGrad: 'linear-gradient(135deg, #064e3b 0%, #047857 52%, #0f172a 100%)',
+    artwork: 'pool-house',
     subtitle: 'Suburban Pool House · Private backyard & BBQ patio!',
     badge: 'DIV 2 HOUSE',
   },
   home_penthouse: {
-    backdropGrad: 'linear-gradient(135deg, #1e1b4b 0%, #4338ca 52%, #090d1f 100%)',
+    artwork: 'penthouse',
     subtitle: 'Skyline Penthouse · Floor-to-ceiling city views!',
     badge: 'DIV 1 PENTHOUSE',
   },
   home_villa: {
-    backdropGrad: 'linear-gradient(135deg, #0c4a6e 0%, #0284c7 52%, #0f172a 100%)',
+    artwork: 'beach-villa',
     subtitle: 'Beachfront Glass Villa · Ocean sunset infinity pool!',
     badge: 'STAR VILLA',
   },
   home_mansion: {
-    backdropGrad: 'linear-gradient(135deg, #422006 0%, #a16207 52%, #0f172a 100%)',
+    artwork: 'mega-mansion',
     subtitle: 'Hilltop Mega-Mansion · 14-bedroom VIP compound!',
     badge: 'ICON COMPOUND',
   },
   home_island: {
-    backdropGrad: 'linear-gradient(135deg, #065f46 0%, #0ea5e9 52%, #f59e0b 100%)',
+    artwork: 'private-island',
     subtitle: 'Private Tropical Island · Your own stadium & marina!',
     badge: 'GOAT ISLAND',
   },
@@ -67,7 +67,7 @@ export const MyCribShowcase: React.FC<MyCribShowcaseProps> = ({
   const perks = getLifestylePerks(career);
   const activeHomeId = career.activeHomeId ?? 'home_parents';
   const activeRideId = career.activeRideId ?? 'car_bicycle';
-  const activeHome = SHOP_ITEMS.find((i) => i.id === activeHomeId) ?? SHOP_ITEMS[0];
+  const activeHome = SHOP_ITEMS.find((i) => i.id === activeHomeId && i.category === 'home');
   const activeRide = SHOP_ITEMS.find((i) => i.id === activeRideId);
   const scene = HOME_SCENE_META[activeHomeId] ?? HOME_SCENE_META.home_parents;
 
@@ -88,7 +88,13 @@ export const MyCribShowcase: React.FC<MyCribShowcaseProps> = ({
   return (
     <div className="crib-stage-shell">
       {/* Top Estate Banner: Your Live Active Home + Active Ride + Passive Perks */}
-      <div className="crib-estate-hero" style={{ background: scene.backdropGrad }}>
+      <div className="crib-estate-hero">
+        <img
+          className="crib-estate-artwork"
+          src={`./assets/crib/${scene.artwork}.webp`}
+          alt=""
+          decoding="async"
+        />
         <div className="crib-estate-left">
           <span className="crib-estate-badge">{scene.badge}</span>
           <div className="crib-estate-title-row">

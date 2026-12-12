@@ -1,0 +1,122 @@
+import type { MatchPhase, MatchState } from './types';
+
+const REPLAY_DURATION_MS = 2500;
+const FINISH_HOLD_MS = 150;
+const PLAYBACK_MS = REPLAY_DURATION_MS - FINISH_HOLD_MS;
+const HISTORY_WINDOW_MS = PLAYBACK_MS / 2;
+
+export type GoalReplayFrame = Pick<
+  MatchState,
+  | 'simTimeMs'
+  | 'phase'
+  | 'phaseTimer'
+  | 'lastScorerTeam'
+  | 'players'
+  | 'ball'
+  | 'camera'
+  | 'cameraShake'
+  | 'particles'
+  | 'popups'
+  | 'speedLinesTimer'
+  | 'goalFlashTimer'
+>;
+
+function captureFrame(state: MatchState): GoalReplayFrame {
+  return {
+    simTimeMs: state.simTimeMs,
+    phase: state.phase,
+    phaseTimer: state.phaseTimer,
+    lastScorerTeam: state.lastScorerTeam,
+    players: state.players.map((player) => ({
+      ...player,
+      pos: { ...player.pos },
+      vel: { ...player.vel },
+      facing: { ...player.facing },
+      trick: { ...player.trick, dir: { ...player.trick.dir } },
+    })),
+    ball: {
+      ...state.ball,
+      pos: { ...state.ball.pos },
+      vel: { ...state.ball.vel },
+      trail: state.ball.trail.slice(),
+    },
+    camera: { ...state.camera },
+    cameraShake: 0,
+    particles: state.particles.map((particle) => ({ ...particle })),
+    popups: state.popups.map((popup) => ({ ...popup })),
+    speedLinesTimer: state.speedLinesTimer,
+    goalFlashTimer: state.goalFlashTimer,
+  };
+}
+
+/** Holds a short, in-memory history of the pitch for playback through the same renderer. */
+export class GoalReplay {
+  private match: MatchState | null = null;
+  private frames: GoalReplayFrame[] = [];
+  private frameIndex = -1;
+  private elapsedMs = 0;
+
+  public get frame(): GoalReplayFrame | undefined {
+    return this.frames[this.frameIndex];
+  }
+
+  public followMatch(state: MatchState): void {
+    if (this.match === state) return;
+    this.match = state;
+    this.stop();
+  }
+
+  /** Returns true when a live step scores a goal eligible for playback. */
+  public recordStep(state: MatchState, previousPhase: MatchPhase): boolean {
+    const qualifyingGoal =
+      previousPhase === 'playing' &&
+      state.phase === 'goal_scored' &&
+      state.lastGoalByUser &&
+      (state.lastGoalKind === 'clutch_winner' || state.ball.lastShotKind === 'bicycle');
+
+    if (state.phase === 'playing' && !state.stats.userSubbedOff) {
+      this.append(state);
+    } else if (qualifyingGoal && this.frames.length >= 2) {
+      this.append(state);
+      this.frameIndex = 0;
+      this.elapsedMs = 0;
+      return true;
+    } else if (this.frames.length > 0) {
+      this.stop();
+    }
+    return false;
+  }
+
+  private append(state: MatchState): void {
+    this.frames.push(captureFrame(state));
+    const cutoff = state.simTimeMs - HISTORY_WINDOW_MS;
+    while (this.frames.length > 1 && this.frames[0].simTimeMs < cutoff) {
+      this.frames.shift();
+    }
+  }
+
+  public advance(deltaMs: number): void {
+    if (this.frameIndex < 0) return;
+    this.elapsedMs += deltaMs;
+    if (this.elapsedMs >= REPLAY_DURATION_MS) {
+      this.stop();
+      return;
+    }
+
+    const start = this.frames[0].simTimeMs;
+    const end = this.frames[this.frames.length - 1].simTimeMs;
+    const playhead = start + (end - start) * Math.min(1, this.elapsedMs / PLAYBACK_MS);
+    while (
+      this.frameIndex < this.frames.length - 1 &&
+      this.frames[this.frameIndex].simTimeMs < playhead
+    ) {
+      this.frameIndex += 1;
+    }
+  }
+
+  public stop(): void {
+    this.frames = [];
+    this.frameIndex = -1;
+    this.elapsedMs = 0;
+  }
+}

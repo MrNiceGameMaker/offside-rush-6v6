@@ -8,6 +8,8 @@ interface TitleScreenProps {
   hasCareerSave: boolean;
   careerLabel: string | null;
   onCareer: () => void;
+  musicMuted: boolean;
+  onToggleMusic: () => void;
   canInstallApp?: boolean;
   onInstallApp?: () => void;
   onUpdateApp?: () => void;
@@ -18,6 +20,8 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   hasCareerSave,
   careerLabel,
   onCareer,
+  musicMuted,
+  onToggleMusic,
   canInstallApp,
   onInstallApp,
   onUpdateApp,
@@ -64,6 +68,15 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
         </div>
 
         <div className="hero-utility-row">
+          <button
+            type="button"
+            className="ghost-btn compact-btn"
+            aria-label="Menu music"
+            aria-pressed={!musicMuted}
+            onClick={onToggleMusic}
+          >
+            ♫ Music {musicMuted ? 'Off' : 'On'}
+          </button>
           {canInstallApp && onInstallApp && (
             <button type="button" className="secondary-btn compact-btn" onClick={onInstallApp}>
               📲 Install App

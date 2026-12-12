@@ -38,6 +38,8 @@ interface CareerHubProps {
   onUpdateProfile: (patch: { name?: string; number?: number }) => void;
   onReturnTitle: () => void;
   onResetCareer: () => void;
+  musicMuted: boolean;
+  onToggleMusic: () => void;
   canInstallApp?: boolean;
   onInstallApp?: () => void;
   onUpdateApp?: () => void;
@@ -84,6 +86,8 @@ export const CareerHub: React.FC<CareerHubProps> = ({
   onUpdateProfile,
   onReturnTitle,
   onResetCareer,
+  musicMuted,
+  onToggleMusic,
   canInstallApp,
   onInstallApp,
   onUpdateApp,
@@ -286,6 +290,15 @@ export const CareerHub: React.FC<CareerHubProps> = ({
             title="View Social Media Empire"
           >
             🔥 <strong>{formatCompactCount(career.followers)}</strong>
+          </button>
+          <button
+            type="button"
+            className="ghost-btn compact-btn"
+            aria-label="Menu music"
+            aria-pressed={!musicMuted}
+            onClick={onToggleMusic}
+          >
+            ♫ Music {musicMuted ? 'Off' : 'On'}
           </button>
           {canInstallApp && onInstallApp && (
             <button type="button" className="secondary-btn compact-btn" onClick={onInstallApp}>
