@@ -13,6 +13,7 @@ import {
 } from '../career/careerEngine';
 import { getClub, LEAGUE_ORDER, SHOP_ITEMS } from '../career/clubs';
 import { SHOP_CATEGORY_GROUPS } from '../career/lifestyleShop';
+import { getSponsorBrand, leagueIdToNumericTier, SPONSOR_BRANDS } from '../career/sponsors';
 import { CareerState, CupBracketMatch, LeagueId, ShopItem, UpgradeKey } from '../career/types';
 import {
   getAgeAttributeCap,
@@ -32,6 +33,8 @@ interface CareerHubProps {
   onUpgrade: (key: UpgradeKey) => void;
   onBuyOrEquip: (itemId: string) => void;
   onReplyPost: (postId: string, replyId: string) => void;
+  onSignSponsor: (brandId: string) => void;
+  onRetireCareer: () => void;
   onUpdateProfile: (patch: { name?: string; number?: number }) => void;
   onReturnTitle: () => void;
   onResetCareer: () => void;
@@ -65,6 +68,8 @@ export const CareerHub: React.FC<CareerHubProps> = ({
   onUpgrade,
   onBuyOrEquip,
   onReplyPost,
+  onSignSponsor,
+  onRetireCareer,
   onUpdateProfile,
   onReturnTitle,
   onResetCareer,
@@ -1419,6 +1424,83 @@ export const CareerHub: React.FC<CareerHubProps> = ({
               </div>
             </div>
 
+            {/* 🤝 Brand Sponsors & Endorsements Strip */}
+            <div className="career-card sponsors-strip-card">
+              <div className="standings-head" style={{ marginBottom: 6 }}>
+                <h3>🤝 Brand Sponsors &amp; Endorsements</h3>
+                {career.activeSponsor && (() => {
+                  const activeBrand = getSponsorBrand(career.activeSponsor.brandId);
+                  return activeBrand ? (
+                    <span className="aaa-comic-tag hot">
+                      {activeBrand.icon} ACTIVE · {career.activeSponsor.matchesRemaining} MATCHES LEFT
+                    </span>
+                  ) : null;
+                })()}
+              </div>
+
+              {career.activeSponsor ? (() => {
+                const b = getSponsorBrand(career.activeSponsor.brandId);
+                if (!b) return null;
+                return (
+                  <div className="active-sponsor-banner">
+                    <div className="active-sponsor-main">
+                      <span className="sponsor-big-icon">{b.icon}</span>
+                      <div>
+                        <strong>{b.name}</strong>
+                        <small>{b.tagline}</small>
+                      </div>
+                    </div>
+                    <div className="active-sponsor-payouts">
+                      <span>🪙 +{formatCompactCount(b.perMatchCoins)} / match</span>
+                      <span>⚽ +{formatCompactCount(b.perGoalCoins)} / goal</span>
+                      <span>★ +{formatCompactCount(b.mvpBonusCoins)} / MVP</span>
+                      <strong style={{ color: '#4ade80' }}>
+                        Earned: 🪙 {formatCompactCount(career.activeSponsor.totalEarned)}
+                      </strong>
+                    </div>
+                  </div>
+                );
+              })() : (
+                <div className="sponsors-offers-grid">
+                  {SPONSOR_BRANDS.slice(0, 6).map((b) => {
+                    const fansOk = career.followers >= b.minFollowers;
+                    const leagueOk = leagueIdToNumericTier(career.leagueId) <= b.minLeagueTier;
+                    const unlocked = fansOk && leagueOk;
+                    return (
+                      <div
+                        key={b.id}
+                        className={`sponsor-offer-card ${unlocked ? 'unlocked' : 'locked'}`}
+                      >
+                        <div className="sponsor-offer-top">
+                          <span>{b.icon}</span>
+                          <div>
+                            <strong>{b.name}</strong>
+                            <small>{b.category} · {b.durationMatches} games</small>
+                          </div>
+                        </div>
+                        <div className="sponsor-offer-rates">
+                          <span>Sign +🪙{formatCompactCount(b.signingBonus)}</span>
+                          <span>+{formatCompactCount(b.perMatchCoins)}/m</span>
+                          <span>+{formatCompactCount(b.perGoalCoins)}/G</span>
+                        </div>
+                        <button
+                          type="button"
+                          data-sfx={unlocked ? 'cash' : undefined}
+                          className={unlocked ? 'manga-cta-btn compact-btn' : 'secondary-btn compact-btn'}
+                          disabled={!unlocked}
+                          onClick={() => onSignSponsor(b.id)}
+                        >
+                          {unlocked
+                            ? `✍ Sign Deal (+🪙${formatCompactCount(b.signingBonus)})`
+                            : `🔒 ${formatCompactCount(b.minFollowers)} Fans · Div ${b.minLeagueTier}`}
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
             <div className="career-grid">
               <div
                 className={`career-card scout-card aaa-scout-radar ${career.scoutInterest.active ? 'radar-hot' : ''}`}
@@ -1710,11 +1792,13 @@ export const CareerHub: React.FC<CareerHubProps> = ({
                       {(career.worldCupTrophies ?? 0) > 0 ? ` (${career.worldCupTrophies} WC)` : ''}
                     </strong>
                   </div>
+                  <div className="aaa-trophy-box gold">
+                    <span>Ballon d&rsquo;Or</span>
+                    <strong>🌕 {career.ballonDorAwards ?? 0}</strong>
+                  </div>
                   <div className="aaa-trophy-box">
-                    <span>National Caps</span>
-                    <strong>
-                      {career.internationalCaps ?? 0}C · {career.internationalGoals ?? 0}G
-                    </strong>
+                    <span>Golden Boots</span>
+                    <strong>👟 {career.goldenBootAwards ?? 0}</strong>
                   </div>
                   <div className="aaa-trophy-box gold">
                     <span>Net Worth</span>
@@ -1779,6 +1863,15 @@ export const CareerHub: React.FC<CareerHubProps> = ({
                     >
                       🗑 Reset Career Save
                     </button>
+                    {career.profile.age >= 34 && (
+                      <button
+                        type="button"
+                        className="manga-cta-btn compact-btn"
+                        onClick={onRetireCareer}
+                      >
+                        🏛️ Retire → Hall of Fame!
+                      </button>
+                    )}
                   </div>
                 </div>
               </div>

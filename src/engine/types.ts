@@ -344,6 +344,12 @@ export interface MatchStats {
   playerStats: PlayerMatchStatRow[];
   /** True if the coach subbed the user off for poor form + fatigue */
   userSubbedOff?: boolean;
+  /** Optional real interactive Penalty Shootout result for drawn knockout matches */
+  penaltyShootout?: {
+    homePens: number;
+    awayPens: number;
+    userWon: boolean;
+  };
   highlights: string[];
 }
 

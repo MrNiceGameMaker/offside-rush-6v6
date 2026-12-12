@@ -270,6 +270,22 @@ export interface LeagueMovement {
   clubId: string;
 }
 
+export interface ActiveSponsorState {
+  brandId: string;
+  matchesRemaining: number;
+  totalEarned: number;
+}
+
+export interface SeasonAwardsSummary {
+  wonGoldenBoot: boolean;
+  wonPlayerOfSeason: boolean;
+  wonBallonDor: boolean;
+  goldenBootGoals: number;
+  awardsCoinsBonus: number;
+  awardsFollowersBonus: number;
+  awardsTpBonus: number;
+}
+
 export interface SeasonSummary {
   season: number;
   promotions: LeagueMovement[];
@@ -278,6 +294,7 @@ export interface SeasonSummary {
   userClubPromoted: boolean;
   userClubRelegated: boolean;
   userWonTopLeague: boolean;
+  awards?: SeasonAwardsSummary;
 }
 
 export type ShopCategory =
@@ -387,4 +404,18 @@ export interface CareerState {
   internationalCaps?: number;
   /** Total senior international goals */
   internationalGoals?: number;
+  /** Active Brand Sponsor Endorsement contract */
+  activeSponsor?: ActiveSponsorState | null;
+  /** Pending Off-Pitch Manga Story Dilemma ID */
+  activeDilemmaId?: string | null;
+  /** Career Individual Awards & Lifetime Totals (Dossier & Age 34+ Hall of Fame) */
+  leagueTitles?: number;
+  goldenBootAwards?: number;
+  poyAwards?: number;
+  ballonDorAwards?: number;
+  careerTotalGoals?: number;
+  careerTotalAssists?: number;
+  careerTotalMatches?: number;
+  careerTotalMvps?: number;
+  retired?: boolean;
 }

@@ -6772,3 +6772,589 @@ body,
     grid-template-columns: 1fr;
   }
 }
+
+/* ═══════════════════════════════════════════════════════════════════════════════
+   SPONSORS, SEASON AWARDS, PENALTY SHOOTOUT, DILEMMAS & HALL OF FAME RETIREMENT
+   ═══════════════════════════════════════════════════════════════════════════════ */
+.sponsors-strip-card {
+  padding: 10px 12px !important;
+}
+
+.active-sponsor-banner {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, rgba(250, 204, 21, 0.14), rgba(30, 58, 138, 0.45));
+  border: 2px solid #facc15;
+  flex-wrap: wrap;
+}
+
+.active-sponsor-main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.sponsor-big-icon {
+  font-size: 1.75rem;
+}
+
+.active-sponsor-main strong {
+  display: block;
+  font-family: 'Russo One', sans-serif;
+  font-size: 0.96rem;
+  color: #fde047;
+}
+
+.active-sponsor-main small {
+  font-size: 0.74rem;
+  color: #cbd5e1;
+}
+
+.active-sponsor-payouts {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 0.76rem;
+  font-weight: 800;
+  color: #e2e8f0;
+}
+
+.sponsors-offers-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.sponsor-offer-card {
+  padding: 8px 10px;
+  border-radius: 9px;
+  background: rgba(5, 10, 24, 0.84);
+  border: 2px solid rgba(148, 163, 184, 0.28);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.sponsor-offer-card.unlocked {
+  border-color: rgba(250, 204, 21, 0.6);
+}
+
+.sponsor-offer-card.locked {
+  opacity: 0.72;
+}
+
+.sponsor-offer-top {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.sponsor-offer-top span {
+  font-size: 1.35rem;
+}
+
+.sponsor-offer-top strong {
+  display: block;
+  font-size: 0.8rem;
+  color: #ffffff;
+}
+
+.sponsor-offer-top small {
+  font-size: 0.66rem;
+  color: #94a3b8;
+}
+
+.sponsor-offer-rates {
+  display: flex;
+  justify-content: space-between;
+  gap: 4px;
+  font-size: 0.68rem;
+  font-weight: 800;
+  color: #7dd3fc;
+}
+
+/* Season Individual Awards Strip */
+.season-awards-gala-strip {
+  padding: 8px 11px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, rgba(250, 204, 21, 0.2), rgba(249, 115, 22, 0.16));
+  border: 2.5px solid #facc15;
+  box-shadow: 4px 4px 0 #050814;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.awards-gala-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.awards-gala-head span {
+  font-family: 'Russo One', sans-serif;
+  font-size: 0.76rem;
+  color: #fde047;
+}
+
+.awards-gala-head small {
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: #86efac;
+}
+
+.awards-pills-row {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.award-trophy-pill {
+  padding: 4px 10px;
+  border-radius: 6px;
+  background: rgba(5, 8, 20, 0.88);
+  border: 2px solid #facc15;
+  color: #fde047;
+  font-family: 'Russo One', sans-serif;
+  font-size: 0.74rem;
+}
+
+.award-trophy-pill.cyan {
+  border-color: #38bdf8;
+  color: #7dd3fc;
+}
+
+.award-trophy-pill.ballon-dor {
+  background: linear-gradient(135deg, #facc15, #f97316);
+  color: #050814;
+  border-color: #ffffff;
+  box-shadow: 0 0 18px rgba(250, 204, 21, 0.65);
+}
+
+/* Interactive Penalty Shootout Minigame Modal */
+.shootout-shell {
+  position: relative;
+  z-index: 2;
+  width: min(760px, 95vw);
+  margin: auto;
+  padding: clamp(12px, 1.8vw, 18px);
+  border-radius: 16px;
+  background: linear-gradient(155deg, #0b132b 0%, #0f172a 60%, #172554 100%);
+  border: 4px solid #050814;
+  outline: 3.5px solid #facc15;
+  box-shadow: 10px 10px 0 #050814, 0 0 48px rgba(250, 204, 21, 0.35);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.shootout-header {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: center;
+}
+
+.shootout-scoreboard {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 12px;
+  border-radius: 10px;
+  background: rgba(5, 8, 20, 0.88);
+  border: 2px solid rgba(250, 204, 21, 0.45);
+}
+
+.so-team {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  text-align: left;
+}
+
+.so-team.right {
+  text-align: right;
+  align-items: flex-end;
+}
+
+.so-team strong {
+  font-family: 'Chakra Petch', sans-serif;
+  font-size: 0.85rem;
+  color: #f8fafc;
+}
+
+.so-dots {
+  display: flex;
+  gap: 5px;
+}
+
+.so-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 2px solid rgba(148, 163, 184, 0.55);
+  background: rgba(15, 23, 42, 0.9);
+}
+
+.so-dot.scored {
+  background: #4ade80;
+  border-color: #bbf7d0;
+  box-shadow: 0 0 8px #4ade80;
+}
+
+.so-dot.missed {
+  background: #ef4444;
+  border-color: #fecaca;
+}
+
+.so-score-box {
+  text-align: center;
+}
+
+.so-score-box small {
+  display: block;
+  font-size: 0.65rem;
+  color: #94a3b8;
+  font-weight: 800;
+}
+
+.so-score-box strong {
+  font-family: 'Russo One', sans-serif;
+  font-size: 1.55rem;
+  color: #fde047;
+  line-height: 1.1;
+}
+
+.shootout-goal-stage {
+  padding: 10px;
+  border-radius: 12px;
+  background: radial-gradient(circle at 50% 90%, #15803d 0%, #14532d 55%, #052e16 100%);
+  border: 3px solid #050814;
+}
+
+.shootout-goal-frame {
+  position: relative;
+  width: min(520px, 100%);
+  height: clamp(135px, 27dvh, 210px);
+  margin: 0 auto;
+  border: 6px solid #f8fafc;
+  border-bottom: 3px dashed rgba(255, 255, 255, 0.45);
+  border-radius: 6px 6px 0 0;
+  background: rgba(5, 10, 24, 0.42);
+  overflow: hidden;
+}
+
+.shootout-net-pattern {
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.14) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.14) 1px, transparent 1px);
+  background-size: 18px 18px;
+}
+
+.shootout-gk {
+  position: absolute;
+  bottom: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: clamp(2.1rem, 4.5vw, 3rem);
+  transition: left 0.22s cubic-bezier(0.22, 1, 0.36, 1), transform 0.22s ease;
+  z-index: 2;
+}
+
+.shootout-gk.dive-left {
+  left: 20%;
+  transform: translateX(-50%) rotate(-32deg);
+}
+
+.shootout-gk.dive-right {
+  left: 80%;
+  transform: translateX(-50%) rotate(32deg);
+}
+
+.shootout-ball-hit {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  font-size: 1.85rem;
+  z-index: 4;
+  filter: drop-shadow(0 0 12px #facc15);
+  animation: mangaPaperSlam 0.22s ease forwards;
+}
+
+.shootout-target-btn {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  z-index: 5;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 2.5px solid #facc15;
+  background: rgba(5, 10, 24, 0.86);
+  color: #fef08a;
+  font-family: 'Chakra Petch', sans-serif;
+  font-size: 0.74rem;
+  font-weight: 900;
+  cursor: pointer;
+  box-shadow: 0 0 14px rgba(250, 204, 21, 0.4);
+}
+
+.shootout-target-btn:hover {
+  background: #facc15;
+  color: #050814;
+  transform: translate(-50%, -50%) scale(1.08);
+}
+
+.shootout-banner {
+  padding: 7px 12px;
+  border-radius: 8px;
+  background: rgba(5, 10, 24, 0.86);
+  border: 2px solid rgba(56, 189, 248, 0.5);
+  text-align: center;
+  font-family: 'Russo One', sans-serif;
+  font-size: 0.92rem;
+  color: #f8fafc;
+}
+
+.shootout-banner.win {
+  border-color: #4ade80;
+  color: #86efac;
+}
+
+.shootout-banner.lose {
+  border-color: #ef4444;
+  color: #fca5a5;
+}
+
+.shootout-aim-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.shootout-meter-track {
+  position: relative;
+  height: 24px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #991b1b, #ef4444 25%, #ef4444 75%, #991b1b);
+  border: 3px solid #050814;
+  overflow: hidden;
+}
+
+.shootout-meter-green {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: #22c55e;
+}
+
+.shootout-meter-gold {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: #facc15;
+  box-shadow: 0 0 12px #facc15;
+}
+
+.shootout-meter-needle {
+  position: absolute;
+  top: -2px;
+  bottom: -2px;
+  width: 6px;
+  transform: translateX(-50%);
+  background: #ffffff;
+  border: 1.5px solid #050814;
+  box-shadow: 0 0 10px #ffffff;
+}
+
+.shootout-dive-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+/* Off-Pitch Manga Story Dilemma Modal */
+.dilemma-manga-shell {
+  position: relative;
+  z-index: 2;
+  width: min(860px, 95vw);
+  margin: auto;
+  display: grid;
+  grid-template-columns: clamp(150px, 21vw, 220px) minmax(0, 1fr);
+  gap: 16px;
+  align-items: center;
+}
+
+.dilemma-portrait-col {
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  max-height: 58dvh;
+}
+
+.dilemma-card {
+  position: relative;
+  padding: clamp(14px, 2.2vw, 22px);
+  border-radius: 16px;
+  background: linear-gradient(145deg, #0b132b 0%, #111827 55%, #1e1b4b 100%);
+  border: 4px solid #050814;
+  outline: 4px solid #38bdf8;
+  box-shadow: 10px 10px 0 #050814, 0 0 46px rgba(56, 189, 248, 0.35);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  text-align: left;
+  animation: mangaPaperSlam 0.34s cubic-bezier(0.18, 0.95, 0.32, 1.12) forwards;
+}
+
+.dilemma-stamp {
+  position: absolute;
+  top: -14px;
+  right: 16px;
+  padding: 5px 14px;
+  background: linear-gradient(135deg, #38bdf8, #818cf8);
+  color: #050814;
+  border: 3px solid #050814;
+  font-family: 'Russo One', sans-serif;
+  font-size: 0.84rem;
+  transform: rotate(4deg);
+  box-shadow: 4px 4px 0 #050814;
+}
+
+.dilemma-title {
+  margin: 0;
+  font-family: 'Russo One', sans-serif;
+  font-size: clamp(1.15rem, 2.5vw, 1.65rem);
+  font-style: italic;
+  color: #ffffff;
+  text-shadow: 3px 3px 0 #050814;
+}
+
+.dilemma-story {
+  margin: 0;
+  font-size: 0.88rem;
+  color: #e2e8f0;
+  line-height: 1.4;
+}
+
+.dilemma-choices-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.dilemma-choice-btn {
+  padding: 11px 14px;
+  border-radius: 10px;
+  background: rgba(5, 10, 24, 0.88);
+  border: 2.5px solid #facc15;
+  box-shadow: 4px 4px 0 #050814;
+  color: #ffffff;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  transition: transform 0.12s ease, background 0.14s ease;
+}
+
+.dilemma-choice-btn:hover {
+  background: rgba(250, 204, 21, 0.16);
+  transform: translateY(-2px);
+}
+
+.dilemma-choice-btn strong {
+  font-family: 'Chakra Petch', sans-serif;
+  font-size: 0.92rem;
+  color: #fef08a;
+}
+
+.dilemma-choice-btn span {
+  font-size: 0.76rem;
+  color: #7dd3fc;
+  font-weight: 800;
+}
+
+/* Hall of Fame Retirement Certificate Grid */
+.retirement-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.ret-tile {
+  padding: 8px 8px;
+  border-radius: 9px;
+  background: rgba(5, 10, 24, 0.86);
+  border: 2px solid rgba(148, 163, 184, 0.35);
+  text-align: center;
+}
+
+.ret-tile.gold { border-color: #facc15; }
+.ret-tile.cyan { border-color: #38bdf8; }
+
+.ret-tile span {
+  display: block;
+  font-size: 0.64rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  color: #94a3b8;
+}
+
+.ret-tile strong {
+  display: block;
+  font-family: 'Russo One', sans-serif;
+  font-size: 0.92rem;
+  color: #ffffff;
+  margin-top: 2px;
+}
+
+.ret-tile.gold strong { color: #fde047; }
+.ret-tile.cyan strong { color: #7dd3fc; }
+
+@media (max-height: 520px) {
+  .sponsors-offers-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 5px;
+  }
+  .shootout-shell {
+    padding: 8px 12px;
+    gap: 6px;
+  }
+  .shootout-goal-frame {
+    height: 112px;
+  }
+  .dilemma-manga-shell {
+    grid-template-columns: 120px minmax(0, 1fr);
+    gap: 10px;
+  }
+  .dilemma-card {
+    padding: 10px 14px;
+    gap: 6px;
+  }
+  .dilemma-choice-btn {
+    padding: 6px 10px;
+  }
+  .retirement-stats-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 5px;
+  }
+}
+
+@media (max-width: 580px) and (orientation: portrait) {
+  .sponsors-offers-grid,
+  .dilemma-manga-shell,
+  .retirement-stats-grid {
+    grid-template-columns: 1fr;
+  }
+  .dilemma-portrait-col {
+    display: none;
+  }
+}

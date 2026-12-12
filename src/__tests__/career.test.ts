@@ -10,6 +10,7 @@ import {
   completeInternationalMatch,
   completeLeagueMatch,
   completeTrialMatch,
+  computeLegacySummary,
   createNewCareer,
   dismissInternationalTournament,
   generate7ClubSchedule,
@@ -19,6 +20,9 @@ import {
   getSocialContractMultiplier,
   getSocialImpactSummary,
   getUserClubSquad,
+  resolveMangaDilemma,
+  retireCareer,
+  signSponsorDeal,
 } from '../career/careerEngine';
 import {
   colorDistance,
@@ -574,5 +578,65 @@ describe('Stage 2 — Career Mode', () => {
     expect(
       afterEnriched.lastMatchReward!.followersDelta - afterBase.lastMatchReward!.followersDelta,
     ).toBe(perks.lifestyleFansPerMatch);
+  });
+
+  it('signs Sponsor Endorsements, pays per-match/goal bonuses, resolves Manga Dilemmas, honors real Penalty Shootouts & computes Awards/Legacy', () => {
+    let c = createNewCareer('Yossi');
+    c.followers = 300;
+    const coinsBefore = c.coins;
+    c = signSponsorDeal(c, 'sp_streetkick');
+    expect(c.activeSponsor?.brandId).toBe('sp_streetkick');
+    expect(c.coins).toBe(coinsBefore + 180); // Signing bonus paid immediately!
+
+    // Match triggers sponsor payout (45 per match + 2*20 per goal = +85) and decrements matchesRemaining
+    c = completeLeagueMatch(c, makeStats({ homeScore: 2, awayScore: 0, userGoals: 2, userRating: 8.0 }));
+    expect(c.activeSponsor?.matchesRemaining).toBe(9);
+    expect(c.activeSponsor?.totalEarned).toBe(180 + 45 + 40);
+
+    // Off-pitch Manga Dilemma resolves & clears activeDilemmaId
+    c.activeDilemmaId = 'dil_midnight_party';
+    const tpBefore = c.trainingPoints;
+    c = resolveMangaDilemma(c, 'train');
+    expect(c.activeDilemmaId).toBeNull();
+    expect(c.trainingPoints).toBe(tpBefore + 2);
+
+    // Real Penalty Shootout result decides drawn Cup knockout match!
+    for (let i = 0; i < 4; i++) {
+      c = completeLeagueMatch(c, makeStats({ homeScore: 1, awayScore: 1, userGoals: 0, userRating: 6.5 }));
+    }
+    expect(c.cupMatch?.active).toBe(true);
+    const cupWonPens = completeCupMatch(
+      c,
+      makeStats({
+        homeScore: 1,
+        awayScore: 1,
+        userGoals: 0,
+        userRating: 5.5, // Would have lost under fallback, MUST advance via real shootout!
+        penaltyShootout: { homePens: 4, awayPens: 3, userWon: true },
+      }),
+    );
+    expect(cupWonPens.cupMatch?.active).toBe(true);
+    expect(cupWonPens.cupMatch?.stageIndex).toBe(1);
+
+    const cupLostPens = completeCupMatch(
+      c,
+      makeStats({
+        homeScore: 1,
+        awayScore: 1,
+        userGoals: 1,
+        userRating: 8.5, // Would have won under fallback, MUST be eliminated via real shootout!
+        penaltyShootout: { homePens: 3, awayPens: 4, userWon: false },
+      }),
+    );
+    expect(cupLostPens.cupMatch?.active).toBe(false);
+
+    // Legacy & Retirement summary
+    c.ballonDorAwards = 2;
+    c.worldCupTrophies = 1;
+    c.championsLeagueTrophies = 2;
+    const legacy = computeLegacySummary(c);
+    expect(['S+', 'S', 'A+', 'A', 'B+']).toContain(legacy.grade);
+    const retired = retireCareer(c);
+    expect(retired.retired).toBe(true);
   });
 });

@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { formatCompactCount } from '../career/careerEngine';
 import { getClub, LEAGUE_NAMES } from '../career/clubs';
 import { CareerState } from '../career/types';
 import { getAgeAttributeCap, getUserOverallRating } from '../engine/attributes';
@@ -105,6 +106,37 @@ export const TransferWindow: React.FC<TransferWindowProps> = ({ career, onChoose
                     </div>
                   </div>
                 )}
+
+                {summary?.awards &&
+                  (summary.awards.wonGoldenBoot ||
+                    summary.awards.wonPlayerOfSeason ||
+                    summary.awards.wonBallonDor) && (
+                    <div className="season-awards-gala-strip">
+                      <div className="awards-gala-head">
+                        <span>🏅 SEASON {career.season} INDIVIDUAL AWARDS</span>
+                        <small>
+                          +🪙 {formatCompactCount(summary.awards.awardsCoinsBonus)} · +
+                          {summary.awards.awardsTpBonus} TP · +
+                          {formatCompactCount(summary.awards.awardsFollowersBonus)} Fans
+                        </small>
+                      </div>
+                      <div className="awards-pills-row">
+                        {summary.awards.wonBallonDor && (
+                          <span className="award-trophy-pill ballon-dor">
+                            🌕 WORLD BALLON D&rsquo;OR!!
+                          </span>
+                        )}
+                        {summary.awards.wonGoldenBoot && (
+                          <span className="award-trophy-pill">
+                            👟 GOLDEN BOOT ({summary.awards.goldenBootGoals}G)
+                          </span>
+                        )}
+                        {summary.awards.wonPlayerOfSeason && (
+                          <span className="award-trophy-pill cyan">⭐ PLAYER OF THE SEASON</span>
+                        )}
+                      </div>
+                    </div>
+                  )}
 
                 <div className="recap-stats-grid">
                   <div className="recap-stat-box">

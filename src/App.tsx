@@ -14,7 +14,10 @@ import {
   getUserLeaguePosition,
   loadCareer,
   replyToFeedPost,
+  resolveMangaDilemma,
+  retireCareer,
   saveCareer,
+  signSponsorDeal,
   simulateFirstHalfForSub,
   updatePlayerProfile,
 } from './career/careerEngine';
@@ -44,8 +47,11 @@ import {
 import { renderMatch } from './render/renderer';
 import { CareerHub } from './ui/CareerHub';
 import { CharacterCreator } from './ui/CharacterCreator';
+import { DilemmaModal } from './ui/DilemmaModal';
 import { InternationalModal } from './ui/InternationalModal';
 import { MangaClickJuice } from './ui/MangaClickJuice';
+import { PenaltyShootoutModal } from './ui/PenaltyShootoutModal';
+import { RetirementModal } from './ui/RetirementModal';
 import {
   DebutNewspaperScreen,
   MaraPeleMontage,
@@ -374,6 +380,7 @@ export const App: React.FC = () => {
   const [updateStatus, setUpdateStatus] = useState<string | null>(null);
   const [hud, setHud] = useState<HudSnapshot>(() => snapshotHud(stateRef.current));
   const [finalStats, setFinalStats] = useState<MatchStats | null>(null);
+  const [pendingShootoutStats, setPendingShootoutStats] = useState<MatchStats | null>(null);
 
   const commitCareer = useCallback((next: CareerState) => {
     careerRef.current = next;
@@ -631,13 +638,23 @@ export const App: React.FC = () => {
     }
     clearActiveMatch();
     setHud(snapshotHud(state));
-    setFinalStats({
+    const snap: MatchStats = {
       ...state.stats,
       userHeatGrid: [...(state.stats.userHeatGrid ?? [])],
       userShotMap: (state.stats.userShotMap ?? []).map((s) => ({ ...s })),
       playerStats: (state.stats.playerStats ?? []).map((r) => ({ ...r })),
       highlights: [...(state.stats.highlights ?? [])],
-    });
+    };
+    const isKnockoutDraw =
+      snap.homeScore === snap.awayScore &&
+      (matchContextRef.current === 'career_cup' ||
+        matchContextRef.current === 'career_cl' ||
+        matchContextRef.current === 'career_intl');
+    if (isKnockoutDraw) {
+      setPendingShootoutStats(snap);
+    } else {
+      setFinalStats(snap);
+    }
   }, []);
 
   // Capture PWA Install prompt on mobile browsers (Android Chrome/Edge)
@@ -803,13 +820,23 @@ export const App: React.FC = () => {
             if (prevPhase !== 'fulltime' && state.phase === 'fulltime') {
               clearActiveMatch();
               setHud(snapshotHud(state));
-              setFinalStats({
+              const snap: MatchStats = {
                 ...state.stats,
                 userHeatGrid: [...(state.stats.userHeatGrid ?? [])],
                 userShotMap: (state.stats.userShotMap ?? []).map((s) => ({ ...s })),
                 playerStats: (state.stats.playerStats ?? []).map((r) => ({ ...r })),
                 highlights: [...(state.stats.highlights ?? [])],
-              });
+              };
+              const isKnockoutDraw =
+                snap.homeScore === snap.awayScore &&
+                (matchContextRef.current === 'career_cup' ||
+                  matchContextRef.current === 'career_cl' ||
+                  matchContextRef.current === 'career_intl');
+              if (isKnockoutDraw) {
+                setPendingShootoutStats(snap);
+              } else {
+                setFinalStats(snap);
+              }
             }
             accumulator -= FIXED_DT;
           }
@@ -941,6 +968,8 @@ export const App: React.FC = () => {
           onUpgrade={(key: UpgradeKey) => commitCareer(applyTrainingUpgrade(career, key))}
           onBuyOrEquip={(itemId) => commitCareer(buyOrEquipShopItem(career, itemId))}
           onReplyPost={(postId, replyId) => commitCareer(replyToFeedPost(career, postId, replyId))}
+          onSignSponsor={(brandId) => commitCareer(signSponsorDeal(career, brandId))}
+          onRetireCareer={() => commitCareer(retireCareer(career))}
           onUpdateProfile={(patch) => commitCareer(updatePlayerProfile(career, patch))}
           onReturnTitle={() => setScreen('title')}
           canInstallApp={Boolean(installPrompt)}
@@ -972,6 +1001,57 @@ export const App: React.FC = () => {
           career={career}
           onPlayMatch={() => startInternationalMatch(career)}
           onDismiss={() => commitCareer(dismissInternationalTournament(career))}
+        />
+      )}
+
+      {screen === 'career' &&
+        career &&
+        !transferOpen &&
+        !career.internationalTournament &&
+        !career.retired &&
+        career.activeDilemmaId && (
+          <DilemmaModal
+            career={career}
+            onChoose={(choiceId) => commitCareer(resolveMangaDilemma(career, choiceId))}
+          />
+        )}
+
+      {screen === 'career' && career && career.retired && (
+        <RetirementModal
+          career={career}
+          onStartNewCareer={() => {
+            clearSavedCareer();
+            setCareer(null);
+            setDraftProfile(null);
+            setScreen('character_creator');
+          }}
+          onKeepPlaying={() => commitCareer({ ...career, retired: false })}
+        />
+      )}
+
+      {screen === 'match' && pendingShootoutStats && career && (
+        <PenaltyShootoutModal
+          homeName={stateRef.current.config.homeClub?.name ?? 'Your Club'}
+          awayName={stateRef.current.config.awayClub?.name ?? 'Opponent'}
+          homeScore={pendingShootoutStats.homeScore}
+          awayScore={pendingShootoutStats.awayScore}
+          userFinishing={career.attributes.finishing}
+          opponentTier={hud.opponentTier}
+          tournamentLabel={
+            matchContextRef.current === 'career_cl'
+              ? 'Champions League'
+              : matchContextRef.current === 'career_intl'
+                ? career.internationalTournament?.title ?? 'International Cup'
+                : 'Arena Cup'
+          }
+          onComplete={(penRes) => {
+            const resolved: MatchStats = {
+              ...pendingShootoutStats,
+              penaltyShootout: penRes,
+            };
+            setPendingShootoutStats(null);
+            setFinalStats(resolved);
+          }}
         />
       )}
 

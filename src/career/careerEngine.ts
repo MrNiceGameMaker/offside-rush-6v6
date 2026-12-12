@@ -24,6 +24,8 @@ import {
   POWERHOUSE_NATIONS,
   resolveNationalTeam,
 } from './tournaments';
+import { MANGA_DILEMMAS, pickDilemmaForRound } from './dilemmas';
+import { getSponsorBrand, leagueIdToNumericTier } from './sponsors';
 import {
   CareerState,
   ChampionsLeagueState,
@@ -217,6 +219,164 @@ export function getSocialImpactSummary(career: CareerState): {
     businessDividendPerMatch: lifestyle.businessDividendPerMatch,
     lifestyleFansPerMatch: lifestyle.lifestyleFansPerMatch,
   };
+}
+
+function applySponsorMatchPayout(career: CareerState, userGoals: number, wonMvp: boolean): number {
+  const sp = career.activeSponsor;
+  if (!sp || sp.matchesRemaining <= 0) return 0;
+  const brand = getSponsorBrand(sp.brandId);
+  if (!brand) return 0;
+  const payout =
+    brand.perMatchCoins + userGoals * brand.perGoalCoins + (wonMvp ? brand.mvpBonusCoins : 0);
+  sp.totalEarned += payout;
+  sp.matchesRemaining -= 1;
+  if (sp.matchesRemaining <= 0) {
+    career.feed = [
+      {
+        id: `sponsor_done_${brand.id}_s${career.season}_${Date.now()}`,
+        author: brand.name,
+        handle: `@${brand.id}`,
+        role: 'media' as const,
+        body: `${brand.icon} SPONSORSHIP COMPLETE! ${career.profile.name} earned 🪙 ${formatCompactCount(sp.totalEarned)} total with ${brand.name}. Ready to negotiate an even bigger brand deal!`,
+        matchTag: '🤝 SPONSOR COMPLETE',
+        createdAtRound: career.currentRound,
+        season: career.season,
+      },
+      ...career.feed,
+    ].slice(0, 24);
+    career.activeSponsor = null;
+  }
+  return payout;
+}
+
+/** Signs a new Sponsor Endorsement deal if follower & league requirements are met. */
+export function signSponsorDeal(career: CareerState, brandId: string): CareerState {
+  const brand = getSponsorBrand(brandId);
+  if (!brand) return career;
+  if (career.followers < brand.minFollowers) return career;
+  if (leagueIdToNumericTier(career.leagueId) > brand.minLeagueTier) return career;
+
+  const next = cloneCareer(career);
+  next.coins += brand.signingBonus;
+  next.activeSponsor = {
+    brandId: brand.id,
+    matchesRemaining: brand.durationMatches,
+    totalEarned: brand.signingBonus,
+  };
+  next.feed = [
+    {
+      id: `sponsor_sign_${brand.id}_s${next.season}_${Date.now()}`,
+      author: brand.name,
+      handle: `@${brand.id}`,
+      role: 'media' as const,
+      body: `${brand.icon} OFFICIAL ENDORSEMENT! ${next.profile.name} signs a ${brand.durationMatches}-match deal with ${brand.name} (+🪙 ${formatCompactCount(brand.signingBonus)} signing bonus + 🪙 ${formatCompactCount(brand.perGoalCoins)}/goal)!`,
+      matchTag: '🤝 NEW SPONSOR',
+      createdAtRound: next.currentRound,
+      season: next.season,
+    },
+    ...next.feed,
+  ].slice(0, 24);
+  return next;
+}
+
+/** Resolves an Off-Pitch Manga Story Dilemma choice and applies its immediate rewards/trade-offs. */
+export function resolveMangaDilemma(career: CareerState, choiceId: string): CareerState {
+  if (!career.activeDilemmaId) return career;
+  const dilemma = MANGA_DILEMMAS.find((d) => d.id === career.activeDilemmaId);
+  if (!dilemma) return career;
+  const choice = dilemma.choices.find((c) => c.id === choiceId) ?? dilemma.choices[0];
+  if (!choice) return career;
+
+  const next = cloneCareer(career);
+  const scale =
+    next.leagueId === 'div1' ? 8 : next.leagueId === 'div2' ? 3.5 : next.leagueId === 'div3' ? 1.8 : 1;
+  const scaledCoins = Math.round((choice.coinsDelta ?? 0) * (choice.coinsDelta && choice.coinsDelta > 0 ? scale : 1));
+  const scaledFans = Math.round((choice.followersDelta ?? 0) * Math.max(1, scale * 0.7));
+
+  next.coins = Math.max(0, next.coins + scaledCoins);
+  next.trainingPoints = Math.max(0, next.trainingPoints + (choice.tpDelta ?? 0));
+  if (scaledFans > 0) {
+    addSocialFollowers(next, scaledFans, { insta: 0.35, kick: 0.35, chirp: 0.2, tube: 0.1 });
+  }
+  if (choice.coachTrustDelta) {
+    next.coachTrust = Math.max(0, Math.min(100, (next.coachTrust ?? 65) + choice.coachTrustDelta));
+  }
+  next.activeDilemmaId = null;
+  next.feed = [
+    {
+      id: `dilemma_${dilemma.id}_s${next.season}_r${next.currentRound}`,
+      author: 'Arena Lifestyle Wire',
+      handle: '@arenabuzz6v6',
+      role: 'media' as const,
+      body: `${dilemma.icon} ${choice.outcomeHeadline}`,
+      matchTag: '⚡ STORY EVENT',
+      createdAtRound: next.currentRound,
+      season: next.season,
+    },
+    ...next.feed,
+  ].slice(0, 24);
+  return next;
+}
+
+export function computeLegacySummary(career: CareerState): {
+  grade: string;
+  gradeTitle: string;
+  totalTrophies: number;
+  totalGoals: number;
+  totalAssists: number;
+  totalMatches: number;
+  totalMvps: number;
+  peakOvr: number;
+  netWorth: number;
+} {
+  const totalTrophies =
+    (career.leagueTitles ?? 0) +
+    (career.cupTrophies ?? 0) +
+    (career.championsLeagueTrophies ?? 0) +
+    (career.internationalTrophies ?? 0);
+  const totalGoals = Math.max(career.careerTotalGoals ?? 0, career.seasonStats.goals);
+  const totalAssists = Math.max(career.careerTotalAssists ?? 0, career.seasonStats.assists);
+  const totalMatches = Math.max(career.careerTotalMatches ?? 0, career.seasonStats.appearances);
+  const totalMvps = Math.max(career.careerTotalMvps ?? 0, career.seasonStats.mvpAwards ?? 0);
+  const peakOvr = getUserOverallRating(career.attributes);
+  const netWorth = getLifestylePerks(career).totalNetWorth;
+
+  const score =
+    peakOvr +
+    totalTrophies * 35 +
+    (career.ballonDorAwards ?? 0) * 60 +
+    (career.worldCupTrophies ?? 0) * 80 +
+    (career.championsLeagueTrophies ?? 0) * 50 +
+    totalGoals * 0.8;
+
+  const [grade, gradeTitle] =
+    score >= 420
+      ? ['S+', 'IMMORTAL GOAT']
+      : score >= 280
+        ? ['S', 'WORLD FOOTBALL ICON']
+        : score >= 180
+          ? ['A+', 'HALL OF FAME LEGEND']
+          : score >= 110
+            ? ['A', 'CLUB HERO']
+            : ['B+', 'CULT FAVORITE'];
+
+  return {
+    grade,
+    gradeTitle,
+    totalTrophies,
+    totalGoals,
+    totalAssists,
+    totalMatches,
+    totalMvps,
+    peakOvr,
+    netWorth,
+  };
+}
+
+export function retireCareer(career: CareerState): CareerState {
+  const next = cloneCareer(career);
+  next.retired = true;
+  return next;
 }
 
 export function getCareerSocials(career: CareerState): SocialNetworksState {
@@ -861,6 +1021,17 @@ export function createNewCareer(
     worldCupTrophies: 0,
     internationalCaps: 0,
     internationalGoals: 0,
+    activeSponsor: null,
+    activeDilemmaId: null,
+    leagueTitles: 0,
+    goldenBootAwards: 0,
+    poyAwards: 0,
+    ballonDorAwards: 0,
+    careerTotalGoals: 0,
+    careerTotalAssists: 0,
+    careerTotalMatches: 0,
+    careerTotalMvps: 0,
+    retired: false,
   };
 
   advanceThroughByeRounds(career);
@@ -967,6 +1138,9 @@ export function completeLeagueMatch(career: CareerState, stats: MatchStats): Car
   next.seasonStats.goals += stats.userGoals;
   next.seasonStats.assists += stats.userAssists;
   next.seasonStats.ratingSum += stats.userRating;
+  next.careerTotalMatches = (next.careerTotalMatches ?? 0) + 1;
+  next.careerTotalGoals = (next.careerTotalGoals ?? 0) + stats.userGoals;
+  next.careerTotalAssists = (next.careerTotalAssists ?? 0) + stats.userAssists;
   next.seasonStats.bestRating = Math.max(next.seasonStats.bestRating ?? 0, stats.userRating);
   if (stats.userGoals >= 3) {
     next.seasonStats.hatTricks = (next.seasonStats.hatTricks ?? 0) + 1;
@@ -979,6 +1153,7 @@ export function completeLeagueMatch(career: CareerState, stats: MatchStats): Car
   const wonMvp = Boolean(motmRow?.isUser);
   if (wonMvp) {
     next.seasonStats.mvpAwards = (next.seasonStats.mvpAwards ?? 0) + 1;
+    next.careerTotalMvps = (next.careerTotalMvps ?? 0) + 1;
   }
   next.seasonStats.wallPlays += stats.userWallPasses;
   next.seasonStats.tacklesWon += stats.userTacklesWon;
@@ -1032,6 +1207,7 @@ export function completeLeagueMatch(career: CareerState, stats: MatchStats): Car
   );
   const mediaAppearBonus = Math.round((socialMult - 1) * 90 * leagueBonusScale);
   const lifestylePerks = getLifestylePerks(next);
+  const sponsorCoins = applySponsorMatchPayout(next, stats.userGoals, wonMvp);
   const mvpCoinsBonus = wonMvp ? Math.round(75 * leagueBonusScale) : 0;
   const coinsEarned = Math.round(
     next.wage +
@@ -1040,6 +1216,7 @@ export function completeLeagueMatch(career: CareerState, stats: MatchStats): Car
       goalBonus +
       mediaAppearBonus +
       lifestylePerks.businessDividendPerMatch +
+      sponsorCoins +
       mvpCoinsBonus,
   );
 
@@ -1248,12 +1425,107 @@ export function completeLeagueMatch(career: CareerState, stats: MatchStats): Car
     }
   }
 
+  // Trigger an Off-Pitch Manga Story Dilemma on appearances 3, 7, 10 (when no Cup/CL tie is active)
+  if (
+    !next.activeDilemmaId &&
+    !next.cupMatch?.active &&
+    !next.championsLeague?.active &&
+    next.currentRound <= 14 &&
+    (next.seasonStats.appearances === 3 ||
+      next.seasonStats.appearances === 7 ||
+      next.seasonStats.appearances === 10)
+  ) {
+    next.activeDilemmaId = pickDilemmaForRound(next.season, next.seasonStats.appearances).id;
+  }
+
   if (next.currentRound > 14) {
     // Finish any remaining spectator CL rounds before season end
     if (next.championsLeague && !next.championsLeague.userQualified) {
       advanceSpectatorChampionsLeague(next.championsLeague, 99, next.season);
     }
     const { summary, offers } = buildEndOfSeasonTransfers(next);
+
+    // Evaluate End-of-Season Individual Awards (Golden Boot, Player of the Season, World Ballon d'Or!)
+    const sortedScorers = [...(next.leagues[next.leagueId].topScorers ?? [])].sort(
+      (a, b) => b.goals - a.goals,
+    );
+    const topGoals = sortedScorers[0]?.goals ?? 0;
+    const wonGoldenBoot = next.seasonStats.goals > 0 && next.seasonStats.goals >= topGoals;
+    const finalAvg =
+      next.seasonStats.appearances > 0
+        ? next.seasonStats.ratingSum / next.seasonStats.appearances
+        : 0;
+    const wonPlayerOfSeason =
+      (next.seasonStats.appearances >= 8 && finalAvg >= 7.5) ||
+      (next.seasonStats.mvpAwards ?? 0) >= 3;
+    const wonUclThisSeason = next.championsLeague?.championClubId === next.clubId;
+    const wonBallonDor =
+      next.leagueId === 'div1' &&
+      ((finalAvg >= 7.8 && next.seasonStats.goals >= 10) ||
+        (summary.userWonTopLeague && finalAvg >= 7.5) ||
+        (wonUclThisSeason && finalAvg >= 7.4));
+
+    if (summary.userWonTopLeague) {
+      next.leagueTitles = (next.leagueTitles ?? 0) + 1;
+    }
+    let awardsCoinsBonus = 0;
+    let awardsFollowersBonus = 0;
+    let awardsTpBonus = 0;
+    const awardLabels: string[] = [];
+
+    if (wonGoldenBoot) {
+      next.goldenBootAwards = (next.goldenBootAwards ?? 0) + 1;
+      awardsCoinsBonus += Math.round(350 * leagueBonusScale);
+      awardsFollowersBonus += Math.round(600 * leagueBonusScale);
+      awardsTpBonus += 2;
+      awardLabels.push(`👟 Golden Boot (${next.seasonStats.goals}G)`);
+    }
+    if (wonPlayerOfSeason) {
+      next.poyAwards = (next.poyAwards ?? 0) + 1;
+      awardsCoinsBonus += Math.round(450 * leagueBonusScale);
+      awardsFollowersBonus += Math.round(800 * leagueBonusScale);
+      awardsTpBonus += 2;
+      awardLabels.push(`⭐ Player of the Season (${finalAvg.toFixed(1)} avg)`);
+    }
+    if (wonBallonDor) {
+      next.ballonDorAwards = (next.ballonDorAwards ?? 0) + 1;
+      awardsCoinsBonus += 25000;
+      awardsFollowersBonus += 85000;
+      awardsTpBonus += 5;
+      awardLabels.push(`🌕 WORLD BALLON D'OR!!`);
+    }
+
+    if (awardsCoinsBonus > 0) next.coins += awardsCoinsBonus;
+    if (awardsTpBonus > 0) next.trainingPoints += awardsTpBonus;
+    if (awardsFollowersBonus > 0) {
+      addSocialFollowers(next, awardsFollowersBonus, { insta: 0.3, kick: 0.25, chirp: 0.2, tube: 0.25 });
+    }
+    if (awardLabels.length > 0) {
+      next.feed = [
+        {
+          id: `season_awards_s${next.season}`,
+          author: 'World Arena Awards Gala',
+          handle: '@ballondor6v6',
+          role: 'media' as const,
+          body: `🏅 SEASON ${next.season} HONORS! ${next.profile.name} sweeps: ${awardLabels.join(' · ')}! (+🪙 ${formatCompactCount(awardsCoinsBonus)}, +${awardsTpBonus} TP!)`,
+          matchTag: wonBallonDor ? "🌕 BALLON D'OR" : '🏅 SEASON AWARDS',
+          createdAtRound: 14,
+          season: next.season,
+        },
+        ...next.feed,
+      ].slice(0, 24);
+    }
+
+    summary.awards = {
+      wonGoldenBoot,
+      wonPlayerOfSeason,
+      wonBallonDor,
+      goldenBootGoals: next.seasonStats.goals,
+      awardsCoinsBonus,
+      awardsFollowersBonus,
+      awardsTpBonus,
+    };
+
     next.lastSeasonSummary = summary;
     next.pendingTransfers = offers;
   }
@@ -1408,10 +1680,16 @@ export function completeCupMatch(career: CareerState, stats: MatchStats): Career
   const result: 'W' | 'D' | 'L' =
     stats.homeScore > stats.awayScore ? 'W' : stats.homeScore === stats.awayScore ? 'D' : 'L';
 
-  // Knockout advancement: win outright, or win penalty shootout on a draw if user contributed!
-  const wonOnPens = result === 'D' && (stats.userGoals > 0 || stats.userRating >= 6.8);
+  // Knockout advancement: real interactive Penalty Shootout if played, or fallback tie-breaker
+  const hasRealPens = result === 'D' && Boolean(stats.penaltyShootout);
+  const wonOnPens = hasRealPens
+    ? Boolean(stats.penaltyShootout!.userWon)
+    : result === 'D' && (stats.userGoals > 0 || stats.userRating >= 6.8);
   const userAdvanced = result === 'W' || wonOnPens;
   const isFinal = stage === 4;
+  next.careerTotalMatches = (next.careerTotalMatches ?? 0) + 1;
+  next.careerTotalGoals = (next.careerTotalGoals ?? 0) + stats.userGoals;
+  next.careerTotalAssists = (next.careerTotalAssists ?? 0) + stats.userAssists;
   const wonTrophy = isFinal && userAdvanced;
 
   const scoredAgainstGiant = opp.leagueId === 'div1' && stats.userGoals > 0;
@@ -1435,11 +1713,13 @@ export function completeCupMatch(career: CareerState, stats: MatchStats): Career
     next.coachTrust = Math.max(0, Math.min(100, (next.coachTrust ?? 65) + mvpCoachTrustBonus));
   }
 
+  const sponsorCoins = applySponsorMatchPayout(next, stats.userGoals, wonCupMvp);
   const coinsEarned =
     next.wage +
     (scoredAgainstGiant ? 150 + (stats.userGoals - 1) * 60 : stats.userGoals * 50) +
     (upsetResult ? 220 : 0) +
     (wonTrophy ? 1200 : 0) +
+    sponsorCoins +
     mvpCoinsBonus;
   const tpEarned =
     1 +
@@ -1851,9 +2131,15 @@ export function completeChampionsLeagueMatch(career: CareerState, stats: MatchSt
   const scoreLine = `${stats.homeScore}-${stats.awayScore}`;
   const result: 'W' | 'D' | 'L' =
     stats.homeScore > stats.awayScore ? 'W' : stats.homeScore === stats.awayScore ? 'D' : 'L';
-  const wonOnPens = result === 'D' && (stats.userGoals > 0 || stats.userRating >= 6.8);
+  const hasRealPens = result === 'D' && Boolean(stats.penaltyShootout);
+  const wonOnPens = hasRealPens
+    ? Boolean(stats.penaltyShootout!.userWon)
+    : result === 'D' && (stats.userGoals > 0 || stats.userRating >= 6.8);
   const userAdvanced = result === 'W' || wonOnPens;
   const isFinal = stage === 3;
+  next.careerTotalMatches = (next.careerTotalMatches ?? 0) + 1;
+  next.careerTotalGoals = (next.careerTotalGoals ?? 0) + stats.userGoals;
+  next.careerTotalAssists = (next.careerTotalAssists ?? 0) + stats.userAssists;
   const wonTrophy = isFinal && userAdvanced;
 
   const allRows = stats.playerStats ?? [];
@@ -1874,12 +2160,14 @@ export function completeChampionsLeagueMatch(career: CareerState, stats: MatchSt
     next.coachTrust = Math.max(0, Math.min(100, (next.coachTrust ?? 65) + mvpCoachTrustBonus));
   }
 
+  const sponsorCoins = applySponsorMatchPayout(next, stats.userGoals, wonMvp);
   const stageCoinBonus = [450, 750, 1200, 3200][stage] ?? 450;
   const coinsEarned =
     next.wage +
     stats.userGoals * 220 +
     (userAdvanced ? stageCoinBonus : 180) +
     (wonTrophy ? 4000 : 0) +
+    sponsorCoins +
     mvpCoinsBonus;
   const tpEarned =
     2 +
@@ -2203,9 +2491,15 @@ export function completeInternationalMatch(career: CareerState, stats: MatchStat
   const scoreLine = `${stats.homeScore}-${stats.awayScore}`;
   const result: 'W' | 'D' | 'L' =
     stats.homeScore > stats.awayScore ? 'W' : stats.homeScore === stats.awayScore ? 'D' : 'L';
-  const wonOnPens = result === 'D' && (stats.userGoals > 0 || stats.userRating >= 6.8);
+  const hasRealPens = result === 'D' && Boolean(stats.penaltyShootout);
+  const wonOnPens = hasRealPens
+    ? Boolean(stats.penaltyShootout!.userWon)
+    : result === 'D' && (stats.userGoals > 0 || stats.userRating >= 6.8);
   const userAdvanced = result === 'W' || wonOnPens;
   const isFinal = stage === 2;
+  next.careerTotalMatches = (next.careerTotalMatches ?? 0) + 1;
+  next.careerTotalGoals = (next.careerTotalGoals ?? 0) + stats.userGoals;
+  next.careerTotalAssists = (next.careerTotalAssists ?? 0) + stats.userAssists;
   const wonTrophy = isFinal && userAdvanced;
 
   next.internationalCaps = (next.internationalCaps ?? 0) + 1;
@@ -2222,9 +2516,11 @@ export function completeInternationalMatch(career: CareerState, stats: MatchStat
   const mvpTpBonus = wonMvp ? 2 : 0;
   const mvpFollowersBonus = wonMvp ? 3800 : 0;
 
+  const sponsorCoins = applySponsorMatchPayout(next, stats.userGoals, wonMvp);
   const wcMult = intl.isWorldCup ? 2 : 1;
   const coinsEarned =
     (400 + stats.userGoals * 260 + (userAdvanced ? 900 : 250) + (wonTrophy ? 5500 : 0)) * wcMult +
+    sponsorCoins +
     mvpCoinsBonus;
   const tpEarned =
     2 + (userAdvanced ? 2 : 0) + (wonTrophy ? (intl.isWorldCup ? 6 : 4) : 0) + mvpTpBonus;
