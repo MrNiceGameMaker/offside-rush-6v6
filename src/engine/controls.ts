@@ -386,6 +386,24 @@ export function executeQuickShot(
   });
 }
 
+const GOOD_MISS_FRACTION = 0.4;
+
+/** Half-widths for the timing meter and the actual release check. */
+export function chargedTiming(shooter: Player, players: Player[], sweetSpotWidth: number, power: number) {
+  const pressure = clamp((3.8 - getNearestDefenderDist(shooter, players)) / 2.6, 0, 1);
+  const clampedPower = clamp(power, 0.2, 1);
+  const isOverpoweredUnderPressure = pressure > 0.3 && clampedPower > 0.72;
+  const halfSweet = sweetSpotWidth / 2;
+  const perfect = isOverpoweredUnderPressure ? halfSweet * 0.45 : halfSweet;
+  const good = isOverpoweredUnderPressure ? perfect : halfSweet + (0.5 - halfSweet + 0.001) * GOOD_MISS_FRACTION;
+  return { pressure, clampedPower, isOverpoweredUnderPressure, perfect, good };
+}
+
+export function aerialTiming(player: Player) {
+  const perfect = player.userAttrs ? 0.11 + (player.userAttrs.finishing / 20) * 0.08 : 0.14;
+  return { perfect, good: perfect + 0.14 };
+}
+
 export function executeChargedShot(
   state: MatchState,
   shooter: Player,
@@ -400,18 +418,14 @@ export function executeChargedShot(
   const absOffset = Math.abs(offset);
   const attackSign = getTeamAttackDir(shooter.team, state.half);
   const distToGoal = Math.hypot(attackSign * HALF_LENGTH - shooter.pos.x, -shooter.pos.y);
-  const nearestDef = getNearestDefenderDist(shooter, state.players);
-  // 0 = completely open, 1 = defender right on top of shooter!
-  const pressure = clamp((3.8 - nearestDef) / 2.6, 0, 1);
-  const clampedPower = clamp(power, 0.2, 1);
-  // Overpowered shot under defender pressure -> blasts wildly off target ("כיבינימט")!
-  const isOverpoweredUnderPressure = pressure > 0.3 && clampedPower > 0.72;
+  const { pressure, clampedPower, isOverpoweredUnderPressure, perfect } =
+    chargedTiming(shooter, state.players, sweetSpotWidth, power);
   const rangeVariance = 1 + clamp((distToGoal - 20) / 22, 0, 1.15);
 
   let quality: 'perfect' | 'good' | 'wide' = 'perfect';
   let deviationRad = 0;
 
-  if (isOverpoweredUnderPressure && absOffset > halfSweet * 0.45) {
+  if (isOverpoweredUnderPressure && absOffset > perfect) {
     quality = 'wide';
     const sign = offset >= 0 ? 1 : -1;
     deviationRad = sign * (0.34 + pressure * 0.28 + (clampedPower - 0.72) * 0.65);
@@ -422,7 +436,7 @@ export function executeChargedShot(
   } else {
     const missExcess = clamp((absOffset - halfSweet) / (0.5 - halfSweet + 0.001), 0, 1);
     const sign = offset >= 0 ? 1 : -1;
-    if (missExcess < 0.4 && !isOverpoweredUnderPressure) {
+    if (missExcess < GOOD_MISS_FRACTION && !isOverpoweredUnderPressure) {
       quality = 'good';
       deviationRad = sign * (0.05 + missExcess * 0.12 + pressure * 0.1) * rangeVariance;
     } else {
@@ -832,9 +846,9 @@ export function updateControls(
       const toGoal = normalize({ x: attackSign * HALF_LENGTH - user.pos.x, y: -user.pos.y });
       const aimedDir = normalize(rotate(toGoal, qte.aimAngleOffset));
       const err = Math.abs(qte.cursor - 0.5);
-      const perfectThresh = user.userAttrs ? 0.11 + (user.userAttrs.finishing / 20) * 0.08 : 0.14;
+      const timing = aerialTiming(user);
       const quality: 'perfect' | 'good' | 'wide' =
-        err <= perfectThresh ? 'perfect' : err <= perfectThresh + 0.14 ? 'good' : 'wide';
+        err <= timing.perfect ? 'perfect' : err <= timing.good ? 'good' : 'wide';
       const kind = qte.kind;
       qte.active = false;
       executeAerialFinish(state, user, input, kind, aimedDir, quality);
@@ -979,6 +993,7 @@ export function updateControls(
       aimDir,
       state.half,
       state.config.userTier,
+      state.config.userUpgrades?.finishing ?? 0,
     );
     ctrl.shotMeter.difficulty = difficulty;
     ctrl.shotMeter.sweetSpotWidth = sweetSpotWidth;

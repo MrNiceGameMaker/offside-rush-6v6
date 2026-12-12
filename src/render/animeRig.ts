@@ -2,7 +2,9 @@ import { getOpponentTierProfile, HOME_CLUB } from '../engine/constants';
 import { clamp, length } from '../engine/math';
 import { MatchClubVisual, OpponentTier, Player } from '../engine/types';
 
-const INK = '#080c16';
+import { INK } from './projection';
+import { ink } from './ink';
+import { drawPortrait } from './portraits';
 
 interface RigPose {
   /** Pelvis offset in units of `u` relative to ground contact (0, 0) */
@@ -44,14 +46,18 @@ function computeAnimePose(
 ): RigPose {
   const isGk = player.role === 'GK';
 
-  // 1. OVERHEAD BICYCLE SCISSOR KICK (Iconic MISL / Captain Tsubasa mid-air scissor!)
+  // 1. OVERHEAD BICYCLE SCISSOR KICK (Mid-air scissor)
   if (player.aerialMove === 'bicycle' && player.aerialTimer > 0) {
     const p = 1 - player.aerialTimer / Math.max(0.01, player.aerialDuration);
     const arc = Math.sin(p * Math.PI);
     // Smoothly invert torso backward (-2.05 rad ~ -118 deg) at peak and scissor kicking leg skyward!
     const scissorSnap = clamp((p - 0.18) / 0.32, 0, 1);
     const tuckOut = clamp((p - 0.72) / 0.28, 0, 1);
-    const torsoAngle = lerpAngle(-2.05 * Math.sin(Math.min(1, p * 1.45) * Math.PI * 0.5), -0.4, tuckOut);
+    const torsoAngle = lerpAngle(
+      -2.05 * Math.sin(Math.min(1, p * 1.45) * Math.PI * 0.5),
+      -0.4,
+      tuckOut,
+    );
 
     return {
       pelvisX: 0,
@@ -59,8 +65,8 @@ function computeAnimePose(
       torsoAngle,
       headNod: 0.35,
       // Supporting leg chambered first, then scissors down
-      hipBack: lerpAngle(1.15, -0.35, scissorSnap),
-      kneeBack: lerpAngle(1.25, 0.75, scissorSnap),
+      hipBack: lerpAngle(1.65, 1.06, scissorSnap) * (1 - tuckOut),
+      kneeBack: lerpAngle(1.25, 0.66, scissorSnap),
       footBack: 0.2,
       // Striking leg whips straight UP toward the sky!
       hipFront: lerpAngle(-0.2, 2.35, scissorSnap) * (1 - tuckOut * 0.5),
@@ -127,10 +133,11 @@ function computeAnimePose(
   if (isGk && player.gkDiveTimer > 0) {
     const p = 1 - player.gkDiveTimer / 0.34;
     const arc = Math.sin(clamp(p, 0, 1) * Math.PI);
+    const direction = player.gkDiveDir * arc;
     return {
       pelvisX: 0.1,
       pelvisY: -0.95 - arc * 0.75,
-      torsoAngle: 1.22,
+      torsoAngle: 1.22 + direction * 0.42,
       headNod: -0.25,
       hipBack: -1.18,
       kneeBack: 0.3,
@@ -139,9 +146,9 @@ function computeAnimePose(
       kneeFront: 0.65,
       footFront: 0.2,
       // Both gloved arms stretched full-length forward!
-      shoulderBack: 2.35,
+      shoulderBack: 2.35 - direction * 0.45,
       elbowBack: -0.15,
-      shoulderFront: 2.5,
+      shoulderFront: 2.5 - direction * 0.45,
       elbowFront: -0.12,
       effort: 1,
     };
@@ -225,10 +232,10 @@ function computeAnimePose(
     const ph = player.stridePhase;
     const s = Math.sin(ph);
     const c = Math.cos(ph);
-    const bounce = Math.abs(Math.cos(ph)) * 0.24 * speedRatio;
+    const bounce = s * s * 0.048 * speedRatio;
 
     // Front leg (phase = ph), Back leg (phase = ph + PI)
-    const swingAmp = (0.55 + 0.45 * speedRatio) * 0.92;
+    const swingAmp = 0.28 + 0.5 * speedRatio;
     const hipF = s * swingAmp;
     const hipB = -s * swingAmp;
 
@@ -238,7 +245,7 @@ function computeAnimePose(
 
     return {
       pelvisX: 0,
-      pelvisY: -1.44 - bounce,
+      pelvisY: -1.4 + 0.09 * speedRatio - bounce,
       torsoAngle: 0.26 * speedRatio,
       headNod: -0.1 * speedRatio,
       hipBack: hipB,
@@ -289,446 +296,99 @@ function computeAnimePose(
     hipFront: 0.2,
     kneeFront: 0.24,
     footFront: 0,
-    shoulderBack: -0.12,
+    shoulderBack: 0.12,
     elbowBack: -0.55 - breath * 0.04,
-    shoulderFront: 0.16,
+    shoulderFront: -0.26,
     elbowFront: -0.62 - breath * 0.04,
     effort: 0,
   };
 }
 
-function drawTaperedSegment(
+// Limbs are drawn in local joint coordinates (100 units per rig unit).
+// A shared edge at the knee and elbow keeps the cel silhouette continuous.
+function leg(
   ctx: CanvasRenderingContext2D,
-  x0: number,
-  y0: number,
-  x1: number,
-  y1: number,
-  r0: number,
-  r1: number,
-  fill: string,
-  shadowColor?: string,
-  outlineWidth = 1.8,
-): void {
-  const dx = x1 - x0;
-  const dy = y1 - y0;
-  const len = Math.hypot(dx, dy) || 0.001;
-  const nx = -dy / len;
-  const ny = dx / len;
-
-  ctx.beginPath();
-  ctx.moveTo(x0 + nx * r0, y0 + ny * r0);
-  ctx.lineTo(x1 + nx * r1, y1 + ny * r1);
-  ctx.arc(x1, y1, r1, Math.atan2(ny, nx), Math.atan2(-ny, -nx));
-  ctx.lineTo(x0 - nx * r0, y0 - ny * r0);
-  ctx.arc(x0, y0, r0, Math.atan2(-ny, -nx), Math.atan2(ny, nx));
-  ctx.closePath();
-
-  ctx.fillStyle = fill;
-  ctx.fill();
-
-  if (shadowColor) {
-    ctx.save();
-    ctx.clip();
-    ctx.fillStyle = shadowColor;
-    ctx.beginPath();
-    ctx.moveTo(x0, y0);
-    ctx.lineTo(x1, y1);
-    ctx.lineTo(x1 - nx * r1 * 1.2, y1 - ny * r1 * 1.2);
-    ctx.lineTo(x0 - nx * r0 * 1.2, y0 - ny * r0 * 1.2);
-    ctx.closePath();
-    ctx.fill();
-    ctx.restore();
-  }
-
-  ctx.strokeStyle = INK;
-  ctx.lineWidth = outlineWidth;
-  ctx.stroke();
-}
-
-function drawArticulatedLeg(
-  ctx: CanvasRenderingContext2D,
-  hipX: number,
-  hipY: number,
-  hipAngle: number,
-  kneeBend: number,
-  footPitch: number,
-  u: number,
-  player: Player,
-  shortsColor: string,
-  sockColor: string,
-  accentColor: string,
-  isBackLeg: boolean,
-): void {
-  const thighLen = 0.68 * u;
-  const shinLen = 0.72 * u;
-
-  // Hip angle: 0 = straight down (+Y), + = forward (+X)
-  const kneeX = hipX + Math.sin(hipAngle) * thighLen;
-  const kneeY = hipY + Math.cos(hipAngle) * thighLen;
-
-  // Knee bends backward (subtracting from forward hipAngle)
-  const shinAngle = hipAngle - kneeBend;
-  const ankleX = kneeX + Math.sin(shinAngle) * shinLen;
-  const ankleY = kneeY + Math.cos(shinAngle) * shinLen;
-
-  const skinBase = player.skinTone;
-  const skinShade = 'rgba(120, 62, 28, 0.26)';
-  const dimOverlay = isBackLeg ? 'rgba(8, 12, 22, 0.22)' : undefined;
-
-  // 1. Bare muscular lower thigh / knee
-  drawTaperedSegment(
-    ctx,
-    hipX,
-    hipY,
-    kneeX,
-    kneeY,
-    0.23 * u,
-    0.17 * u,
-    skinBase,
-    dimOverlay ?? skinShade,
-    1.7,
-  );
-
-  // 2. Flared athletic shorts leg covering upper 68% of thigh (with crisp side trim like anime sprite!)
-  const shortEndX = hipX + Math.sin(hipAngle) * (thighLen * 0.68);
-  const shortEndY = hipY + Math.cos(hipAngle) * (thighLen * 0.68);
-  drawTaperedSegment(
-    ctx,
-    hipX,
-    hipY,
-    shortEndX,
-    shortEndY,
-    0.29 * u,
-    0.26 * u,
-    shortsColor,
-    dimOverlay ?? 'rgba(8, 12, 22, 0.24)',
-    1.8,
-  );
-
-  // 3. Calf & ribbed football sock with twin top stripes
-  const sockTopX = kneeX + Math.sin(shinAngle) * (shinLen * 0.12);
-  const sockTopY = kneeY + Math.cos(shinAngle) * (shinLen * 0.12);
-  drawTaperedSegment(
-    ctx,
-    sockTopX,
-    sockTopY,
-    ankleX,
-    ankleY,
-    0.18 * u,
-    0.13 * u,
-    sockColor,
-    dimOverlay ?? 'rgba(8, 12, 22, 0.25)',
-    1.7,
-  );
-
-  // Twin white anime sock stripes near top of sock
-  const stripeX = kneeX + Math.sin(shinAngle) * (shinLen * 0.24);
-  const stripeY = kneeY + Math.cos(shinAngle) * (shinLen * 0.24);
-  const nx = Math.cos(shinAngle);
-  const ny = -Math.sin(shinAngle);
-  ctx.strokeStyle = accentColor;
-  ctx.lineWidth = Math.max(1.4, 0.08 * u);
-  ctx.beginPath();
-  ctx.moveTo(stripeX - nx * 0.16 * u, stripeY - ny * 0.16 * u);
-  ctx.lineTo(stripeX + nx * 0.16 * u, stripeY + ny * 0.16 * u);
-  ctx.stroke();
-
-  // 4. Sculpted angled football cleat with studs & swoosh
+  angle: number,
+  bend: number,
+  pitch: number,
+  pl: Player,
+  shorts: string,
+  socks: string,
+  far: boolean,
+) {
+  const shin = angle - bend;
   ctx.save();
-  ctx.translate(ankleX, ankleY);
-  ctx.rotate(-shinAngle * 0.65 + footPitch);
-
-  const bootL = 0.44 * u;
-  const bootH = 0.2 * u;
-  ctx.fillStyle = player.bootColor;
-  ctx.strokeStyle = INK;
-  ctx.lineWidth = 1.7;
-  ctx.beginPath();
-  ctx.moveTo(-bootL * 0.35, -bootH * 0.45);
-  ctx.lineTo(bootL * 0.3, -bootH * 0.35);
-  ctx.quadraticCurveTo(bootL * 0.72, -bootH * 0.1, bootL * 0.68, bootH * 0.48);
-  ctx.lineTo(-bootL * 0.38, bootH * 0.48);
-  ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
-
-  // Cleat stripe accent
-  ctx.strokeStyle = player.isUser ? '#ffffff' : '#94a3b8';
-  ctx.lineWidth = 1.2;
-  ctx.beginPath();
-  ctx.moveTo(-bootL * 0.12, -bootH * 0.1);
-  ctx.lineTo(bootL * 0.28, bootH * 0.22);
-  ctx.stroke();
-
+  ctx.translate(far ? -16 : 15, 0);
+  ctx.rotate(-angle);
+  ink(ctx, 'M-20 31 L20 31 L17 69 Q0 88 -16 70Z', pl.skinTone, 8);
+  ink(ctx, 'M-18 40 L21 40 L16 56 L-18 64Z', '#55223755');
+  ink(ctx, 'M-30 -5 L25 -6 L28 46 Q9 56 -30 47Z', shorts, 9);
+  ink(ctx, 'M-26 -4 L-5 10 L-18 42 L-24 42Z', '#13152e58');
+  ink(ctx, 'M-29 2 L-22 2 L-22 41 L-28 42Z', '#f3fbff');
+  ctx.translate(0, 68);
+  ctx.rotate(bend);
+  ink(ctx, 'M-19 1 L20 1 Q23 18 12 69 L-14 69 Q-25 29 -19 1Z', socks, 8);
+  ink(ctx, 'M-17 4 L-1 4 L-8 62 L-14 64Z', '#1016345c');
+  ink(ctx, 'M-17 9 L17 9 L16 17 L-17 17Z', '#fff');
+  ctx.translate(0, 68);
+  ctx.rotate(shin * 0.35 + pitch);
+  ink(ctx, 'M-18 -5 L7 -6 Q17 -12 26 -3 L42 3 Q52 8 48 18 L-21 18Z', pl.bootColor, 8);
+  ink(ctx, 'M-21 9 L42 10 L44 14 L-21 14Z M-11 -2 L7 5 L23 -3 L10 10Z', '#08142f80');
+  ink(ctx, 'M16 -4 L24 -1 L15 5 L7 4Z', '#fff');
   ctx.restore();
 }
 
-function drawArticulatedArm(
+function arm(
   ctx: CanvasRenderingContext2D,
-  shX: number,
-  shY: number,
-  shAngle: number,
-  elbowBend: number,
-  u: number,
-  player: Player,
-  jerseyColor: string,
-  isBackArm: boolean,
-): void {
-  const upperLen = 0.52 * u;
-  const foreLen = 0.5 * u;
-
-  const elbX = shX + Math.sin(shAngle) * upperLen;
-  const elbY = shY + Math.cos(shAngle) * upperLen;
-
-  // Elbow bends forward (subtracting negative elbowBend increases forward angle)
-  const foreAngle = shAngle - elbowBend;
-  const wristX = elbX + Math.sin(foreAngle) * foreLen;
-  const wristY = elbY + Math.cos(foreAngle) * foreLen;
-
-  const dim = isBackArm ? 'rgba(8, 12, 22, 0.24)' : 'rgba(120, 62, 28, 0.22)';
-
-  // Forearm
-  drawTaperedSegment(ctx, elbX, elbY, wristX, wristY, 0.15 * u, 0.12 * u, player.skinTone, dim, 1.6);
-
-  // Jersey sleeve on upper arm with white cuff
-  const sleeveEndX = shX + Math.sin(shAngle) * (upperLen * 0.82);
-  const sleeveEndY = shY + Math.cos(shAngle) * (upperLen * 0.82);
-  drawTaperedSegment(
-    ctx,
-    shX,
-    shY,
-    sleeveEndX,
-    sleeveEndY,
-    0.21 * u,
-    0.18 * u,
-    jerseyColor,
-    isBackArm ? 'rgba(8, 12, 22, 0.28)' : 'rgba(8, 12, 22, 0.18)',
-    1.7,
-  );
-
-  // Hand / Fist (or chunky white-and-cyan Goalkeeper Glove!)
+  angle: number,
+  bend: number,
+  pl: Player,
+  kit: string,
+  far: boolean,
+) {
   ctx.save();
-  ctx.translate(wristX, wristY);
-  if (player.role === 'GK') {
-    ctx.fillStyle = '#f8fafc';
-    ctx.strokeStyle = INK;
-    ctx.lineWidth = 1.7;
-    ctx.beginPath();
-    ctx.arc(0, 0, 0.22 * u, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = '#38bdf8';
-    ctx.beginPath();
-    ctx.arc(-0.04 * u, -0.02 * u, 0.11 * u, 0, Math.PI * 2);
-    ctx.fill();
+  ctx.rotate(-angle);
+  ctx.translate(0, 52);
+  ctx.rotate(bend);
+  ink(ctx, 'M-16 -17 L14 -17 L15 43 L-14 46Z', pl.skinTone, 8);
+  ink(ctx, 'M-12 -12 L-1 -7 L-6 36 L-12 42Z', '#63253c55');
+  ctx.translate(0, 49);
+  if (pl.role === 'GK') {
+    ink(ctx, 'M-20 -15 L16 -20 L20 1 Q40 6 19 20 L-8 28 Q-34 24 -20 -15Z', '#fafcff', 8);
+    ink(ctx, 'M-17 -9 L14 -13 L14 -4 L-17 1Z M-13 8 L12 4 L-6 19Z', '#1f96ea');
   } else {
-    ctx.fillStyle = player.skinTone;
-    ctx.strokeStyle = INK;
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.arc(0, 0, 0.14 * u, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
+    ink(ctx, 'M-15 -10 Q11 -28 17 -5 Q22 7 9 14 L-11 13 Q-24 7 -15 -10Z', pl.skinTone, 7);
+    ink(ctx, 'M-13 1 L3 9 L-9 10Z', '#721d3888');
   }
+  ctx.translate(0, -49);
+  ctx.rotate(-bend);
+  ctx.translate(0, -52);
+  ink(ctx, 'M-25 4 Q-21 -28 12 -17 Q25 -11 24 4 L21 41 Q0 49 -23 41Z', kit, 8);
+  ink(ctx, 'M-21 -2 L-3 -12 L-12 25 L-20 38Z', '#15204963');
+  ink(ctx, 'M-19 28 L18 30 L17 37 L-19 36Z M-10 -13 Q15 -17 19 5 L12 4Z', far ? '#a8c6ec' : '#fff');
   ctx.restore();
 }
 
-function drawAnimeHeadAndHair(
-  ctx: CanvasRenderingContext2D,
-  u: number,
-  player: Player,
-  effort: number,
-): void {
-  const hr = 0.5 * u;
-
-  // Neck with cel chin-shadow
-  ctx.fillStyle = player.skinTone;
-  ctx.strokeStyle = INK;
-  ctx.lineWidth = 1.6;
-  ctx.beginPath();
-  ctx.roundRect(-0.14 * u, -0.22 * u, 0.28 * u, 0.28 * u, 2);
-  ctx.fill();
-  ctx.stroke();
-
-  // Back hair layer behind ear/neck
-  ctx.fillStyle = player.hairColor;
-  ctx.strokeStyle = INK;
-  ctx.lineWidth = 1.8;
-  ctx.beginPath();
-  ctx.arc(-hr * 0.18, -hr * 0.85, hr * 0.96, Math.PI * 0.65, Math.PI * 1.55);
-  ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
-
-  // 3/4 Anime head contour (sculpted jaw & pointed chin facing right!)
-  const hy = -hr * 0.82;
-  ctx.fillStyle = player.skinTone;
-  ctx.strokeStyle = INK;
-  ctx.lineWidth = 1.9;
-  ctx.beginPath();
-  ctx.moveTo(-hr * 0.82, hy - hr * 0.15);
-  ctx.quadraticCurveTo(-hr * 0.85, hy - hr * 0.98, 0, hy - hr * 0.98);
-  ctx.quadraticCurveTo(hr * 0.92, hy - hr * 0.95, hr * 0.88, hy - hr * 0.05);
-  ctx.quadraticCurveTo(hr * 0.85, hy + hr * 0.62, hr * 0.25, hy + hr * 0.95);
-  ctx.quadraticCurveTo(-hr * 0.45, hy + hr * 0.85, -hr * 0.76, hy + hr * 0.25);
-  ctx.closePath();
-  ctx.fill();
-
-  // Warm anime cheek/jaw cel-shadow on left side
+function jersey(ctx: CanvasRenderingContext2D, pl: Player, kit: string, stripe: string, left: boolean) {
+  ink(ctx, 'M-41 2 L-55 -80 Q-59 -109 -12 -108 L37 -102 Q61 -97 56 -70 L44 2 Q0 12 -41 2Z', kit, 9);
+  ink(ctx, 'M-37 -3 L-49 -73 L-12 -81 L-19 -37 L1 -10 L-12 -6Z', '#0b144e66');
+  ink(ctx, 'M-5 -96 L47 -81 L46 -61 L-16 -76Z M33 -6 L47 -70 L49 -52 L41 -3Z', stripe);
+  ink(ctx, 'M-39 -89 L-15 -103 L17 -81 L42 -98 L49 -87 L16 -70Z M-29 -7 L14 -12 L6 -5Z', '#ffffffde');
+  if (pl.isUser) ink(ctx, 'M-45 -79 L-32 -87 L-30 -51 L-43 -47Z', '#ffda29');
   ctx.save();
-  ctx.clip();
-  ctx.fillStyle = 'rgba(140, 72, 32, 0.22)';
-  ctx.fillRect(-hr, hy - hr, hr * 0.58, hr * 2.1);
+  ctx.translate(13, -40);
+  if (left) ctx.scale(-1, 1);
+  ctx.font = 'bold 58px Impact, Arial, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.lineWidth = 10;
+  ctx.strokeStyle = INK;
+  ctx.fillStyle = '#fff';
+  ctx.strokeText(String(pl.number), 0, 0, 57);
+  ctx.fillText(String(pl.number), 0, 0, 57);
   ctx.restore();
-  ctx.stroke();
-
-  // Ear
-  ctx.fillStyle = player.skinTone;
-  ctx.beginPath();
-  ctx.arc(-hr * 0.58, hy + hr * 0.08, hr * 0.2, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
-
-  // Expressive anime eyes (3/4 view looking right)
-  const eyeY = hy + hr * 0.04;
-  // White sclera
-  ctx.fillStyle = '#ffffff';
-  ctx.fillRect(hr * 0.05, eyeY - hr * 0.14, hr * 0.3, hr * 0.24);
-  ctx.fillRect(hr * 0.52, eyeY - hr * 0.13, hr * 0.24, hr * 0.22);
-  // Iris & pupil
-  ctx.fillStyle = player.isUser ? '#0284c7' : '#1e293b';
-  ctx.fillRect(hr * 0.16, eyeY - hr * 0.12, hr * 0.17, hr * 0.21);
-  ctx.fillRect(hr * 0.58, eyeY - hr * 0.11, hr * 0.15, hr * 0.19);
-  ctx.fillStyle = INK;
-  ctx.fillRect(hr * 0.21, eyeY - hr * 0.08, hr * 0.09, hr * 0.13);
-  ctx.fillRect(hr * 0.62, eyeY - hr * 0.07, hr * 0.08, hr * 0.12);
-  // Crisp white anime eye catchlight
-  ctx.fillStyle = '#ffffff';
-  ctx.fillRect(hr * 0.16, eyeY - hr * 0.1, hr * 0.07, hr * 0.07);
-  ctx.fillRect(hr * 0.58, eyeY - hr * 0.09, hr * 0.06, hr * 0.06);
-
-  // Determined angled anime eyebrows
-  ctx.strokeStyle = INK;
-  ctx.lineWidth = 1.9;
-  const browTilt = 0.08 + effort * 0.12;
-  ctx.beginPath();
-  ctx.moveTo(hr * 0.02, eyeY - hr * (0.28 - browTilt));
-  ctx.lineTo(hr * 0.36, eyeY - hr * (0.19 + browTilt * 0.5));
-  ctx.moveTo(hr * 0.5, eyeY - hr * (0.19 + browTilt * 0.4));
-  ctx.lineTo(hr * 0.78, eyeY - hr * (0.27 - browTilt));
-  ctx.stroke();
-
-  // Fierce anime grit teeth / mouth during effort (shots, tackles, headers!)
-  if (effort > 0.55) {
-    ctx.fillStyle = '#ffffff';
-    ctx.strokeStyle = INK;
-    ctx.lineWidth = 1.2;
-    ctx.beginPath();
-    ctx.roundRect(hr * 0.18, hy + hr * 0.44, hr * 0.36, hr * 0.18, 2);
-    ctx.fill();
-    ctx.stroke();
-  } else {
-    ctx.strokeStyle = INK;
-    ctx.lineWidth = 1.4;
-    ctx.beginPath();
-    ctx.moveTo(hr * 0.22, hy + hr * 0.52);
-    ctx.lineTo(hr * 0.48, hy + hr * 0.49);
-    ctx.stroke();
-  }
-
-  // Layered Anime Hair Silhouettes
-  ctx.fillStyle = player.hairColor;
-  ctx.strokeStyle = INK;
-  ctx.lineWidth = 1.9;
-  ctx.lineJoin = 'round';
-
-  if (player.hairStyle === 'spiky') {
-    // Blue Lock / Tsubasa multi-tuft protagonist spiky hair!
-    ctx.beginPath();
-    ctx.moveTo(-hr * 0.92, hy + hr * 0.05);
-    ctx.lineTo(-hr * 1.38, hy - hr * 0.35);
-    ctx.lineTo(-hr * 0.85, hy - hr * 0.55);
-    ctx.lineTo(-hr * 1.25, hy - hr * 1.05);
-    ctx.lineTo(-hr * 0.55, hy - hr * 0.92);
-    ctx.lineTo(-hr * 0.62, hy - hr * 1.55);
-    ctx.lineTo(-hr * 0.05, hy - hr * 1.08);
-    ctx.lineTo(hr * 0.35, hy - hr * 1.62);
-    ctx.lineTo(hr * 0.58, hy - hr * 1.02);
-    ctx.lineTo(hr * 1.22, hy - hr * 1.18);
-    ctx.lineTo(hr * 0.88, hy - hr * 0.58);
-    ctx.lineTo(hr * 1.18, hy - hr * 0.22);
-    // Front bangs over forehead
-    ctx.lineTo(hr * 0.68, hy - hr * 0.28);
-    ctx.lineTo(hr * 0.45, hy - hr * 0.04);
-    ctx.lineTo(hr * 0.25, hy - hr * 0.32);
-    ctx.lineTo(-hr * 0.05, hy - hr * 0.08);
-    ctx.lineTo(-hr * 0.35, hy - hr * 0.34);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-
-    // Glossy anime zig-zag highlight ribbon on hair
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.38)';
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    ctx.moveTo(-hr * 0.55, hy - hr * 0.72);
-    ctx.lineTo(-hr * 0.15, hy - hr * 0.88);
-    ctx.lineTo(hr * 0.15, hy - hr * 0.74);
-    ctx.lineTo(hr * 0.52, hy - hr * 0.86);
-    ctx.stroke();
-  } else if (player.hairStyle === 'band') {
-    ctx.beginPath();
-    ctx.arc(0, hy - hr * 0.18, hr * 1.04, Math.PI * 0.92, Math.PI * 2.08);
-    ctx.lineTo(hr * 1.1, hy - hr * 0.55);
-    ctx.lineTo(hr * 0.4, hy - hr * 0.35);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-
-    // Headband with fluttering anime ribbon tails!
-    const bandColor = player.team === 'home' ? '#facc15' : '#38bdf8';
-    ctx.fillStyle = bandColor;
-    ctx.beginPath();
-    ctx.roundRect(-hr * 0.98, hy - hr * 0.52, hr * 1.96, hr * 0.28, 2);
-    ctx.fill();
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(-hr * 0.95, hy - hr * 0.42);
-    ctx.lineTo(-hr * 1.55, hy - hr * 0.62);
-    ctx.lineTo(-hr * 1.42, hy - hr * 0.28);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-  } else if (player.hairStyle === 'swept') {
-    ctx.beginPath();
-    ctx.moveTo(-hr * 0.95, hy + hr * 0.05);
-    ctx.lineTo(-hr * 1.32, hy - hr * 0.55);
-    ctx.lineTo(-hr * 0.75, hy - hr * 1.15);
-    ctx.lineTo(hr * 0.15, hy - hr * 1.38);
-    ctx.lineTo(hr * 1.12, hy - hr * 0.92);
-    ctx.lineTo(hr * 0.85, hy - hr * 0.25);
-    ctx.lineTo(hr * 0.35, hy - hr * 0.18);
-    ctx.lineTo(-hr * 0.25, hy - hr * 0.34);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-  } else {
-    // Layered athletic bangs
-    ctx.beginPath();
-    ctx.arc(0, hy - hr * 0.18, hr * 1.02, Math.PI * 0.95, Math.PI * 2.05);
-    ctx.lineTo(hr * 0.55, hy - hr * 0.12);
-    ctx.lineTo(hr * 0.18, hy - hr * 0.35);
-    ctx.lineTo(-hr * 0.22, hy - hr * 0.12);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-  }
 }
 
-/**
- * Draws a fully articulated 15-joint cel-shaded 2D anime footballer at `(screenX, screenY)`
- * where `u` is 1 character unit (`~player.radius * ppm * scale`).
- */
 export function drawArticulatedAnimePlayer(
   ctx: CanvasRenderingContext2D,
   screenX: number,
@@ -748,178 +408,41 @@ export function drawArticulatedAnimePlayer(
 
   const awayProfile = getOpponentTierProfile(opponentTier);
   const club =
-    player.team === 'home'
-      ? (homeClubOverride ?? HOME_CLUB)
-      : (awayClubOverride ?? awayProfile);
+    player.team === 'home' ? (homeClubOverride ?? HOME_CLUB) : (awayClubOverride ?? awayProfile);
   const jerseyMain =
     player.recoveryTimer > 0.06 ? '#64748b' : player.role === 'GK' ? club.gkColor : club.primary;
-  const jerseyDark =
-    player.recoveryTimer > 0.06
-      ? '#475569'
-      : player.role === 'GK'
-        ? '#b45309'
-        : 'rgba(15, 23, 42, 0.34)';
-  const shortsColor = player.role === 'GK' ? '#1e293b' : club.shorts;
-  const sockColor = player.role === 'GK' ? '#1e293b' : club.socks;
 
+  const shorts = player.role === 'GK' ? '#101830' : club.shorts;
+  const socks = player.role === 'GK' ? club.gkColor : club.socks;
   ctx.save();
   ctx.translate(screenX, screenY);
-  if (facingLeft) {
-    ctx.scale(-1, 1);
-  }
-
-  const px = pose.pelvisX * u;
-  const py = pose.pelvisY * u;
-
-  const torsoLen = 0.96 * u;
-  const shoulderCenterX = px + Math.sin(pose.torsoAngle) * torsoLen;
-  const shoulderCenterY = py - Math.cos(pose.torsoAngle) * torsoLen;
-
-  // 1. BACK ARM (behind torso)
-  drawArticulatedArm(
-    ctx,
-    shoulderCenterX - 0.1 * u,
-    shoulderCenterY + 0.08 * u,
-    pose.shoulderBack,
-    pose.elbowBack,
-    u,
-    player,
-    jerseyDark,
-    true,
-  );
-
-  // 2. BACK LEG (behind pelvis)
-  drawArticulatedLeg(
-    ctx,
-    px - 0.12 * u,
-    py,
-    pose.hipBack,
-    pose.kneeBack,
-    pose.footBack,
-    u,
-    player,
-    shortsColor,
-    sockColor,
-    '#ffffff',
-    true,
-  );
-
-  // 3. SHORTS PELVIS / WAIST
+  ctx.scale((facingLeft ? -u : u) / 100, u / 100);
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  ctx.translate(pose.pelvisX * 100, pose.pelvisY * 100 - 6);
+  const sx = Math.sin(pose.torsoAngle) * 96;
+  const sy = -Math.cos(pose.torsoAngle) * 96;
   ctx.save();
-  ctx.translate(px, py);
-  ctx.rotate(pose.torsoAngle * 0.45);
-  ctx.fillStyle = shortsColor;
-  ctx.strokeStyle = INK;
-  ctx.lineWidth = 1.8;
-  ctx.beginPath();
-  ctx.roundRect(-0.36 * u, -0.22 * u, 0.72 * u, 0.42 * u, 0.12 * u);
-  ctx.fill();
-  ctx.stroke();
+  ctx.translate(sx + 40, sy + 16);
+  arm(ctx, pose.shoulderBack, pose.elbowBack, player, jerseyMain, true);
   ctx.restore();
 
-  // 4. TORSO (V-Tapered Anime Football Jersey with White Side Panel & V-Collar!)
+  leg(ctx, pose.hipBack, pose.kneeBack, pose.footBack, player, shorts, socks, true);
+  ink(ctx, 'M-39 -19 L39 -19 L40 18 L-38 20Z', shorts, 8);
+  leg(ctx, pose.hipFront, pose.kneeFront, pose.footFront, player, shorts, socks, false);
   ctx.save();
-  ctx.translate(px, py - 0.08 * u);
   ctx.rotate(pose.torsoAngle);
-
-  const wBot = 0.35 * u;
-  const wTop = 0.48 * u;
-  const hTorso = 0.98 * u;
-
-  ctx.beginPath();
-  ctx.moveTo(-wBot, 0);
-  ctx.lineTo(-wTop, -hTorso + 0.12 * u);
-  ctx.quadraticCurveTo(0, -hTorso - 0.06 * u, wTop, -hTorso + 0.12 * u);
-  ctx.lineTo(wBot, 0);
-  ctx.closePath();
-
-  ctx.fillStyle = jerseyMain;
-  ctx.fill();
+  jersey(ctx, player, jerseyMain, player.role === 'GK' ? '#ffffff66' : club.stripe, facingLeft);
+  ctx.restore();
 
   ctx.save();
-  ctx.clip();
-  // Cel-shaded back shadow half
-  ctx.fillStyle = jerseyDark;
-  ctx.fillRect(-wTop - 2, -hTorso - 4, wTop * 0.78, hTorso + 8);
-  // Crisp white anime side panel & shoulder piping (matches player-home.jpg!)
-  ctx.fillStyle = '#f8fafc';
-  ctx.beginPath();
-  ctx.moveTo(wBot * 0.42, 0);
-  ctx.lineTo(wTop * 0.55, -hTorso * 0.68);
-  ctx.lineTo(wTop * 1.05, -hTorso * 0.85);
-  ctx.lineTo(wBot * 0.92, 0);
-  ctx.closePath();
-  ctx.fill();
-  // Rim-light on leading chest edge
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.25)';
-  ctx.fillRect(wTop * 0.65, -hTorso, wTop * 0.35, hTorso);
+  ctx.translate(sx - 42, sy + 16);
+  arm(ctx, pose.shoulderFront, pose.elbowFront, player, jerseyMain, false);
   ctx.restore();
 
-  ctx.strokeStyle = INK;
-  ctx.lineWidth = 2.0;
-  ctx.stroke();
-
-  // Crisp White V-Neck Collar
-  ctx.strokeStyle = '#ffffff';
-  ctx.lineWidth = Math.max(1.8, 0.1 * u);
-  ctx.beginPath();
-  ctx.moveTo(-0.16 * u, -hTorso + 0.06 * u);
-  ctx.lineTo(0.05 * u, -hTorso + 0.26 * u);
-  ctx.lineTo(0.22 * u, -hTorso + 0.05 * u);
-  ctx.stroke();
-
-  // Jersey Number (kept upright-readable on chest/side)
-  ctx.save();
-  if (facingLeft) {
-    ctx.scale(-1, 1);
-  }
-  ctx.font = `900 ${Math.max(8, Math.round(0.46 * u))}px system-ui, sans-serif`;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.lineWidth = 2.4;
-  ctx.strokeStyle = INK;
-  ctx.strokeText(String(player.number), 0, -hTorso * 0.46);
-  ctx.fillStyle = '#ffffff';
-  ctx.fillText(String(player.number), 0, -hTorso * 0.46);
-  ctx.restore();
-
-  // 5. HEAD & LAYERED ANIME HAIR (attached at top of torso)
-  ctx.save();
-  ctx.translate(0.04 * u, -hTorso + 0.02 * u);
-  ctx.rotate(pose.headNod);
-  drawAnimeHeadAndHair(ctx, u, player, pose.effort);
-  ctx.restore();
-
-  ctx.restore();
-
-  // 6. FRONT LEG (in front of torso/shorts for dynamic 3/4 depth!)
-  drawArticulatedLeg(
-    ctx,
-    px + 0.1 * u,
-    py + 0.02 * u,
-    pose.hipFront,
-    pose.kneeFront,
-    pose.footFront,
-    u,
-    player,
-    shortsColor,
-    sockColor,
-    '#ffffff',
-    false,
-  );
-
-  // 7. FRONT ARM (in front of chest)
-  drawArticulatedArm(
-    ctx,
-    shoulderCenterX + 0.06 * u,
-    shoulderCenterY + 0.1 * u,
-    pose.shoulderFront,
-    pose.elbowFront,
-    u,
-    player,
-    jerseyMain,
-    false,
-  );
-
+  ctx.translate(sx + 6, sy - 2);
+  ctx.rotate(pose.torsoAngle + pose.headNod);
+  ctx.scale(1.02, 1.02);
+  drawPortrait(ctx, player, pose.effort, club.stripe);
   ctx.restore();
 }

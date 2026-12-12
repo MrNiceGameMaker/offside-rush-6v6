@@ -51,102 +51,6 @@ body,
   pointer-events: none;
 }
 
-.hud-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 12px 16px;
-  gap: 12px;
-}
-
-.scoreboard {
-  display: flex;
-  align-items: center;
-  background: #0f172a;
-  border: 3px solid #090d16;
-  border-radius: 6px;
-  overflow: hidden;
-  transform: skewX(-10deg);
-  box-shadow: 5px 5px 0 #090d16;
-  pointer-events: auto;
-}
-
-.scoreboard > * {
-  transform: skewX(10deg);
-}
-
-.team-pill {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 7px 15px;
-  font-size: 14px;
-  font-weight: 900;
-  font-style: italic;
-  letter-spacing: 0.05em;
-}
-
-.team-pill strong {
-  font-size: 20px;
-  color: #ffffff;
-}
-
-.team-dot {
-  width: 11px;
-  height: 11px;
-  border-radius: 50%;
-  border: 2px solid #090d16;
-}
-
-.clock-pill {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding: 4px 14px;
-  background: #1e293b;
-  border-left: 2px solid #090d16;
-  border-right: 2px solid #090d16;
-  min-width: 72px;
-}
-
-.half-tag {
-  font-size: 9px;
-  font-weight: 900;
-  letter-spacing: 0.1em;
-  color: var(--gold);
-}
-
-.clock-time {
-  font-size: 16px;
-  font-weight: 900;
-  font-variant-numeric: tabular-nums;
-}
-
-.hud-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  pointer-events: auto;
-}
-
-.rating-pill {
-  background: #0f172a;
-  border: 2.5px solid #090d16;
-  border-radius: 6px;
-  padding: 6px 11px;
-  font-size: 12px;
-  font-weight: 800;
-  color: var(--muted);
-  transform: skewX(-8deg);
-  box-shadow: 3px 3px 0 #090d16;
-}
-
-.rating-pill strong {
-  color: var(--gold);
-  margin-left: 4px;
-  font-size: 14px;
-}
-
 .hud-icon-btn {
   background: #0f172a;
   border: 2.5px solid #090d16;
@@ -198,73 +102,6 @@ body,
   flex-direction: row;
   align-items: center;
   justify-content: space-between;
-}
-
-.banner-center {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%) skewX(-10deg);
-  background: #0f172a;
-  border: 4px solid var(--gold);
-  border-radius: 8px;
-  padding: 18px 44px;
-  text-align: center;
-  box-shadow: 10px 10px 0 #090d16;
-}
-
-.banner-kicker {
-  font-size: 46px;
-  font-weight: 900;
-  font-style: italic;
-  letter-spacing: 0.06em;
-  color: var(--gold);
-  text-shadow: 4px 4px 0 #090d16;
-}
-
-.banner-sub {
-  margin-top: 4px;
-  font-size: 16px;
-  font-weight: 800;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--text);
-}
-
-.desktop-action-pill {
-  position: absolute;
-  right: 20px;
-  bottom: 20px;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  background: #0f172a;
-  border: 3px solid #090d16;
-  border-radius: 6px;
-  padding: 9px 16px;
-  transform: skewX(-10deg);
-  box-shadow: 5px 5px 0 #090d16;
-}
-
-.desktop-action-pill.shooting {
-  border-color: var(--gold);
-  background: #b45309;
-}
-
-.keycap {
-  background: rgba(255, 255, 255, 0.14);
-  border: 1px solid rgba(255, 255, 255, 0.25);
-  border-radius: 6px;
-  padding: 3px 8px;
-  font-size: 11px;
-  font-weight: 800;
-  letter-spacing: 0.06em;
-}
-
-.action-text {
-  font-size: 14px;
-  font-weight: 700;
-  min-width: 72px;
 }
 
 /* Mobile Controls (Landscape) */
@@ -404,25 +241,7 @@ body,
 }
 
 @media (max-height: 520px) {
-  .hud-top {
-    padding: 6px 10px;
-  }
-  .team-pill {
-    padding: 4px 9px;
-    font-size: 12px;
-  }
-  .team-pill strong {
-    font-size: 15px;
-  }
-  .clock-pill {
-    padding: 2px 8px;
-    min-width: 54px;
-  }
-  .clock-time {
-    font-size: 13px;
-  }
   .hud-icon-btn,
-  .rating-pill,
   .hud-tier-pill {
     padding: 4px 7px;
     font-size: 10px;
@@ -830,9 +649,6 @@ body,
   .controls-grid {
     grid-template-columns: 1fr;
   }
-  .hud-top {
-    padding: 8px 10px;
-  }
 }
 
 
@@ -1181,48 +997,6 @@ body,
   height: 100vw;
   transform: translate(-50%, -50%) rotate(90deg);
   transform-origin: center center;
-}
-
-/* ───────── 3-SECOND KICKOFF / HALFTIME COUNTDOWN OVERLAY ───────── */
-.countdown-overlay {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  pointer-events: none;
-  z-index: 25;
-  background: radial-gradient(circle, rgba(8, 12, 22, 0.48), rgba(8, 12, 22, 0.12));
-}
-.countdown-number {
-  font-size: clamp(4.2rem, 12vw, 7.5rem);
-  font-weight: 900;
-  font-style: italic;
-  color: #facc15;
-  text-shadow: 0 6px 0 #080c16, 0 0 28px rgba(250, 204, 21, 0.65);
-  line-height: 1;
-}
-.countdown-attack-banner {
-  margin-top: 8px;
-  padding: 8px 20px;
-  border-radius: 999px;
-  background: rgba(8, 12, 22, 0.88);
-  border: 2px solid #38bdf8;
-  color: #fef08a;
-  font-weight: 900;
-  font-style: italic;
-  font-size: clamp(0.95rem, 2.6vw, 1.35rem);
-  letter-spacing: 0.06em;
-}
-.countdown-sub {
-  margin-top: 8px;
-  padding: 4px 12px;
-  border-radius: 999px;
-  background: rgba(8, 12, 22, 0.72);
-  color: #e2e8f0;
-  font-size: 0.78rem;
-  font-weight: 700;
 }
 
 /* ───────── MANGA GOAL CUT-IN SPLASH ───────── */

@@ -31,7 +31,7 @@ import { nationalTeamToClubInfo, resolveNationalTeam } from './career/tournament
 import { CareerState, ClubInfo, PlayerProfile, UpgradeKey } from './career/types';
 import { createMaraPeleAttributes, getUserOverallRating } from './engine/attributes';
 import { SoundEngine } from './engine/audio';
-import { DEFAULT_PASS_HOLD_THRESHOLD_MS, FIXED_DT } from './engine/constants';
+import { DEFAULT_PASS_HOLD_THRESHOLD_MS, FIXED_DT, HOME_CLUB } from './engine/constants';
 import { getUserPlayer } from './engine/controls';
 import { GoalReplay } from './engine/goalReplay';
 import { createMatchState, stepMatch } from './engine/matchEngine';
@@ -345,6 +345,7 @@ function detectTouchDevice(): boolean {
 }
 
 function snapshotHud(state: MatchState): HudSnapshot {
+  const player = getUserPlayer(state);
   return {
     mode: state.config.mode,
     userTier: state.config.userTier,
@@ -361,8 +362,17 @@ function snapshotHud(state: MatchState): HudSnapshot {
     isShooting: state.controls.shotMeter.active,
     shotPower: state.controls.shotMeter.power,
     userRating: state.stats.userRating,
-    userStamina: getUserPlayer(state).stamina,
+    userStamina: player.stamina,
+    striker: {
+      name: player.name,
+      number: player.number,
+      hairStyle: player.hairStyle,
+      hairColor: player.hairColor,
+      skinTone: player.skinTone,
+      trim: state.config.homeClub?.stripe ?? HOME_CLUB.stripe,
+    },
     lastScorerName: state.lastScorerName,
+    lastScorerTeam: state.lastScorerTeam,
     lastGoalByUser: state.lastGoalByUser,
     lastGoalKind: state.lastGoalKind,
     lastGoalCount: state.lastGoalCount,
@@ -962,7 +972,8 @@ export const App: React.FC = () => {
           if (ctx) {
             ctx.save();
             ctx.scale(dpr, dpr);
-            renderMatch(ctx, cssW, cssH, state, goalReplay.frame);
+            renderMatch(ctx, cssW, cssH, state, goalReplay.frame,
+              getMatchCrowdSize(matchContextRef.current, state.config, careerRef.current));
             ctx.restore();
           }
         }

@@ -275,7 +275,7 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
             />
           </svg>
         )}
-        <span className="action-btn-label">{actionLabel}</span>
+        <span className="action-btn-label">{isShooting ? 'Release' : actionLabel}</span>
       </button>
     </div>
   );

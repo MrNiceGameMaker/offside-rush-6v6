@@ -1,72 +1,62 @@
-export interface RenderTextures {
-  turfPattern: CanvasPattern | null;
-  halftonePattern: CanvasPattern | null;
+import type { Projection } from './projection';
+import { project, Y_SQUASH } from './projection';
+
+let turf: CanvasPattern | null = null;
+let supporters: HTMLImageElement | undefined;
+
+export function getGrandstand(): HTMLImageElement | undefined {
+  if (!supporters && typeof Image !== 'undefined') {
+    supporters = new Image();
+    supporters.decoding = 'async';
+    supporters.src = './assets/grandstand.webp';
+  }
+  return supporters?.complete && supporters.naturalWidth ? supporters : undefined;
 }
 
-let cachedTextures: RenderTextures | null = null;
-
-function createTurfCanvas(): HTMLCanvasElement {
-  const size = 128;
-  const c = document.createElement('canvas');
-  c.width = size;
-  c.height = size;
-  const ctx = c.getContext('2d');
-  if (!ctx) return c;
-
-  let seed = 1337;
-  const rand = () => {
+// Bake a repeatable turf grain once. Avoid thousands of moving blades or a
+// screen-space noise filter that slides over the pitch as the camera pans.
+function createGrass(ctx: CanvasRenderingContext2D): CanvasPattern | null {
+  const tile = document.createElement('canvas');
+  const size = 384;
+  tile.width = tile.height = size;
+  const g = tile.getContext('2d');
+  if (!g) return null;
+  let seed = 829;
+  function rand() {
     seed = (seed * 16807) % 2147483647;
-    return (seed - 1) / 2147483646;
-  };
+    return seed / 2147483647;
+  }
 
-  for (let i = 0; i < 420; i++) {
+  const grain = g.createImageData(size, size);
+  for (let i = 0; i < grain.data.length; i += 4) {
+    const light = rand() > 0.5;
+    grain.data[i] = light ? 203 : 0;
+    grain.data[i + 1] = light ? 255 : 40;
+    grain.data[i + 2] = light ? 160 : 72;
+    grain.data[i + 3] = Math.floor(rand() * 25);
+  }
+  g.putImageData(grain, 0, 0);
+  for (let i = 0; i < 9000; i++) {
     const x = rand() * size;
     const y = rand() * size;
-    const len = 3 + rand() * 5;
-    const bright = rand() > 0.5;
-    ctx.strokeStyle = bright ? 'rgba(187, 247, 208, 0.08)' : 'rgba(5, 46, 22, 0.14)';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(x, y);
-    ctx.lineTo(x + (rand() - 0.5) * 1.5, y - len);
-    ctx.stroke();
+    const len = 1 + rand() * 4;
+    g.fillStyle = rand() > 0.5 ? '#0038461b' : '#eeffa81e';
+    g.beginPath();
+    g.moveTo(x, y);
+    g.lineTo(x + len * 0.4, y - len);
+    g.lineTo(x + 1.8, y);
+    g.fill();
   }
-
-  for (let i = 0; i < 120; i++) {
-    ctx.fillStyle = 'rgba(2, 6, 23, 0.08)';
-    ctx.fillRect(rand() * size, rand() * size, 1.5, 1.5);
-  }
-
-  return c;
+  return ctx.createPattern(tile, 'repeat');
 }
 
-function createHalftoneCanvas(): HTMLCanvasElement {
-  const size = 16;
-  const c = document.createElement('canvas');
-  c.width = size;
-  c.height = size;
-  const ctx = c.getContext('2d');
-  if (!ctx) return c;
-
-  ctx.fillStyle = 'rgba(9, 13, 22, 0.18)';
-  ctx.beginPath();
-  ctx.arc(4, 4, 1.6, 0, Math.PI * 2);
-  ctx.arc(12, 12, 1.6, 0, Math.PI * 2);
-  ctx.fill();
-  return c;
-}
-
-export function getRenderTextures(ctx: CanvasRenderingContext2D): RenderTextures {
-  if (cachedTextures) return cachedTextures;
-  if (typeof document === 'undefined') {
-    return { turfPattern: null, halftonePattern: null };
-  }
-
-  const turfCanvas = createTurfCanvas();
-  const halftoneCanvas = createHalftoneCanvas();
-  cachedTextures = {
-    turfPattern: ctx.createPattern(turfCanvas, 'repeat'),
-    halftonePattern: ctx.createPattern(halftoneCanvas, 'repeat'),
-  };
-  return cachedTextures;
+export function paintGrass(ctx: CanvasRenderingContext2D, p: Projection): void {
+  if (typeof document === 'undefined') return;
+  turf ??= createGrass(ctx);
+  if (!turf) return;
+  const origin = project(p, 0, 0);
+  const scale = p.ppm / 23;
+  turf.setTransform(new DOMMatrix().translate(origin.x, origin.y).scale(scale, scale * Y_SQUASH));
+  ctx.fillStyle = turf;
+  ctx.fillRect(0, 0, p.width, p.height);
 }

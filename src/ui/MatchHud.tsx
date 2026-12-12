@@ -2,7 +2,11 @@ import React from 'react';
 import { getOpponentTierProfile, HOME_CLUB, OPPONENT_TIERS } from '../engine/constants';
 import { ControlState, MatchMode, MatchPhase, OpponentTier } from '../engine/types';
 
+import { ClubShield, MatchButton, Striker, StrikerPanel } from './MatchStatus';
+import './match.css';
+
 export interface HudSnapshot {
+  striker: Striker;
   mode: MatchMode;
   userTier: OpponentTier;
   homeTier: OpponentTier;
@@ -20,6 +24,7 @@ export interface HudSnapshot {
   userRating: number;
   userStamina: number;
   lastScorerName: string | null;
+  lastScorerTeam: 'home' | 'away' | null;
   lastGoalByUser?: boolean;
   lastGoalKind?:
     | 'normal'
@@ -103,13 +108,17 @@ export const MatchHud: React.FC<MatchHudProps> = ({
   const homeColor = hud.homeColor ?? HOME_CLUB.primary;
   const awayShort = hud.awayShort ?? awayClub.clubShort;
   const awayColor = hud.awayColor ?? awayClub.primary;
+  const awayGoal = hud.lastScorerTeam === 'away';
 
   return (
     <div className="hud-layer">
-      <div className="hud-top">
+      <div className={showTouchControls ? 'hud-top touch' : 'hud-top'}>
         <div className="scoreboard">
-          <div className="team-pill home">
-            <span className="team-dot" style={{ backgroundColor: homeColor }} />
+          <div className="direction-tag" title="Attack Direction">
+            {hud.half === 1 ? 'ATTACK  ❯❯' : '❮❮  ATTACK'}
+          </div>
+          <div className="team-pill home" style={{ '--team': homeColor } as React.CSSProperties}>
+            <ClubShield color={homeColor} />
             <span>{homeShort}</span>
             <strong>{hud.homeScore}</strong>
           </div>
@@ -135,12 +144,17 @@ export const MatchHud: React.FC<MatchHudProps> = ({
                 : formatClock(hud.clockSec)}
             </span>
           </div>
-          <div className="team-pill away">
+          <div className="team-pill away" style={{ '--team': awayColor } as React.CSSProperties}>
             <strong>{hud.awayScore}</strong>
             <span>{awayShort}</span>
-            <span className="team-dot" style={{ backgroundColor: awayColor }} />
+            <ClubShield color={awayColor} away />
           </div>
         </div>
+
+        {!hud.userSubbedOff && !replaying && (
+          <StrikerPanel striker={hud.striker} stamina={hud.userStamina} rating={hud.userRating}
+            shooting={hud.isShooting} />
+        )}
 
         <div className="hud-actions">
           {!hud.isCareerMatch && (
@@ -162,49 +176,15 @@ export const MatchHud: React.FC<MatchHudProps> = ({
               ))}
             </div>
           )}
-          <div className="rating-pill" title="Attack Direction">
-            {hud.half === 1 ? 'ATK →' : '← ATK'}
-          </div>
-          <div className="rating-pill" title="Stamina">
-            STA{' '}
-            <strong style={{ color: hud.userStamina < 30 ? '#ef4444' : hud.userStamina < 60 ? '#facc15' : '#4ade80' }}>
-              {Math.round(hud.userStamina)}%
-            </strong>
-          </div>
-          <div className="rating-pill" title="Live Match Rating">
-            RTG <strong>{hud.userRating.toFixed(1)}</strong>
-          </div>
-          <button type="button" className="hud-icon-btn" onClick={onToggleMute} title="Toggle Sound">
-            {muted ? 'Muted' : 'SFX'}
-          </button>
+          <MatchButton label={muted ? 'Unmute Sound' : 'Mute Sound'} icon={muted ? 'muted' : 'sound'} onClick={onToggleMute} />
           {onToggleFullscreen && (
-            <button
-              type="button"
-              className="hud-icon-btn"
-              onClick={onToggleFullscreen}
-              title="Fullscreen & Landscape"
-            >
-              {isFullscreen ? 'Exit FS' : '⛶ Full'}
-            </button>
+            <MatchButton label={isFullscreen ? 'Exit Fullscreen' : 'Fullscreen & Landscape'}
+              icon={isFullscreen ? 'collapse' : 'expand'} onClick={onToggleFullscreen} />
           )}
-          <button
-            type="button"
-            className="hud-icon-btn"
-            onClick={onToggleCalibration}
-            title="Calibrate Controls"
-          >
-            {holdThresholdMs}ms
-          </button>
+          <MatchButton label={`Calibrate Controls (${holdThresholdMs}ms)`} icon="controls" onClick={onToggleCalibration} />
           {onTogglePause && (
-            <button
-              type="button"
-              className="hud-icon-btn"
-              style={{ borderColor: '#facc15', color: '#fde047' }}
-              onClick={onTogglePause}
-              title="Pause Match"
-            >
-              {paused ? '▶ Play' : '⏸ Pause'}
-            </button>
+            <MatchButton label={paused ? 'Resume Match' : 'Pause Match'}
+              icon={paused ? 'play' : 'pause'} onClick={onTogglePause} />
           )}
         </div>
       </div>
@@ -336,15 +316,16 @@ export const MatchHud: React.FC<MatchHudProps> = ({
 
       {hud.phase === 'countdown' && (
         <div className="countdown-overlay">
-          <div className="countdown-number">{Math.max(1, Math.ceil(hud.phaseTimer))}</div>
+          {hud.venueName && <div className="match-venue">{hud.venueName}</div>}
+          <div className="countdown-number" key={Math.ceil(hud.phaseTimer)}>{Math.max(1, Math.ceil(hud.phaseTimer))}</div>
           <div className="countdown-attack-banner">
             {hud.half === 1
               ? 'YOU ATTACK RIGHT  ▶▶'
-              : '◀◀  YOU ATTACK LEFT (SIDES SWAPPED!)'}
+              : '◀◀  YOU ATTACK LEFT'}
           </div>
           <div className="countdown-sub">
-            {hud.venueName ? `🏟 ${hud.venueName} · ` : ''}
-            Your team has blue triangles (▼) · You are gold (▼)
+            <span className="marker-you">▼</span> You
+            <span className="marker-team">▼</span> Teammates
           </div>
         </div>
       )}
@@ -421,16 +402,23 @@ export const MatchHud: React.FC<MatchHudProps> = ({
             );
           })()
         ) : (
-          <div className="banner-center goal-banner">
-            <div className="banner-kicker">GOAL!</div>
-            <div className="banner-sub">{hud.lastScorerName ?? 'Goal scored'}</div>
+          <div className="match-call goal-banner" role="status">
+            <div className="match-call-title">GOAL!</div>
+            <div className="match-call-sub">
+              <ClubShield color={awayGoal ? awayColor : homeColor} away={awayGoal} />
+              {awayGoal ? awayShort : homeShort} · {hud.lastScorerName ?? 'Goal scored'}
+            </div>
           </div>
         ))}
 
       {hud.phase === 'halftime' && (
-        <div className="banner-center">
-          <div className="banner-kicker">HALF TIME</div>
-          <div className="banner-sub">Second half starting...</div>
+        <div className="match-call" role="status">
+          <div className="match-call-title">HALF TIME</div>
+          <div className="match-call-sub">
+            <ClubShield color={homeColor} />
+            {homeShort} {hud.homeScore} – {hud.awayScore} {awayShort}
+            <ClubShield color={awayColor} away />
+          </div>
         </div>
       )}
 
@@ -452,10 +440,10 @@ export const MatchHud: React.FC<MatchHudProps> = ({
         </div>
       )}
 
-      {!showTouchControls && hud.phase === 'playing' && !hud.userSubbedOff && (
+      {!replaying && !showTouchControls && hud.phase === 'playing' && !hud.userSubbedOff && (
         <div className={`desktop-action-pill ${hud.isShooting ? 'shooting' : ''}`}>
           <span className="keycap">SPACE</span>
-          <span className="action-text">{hud.actionLabel}</span>
+          <span className="action-text">{hud.isShooting ? 'Release' : hud.actionLabel}</span>
         </div>
       )}
     </div>
