@@ -1,0 +1,362 @@
+/* The same container units work for a landscape phone, a rotated game shell and a monitor. */
+.coach-layer, .dojo-screen {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  color: #fff;
+  pointer-events: none;
+  container: academy / size;
+  --sport: 'Russo One', 'Arial Black', system-ui, sans-serif;
+  --gold: #ffdf29;
+  --aqua: #2bffe3;
+  --ink: #060b21;
+  --accent: var(--gold);
+}
+.coach-layer.success, .coach-layer.release { --accent: var(--aqua); }
+.coach-layer.retry { --accent: #ff9663; }
+.coach-card {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: .8em;
+  bottom: max(4cqh, 14px, env(safe-area-inset-bottom));
+  left: 50%;
+  width: min(36em, 82cqw);
+  min-height: 6.75em;
+  padding: .75em 1.1em .75em 6.8em;
+  border: .18em solid var(--accent);
+  border-radius: .5em .24em .65em .24em;
+  background:
+    linear-gradient(110deg, #10245d 0%, #0b1635 66%, #08102bcc 67%),
+    radial-gradient(#2bffe3 1px, #060b21 1.5px) 0 0/5px 5px;
+  font: 800 clamp(14px, 1.2cqw, 20px)/1.15 'Chakra Petch', system-ui, sans-serif;
+  transform: translateX(-50%);
+  box-shadow: 0 0 0 .18em var(--ink), 0 .36em 0 .16em var(--ink), 0 .8em 2em #02071c73;
+  animation: coach-arrive .22s ease-out;
+}
+.coach-face {
+  position: absolute;
+  inset: -.6em auto -.3em -.4em;
+  width: 7.2em;
+  background: var(--accent);
+  clip-path: polygon(2% 0,100% 0, 85% 100%,0 100%);
+}
+.coach-face img { width: 100%; height: 100%; object-fit: cover; clip-path: polygon(5% 3%,96% 3%,82% 97%,3% 97%); }
+.coach-tip { flex: 1; display: grid; gap: .25em; }
+.coach-tip small, .dojo-heading small, .gift-copy small {
+  color: var(--aqua); font: 900 .75em/1 var(--sport); letter-spacing: .1em;
+}
+.coach-tip strong {
+  text-transform: uppercase;
+  font: italic 900 1.5em/1.03 var(--sport);
+  color: var(--accent);
+  text-shadow: .08em .08em var(--ink);
+}
+.coach-tip span { text-wrap: pretty; }
+.coach-card button {
+  pointer-events: auto;
+  touch-action: manipulation;
+  position: absolute;
+  top: -2.3em;
+  right: .3em;
+  padding: .55em .9em;
+  color: white;
+  font: bold .83em/1 var(--sport);
+  background: #09132beb;
+  border: 1px solid #b5d7ff;
+  border-radius: .4em .4em 0 0;
+  cursor: pointer;
+}
+.coach-card button:hover { color: var(--gold); }
+.dojo-keys { display: flex; align-items: center; gap: .22em; }
+.dojo-keys kbd {
+  display: grid;
+  place-items: center;
+  min-width: 2em;
+  height: 2.2em;
+  padding: 0 .35em;
+  color: var(--ink);
+  background: #fff;
+  font: 900 1em/1 var(--sport);
+  border-radius: .38em;
+  box-shadow: 0 .25em #8794c5, 0 .35em #030517;
+  animation: dojo-tap 1.65s ease-in-out calc(var(--beat) * .24s) infinite;
+}
+.dojo-keys.hold kbd { animation: dojo-hold 1.15s ease-in-out infinite; }
+.dojo-keys.lift kbd { animation: none; background: var(--aqua); transform: translateY(-.32em); }
+.dojo-keys kbd:has(+ kbd) { font-size: .93em; }
+.dojo-energy { display: grid; justify-items: center; gap: .35em; color: var(--accent); font: 900 1.25em/1 var(--sport); }
+.dojo-energy small { color: white; font-size: .52em; }
+.dojo-tick { color: var(--aqua); font: 900 2.5em/1 var(--sport); animation: dojo-pop .28s ease-out; }
+.game-shell:has(.focus-recover) .striker-stamina,
+.game-shell:has(.focus-move, .focus-pass) .joystick-base:not(.active),
+.game-shell:has(.coach-layer:not(.focus-recover,.focus-move,.success)) .action-btn {
+  outline: 3px solid #ffdf29;
+  outline-offset: 3px;
+  animation: dojo-glow 1.3s ease-in-out infinite;
+}
+.game-shell:has(.coach-layer) .desktop-action-pill { display: none; }
+.game-shell:has(.coach-layer.release) .action-btn { background: #06795d; outline-color: #29ffbc; }
+.dojo-demo {
+  width: 4.8em; height: 4.5em;
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+}
+.dojo-pad { border: 2px dashed #b8caffb0; border-radius: 100%; width: 3.5em; height: 3.5em; background: #276afe55; }
+.dojo-finger {
+  width: 1.8em;
+  position: absolute;
+  left: calc(50% - .62em); top: 40%;
+  fill: white; stroke: #040725; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round;
+  filter: drop-shadow(0 .1em 0 var(--aqua));
+  animation: dojo-press 1.5s ease-in-out infinite;
+}
+.dojo-demo b { position: absolute; right: -.5em; bottom: -.05em; font: bold .8em var(--sport); color: var(--gold); }
+.dojo-demo.hold .dojo-finger { animation-name: dojo-hold; }
+.dojo-demo.lift .dojo-finger { animation-name: dojo-lift; }
+.gesture-run .dojo-finger { animation-name: dojo-run; }
+.gesture-pass .dojo-finger { animation-name: dojo-up; }
+.gesture-feint .dojo-finger { animation-name: dojo-feint; }
+.gesture-roulette .dojo-finger { animation-name: dojo-spin; }
+.gesture-burst .dojo-finger { animation-name: dojo-burst; }
+.gesture-croqueta .dojo-finger { animation-name: dojo-side; }
+.gesture-fake_shot .dojo-finger { animation-name: dojo-double; }
+@keyframes coach-arrive { from { transform: translate(-50%,32%) scale(.87); opacity: .4; } }
+@keyframes dojo-pop { from { transform: scale(.65) rotate(-10deg); } }
+@keyframes dojo-glow { 50% { box-shadow: 0 0 20px 4px #ffdf29aa; } }
+@keyframes dojo-tap { 6%,16% { transform: translateY(.21em); background: var(--gold); } }
+@keyframes dojo-hold { 12%,80% { transform: translateY(.18em) scale(.93); background: var(--gold); border-radius: .35em; } }
+@keyframes dojo-press { 20%,34% { transform: translateY(.35em) scale(.82); fill: var(--gold); } }
+@keyframes dojo-lift { 30%,85% { transform: translateY(-1.1em); fill: var(--aqua); } }
+@keyframes dojo-run { 5% { transform: translateX(-1em); } 55%,82% { transform: translateX(1em); } }
+@keyframes dojo-up { 28%,76% { transform: translateY(-1.5em); } }
+@keyframes dojo-feint { 25% { transform: translateX(-1.45em); } 55%,75% { transform: translateX(1.45em); } }
+@keyframes dojo-spin {
+  8% { transform: translateX(1.45em); }
+  28% { transform: translateY(-1.4em); }
+  48% { transform: translateX(-1.45em); }
+  68% { transform: translateY(1em); }
+}
+@keyframes dojo-burst {
+  22%,55% { transform: translateX(1.35em) scale(.86); fill: var(--gold); }
+  38%,74% { transform: translate(1.35em,-.65em); }
+}
+@keyframes dojo-side { 18%,50% { transform: translateY(-1.5em); } 34% { transform: translateY(0); } }
+@keyframes dojo-double { 14%,45% { transform: scale(.76); fill: var(--gold); } 30% { transform: scale(1); } }
+
+@container academy (height < 540px) or (width < 820px) {
+  .coach-card {
+    font-size: clamp(12px, 1.65cqw, 15px);
+    width: min(32em, 61cqw);
+    min-height: 5.5em;
+    padding: .45em .85em .45em 5.45em;
+    gap: .35em;
+    bottom: max(3.5cqh, 10px, env(safe-area-inset-bottom));
+  }
+  .coach-face { width: 5.7em; }
+  .coach-tip { gap: .12em; }
+  .coach-tip strong { font-size: 1.25em; }
+  .dojo-keys { font-size: .87em; }
+  .coach-card button { font-size: .9em; }
+}
+@container academy (width < 650px) {
+  .coach-card { width: 78cqw; }
+  .is-touch .coach-card { width: 62cqw; padding-left: 4.2em; }
+  .coach-face { width: 4.35em; }
+  .coach-tip strong { font-size: 1.12em; }
+  .dojo-demo { width: 3.6em; font-size: .9em; }
+  .dojo-energy { font-size: 1em; }
+}
+@container academy (aspect-ratio < 1.28) {
+  .coach-card, .is-touch .coach-card { width: min(92cqw, 35em); bottom: min(21cqh, 155px); }
+  .coach-card { font-size: clamp(12px, 3.35cqw, 16px); padding-left: 4.2em; }
+  .coach-face { width: 4.4em; }
+  .dojo-keys { font-size: .74em; }
+}
+
+.dojo-screen {
+  display: grid;
+  place-items: center;
+  background: #030924ba;
+  pointer-events: auto;
+  z-index: 6;
+}
+.dojo-screen button, .dojo-link { cursor: pointer; touch-action: manipulation; }
+.dojo-screen button:active, .dojo-link:active { transform: scale(.96); }
+.dojo-menu, .dojo-gift section {
+  width: min(92cqw, 520px);
+  max-height: 93cqh;
+  overflow-y: auto;
+  color: white;
+  background: linear-gradient(130deg,#132d60,#070d22 75%);
+  border: 3px solid var(--gold);
+  box-shadow: 0 0 0 4px #050b20, .45em .55em 0 0 #07132b;
+  border-radius: .6em;
+  padding: 1.2em;
+  animation: dojo-pop .28s ease-out;
+  font: 800 clamp(14px, 2.5cqh, 20px)/1.12 var(--sport);
+}
+.dojo-heading { display: flex; align-items: center; gap: 1em; }
+.dojo-heading img { width: 4em; border-radius: 50%; border: .15em solid var(--gold); }
+.dojo-heading h2 { margin: .15em 0 0; font-size: 1.5em; text-transform: uppercase; font-style: italic; }
+.dojo-drills { display: grid; gap: .45em; margin: .95em 0; }
+.dojo-drills button, .dojo-link, .dojo-score {
+  border: 2px solid #5876af;
+  border-radius: .42em;
+  color: white;
+  display: flex;
+  align-items: center;
+  gap: 1em;
+  background: linear-gradient(115deg,#183974,#0e1c3f);
+  padding: .7em;
+  font: inherit;
+}
+.dojo-drills button b { color: var(--gold); width: 1.5em; }
+.dojo-drills button.earned b, .dojo-drills button span { color: var(--aqua); }
+.dojo-drills button span { margin-left: auto; }
+.dojo-review { display: flex; gap: .5em; margin: .6em 0 .8em; }
+.dojo-review button {
+  flex: 1; border: 1px solid #35e4e4; color: #9dffff; border-radius: .4em;
+  padding: .65em .3em; font: 800 .88em var(--sport); background: #124460;
+}
+.dojo-review button:hover { background: #195b7b; color: white; }
+.dojo-drills button:hover, .dojo-link:hover { border-color: #ffdf29; }
+.dojo-cta {
+  font: italic 900 1.1em/1 var(--sport);
+  text-transform: uppercase;
+  width: 100%;
+  background: linear-gradient(#ffed56,#ffbf08);
+  color: var(--ink);
+  padding: .9em .5em;
+  border-radius: .34em;
+  border: 2px solid var(--ink);
+  box-shadow: 0 .18em 0 #bc5c00;
+}
+.dojo-cta:hover { filter: brightness(1.15); }
+.dojo-score { gap: .45em; padding: .55em; text-transform: uppercase; border-color: #ffdf29; }
+.dojo-score b, .dojo-link strong { color: #30ffdb; }
+.dojo-link {
+  width: 100%; margin-bottom: 12px; text-align: left; padding: 4px 16px 4px 5px;
+  background: linear-gradient(106deg,#1f4488,#08182e 72%);
+  font: 800 13px 'Chakra Petch', sans-serif;
+}
+.dojo-link img { width: 54px; clip-path: polygon(0 0,100% 0,86% 100%,0 100%); }
+.dojo-link b, .dojo-link strong { display: block; font: italic 900 20px 'Russo One', sans-serif; text-transform: uppercase; }
+.dojo-link b { color: #ffdf29; }
+.dojo-link strong { margin-left: auto; }
+.dojo-gift {
+  background:
+    repeating-conic-gradient(from .6turn at 27% 50%, #19296744 0deg 2deg, transparent 3deg 10deg),
+    linear-gradient(45deg,#002343f0,#040616ed),var(--dojo-bg) center/cover;
+}
+.dojo-gift section {
+  display: grid;
+  grid-template-columns: 54% 46%;
+  align-items: stretch;
+  padding: 0;
+  width: min(92cqw, 1160px);
+  font-size: clamp(12px, min(1.85cqw, 4.05cqh), 23px);
+}
+.gift-art { position: relative; overflow: hidden; clip-path: polygon(0 0,100% 0,90% 100%,0 100%); }
+.gift-art img { display: block; width: 100%; height: 100%; object-fit: cover; animation: boot-reveal .56s ease-out; }
+@keyframes boot-reveal { from { filter: brightness(3); transform: scale(1.28); } }
+.gift-copy { padding: 1.9em 1.5em 1.2em .25em; align-self: center; }
+.gift-copy h1 {
+  font: italic 900 2.26em/.99 var(--sport); margin: .45em 0 0; text-transform: uppercase;
+  text-shadow: .06em .08em #000721;
+}
+.gift-copy em { color: var(--gold); font-size: 1.6em; }
+.gift-copy p { font: 700 1em/1.25 'Chakra Petch', system-ui, sans-serif; margin: .8em 0 1.1em; }
+.dojo-later { width: 100%; font: 700 .8em/1.2 'Chakra Petch', system-ui; color: #c9d9ff; background: none; border: 0; padding: 1.3em 0 .4em; }
+@container academy (height < 500px) {
+  .dojo-menu { width: min(88cqw, 610px); padding: .78em 1em; }
+  .dojo-heading img { width: 3.25em; }
+  .dojo-drills { grid-template-columns: repeat(2,1fr); margin: .62em 0; }
+  .dojo-drills button { padding: .6em; gap: .35em; }
+  .dojo-cta { padding: .7em; }
+  .gift-copy { padding-block: .75em; }
+  .gift-copy h1 { margin-top: .25em; font-size: 2em; }
+  .dojo-later { padding-top: 1em; }
+  .gift-copy p { margin: .65em 0 .8em; }
+}
+@container academy (height < 340px) {
+  .dojo-menu { font-size: 12px; }
+  .dojo-heading img { width: 2.8em; }
+  .dojo-drills button, .dojo-review button { padding-block: .42em; }
+}
+@container academy (aspect-ratio < 1.12) {
+  .dojo-gift section { width: min(89cqw, 53cqh); grid-template-columns: 1fr; font-size: clamp(14px, 2.4cqh, 20px); }
+  .gift-art { height: 32cqh; clip-path: polygon(0 0,100% 0,100% 92%,0 100%); }
+  .gift-copy { text-align: center; padding: .7em 1em 1em; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .coach-card, .gift-art img, .dojo-menu, .dojo-gift section, .dojo-finger, .dojo-keys kbd { animation: none; }
+}
+
+/* Keep help in the scrolling tab, leaving the full pitch and the menu controls accessible. */
+.career-coach, .career-playbook {
+  margin-bottom: 12px;
+  background: linear-gradient(105deg, #193d78 0%, #0d1c45 55%, #070e26 100%);
+  border: 2px solid #ffda21;
+  border-radius: 10px;
+  color: #fff;
+  box-shadow: 0 4px 0 #060a19;
+}
+.career-coach {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 8px;
+  flex-shrink: 0;
+}
+.career-coach img { width: 62px; clip-path: polygon(0 0,100% 0,85% 100%,0 100%); }
+.career-coach strong, .career-playbook summary {
+  color: #ffdf29;
+  font: italic 900 clamp(16px, 1.5vw, 23px)/1.05 'Russo One', system-ui;
+  text-transform: uppercase;
+}
+.career-coach p, .sponsor-locked {
+  color: #e0eeff;
+  font: 700 14px/1.3 'Chakra Petch', system-ui;
+  margin: 4px 0 0;
+}
+.career-coach button, .career-playbook button {
+  border: 0;
+  color: #fff;
+  background: transparent;
+  cursor: pointer;
+  padding: 8px;
+}
+.career-coach .coach-go {
+  flex: none;
+  margin-left: auto;
+  background: #ffe131;
+  color: #081332;
+  font: 900 15px 'Russo One', system-ui;
+  border-radius: 6px;
+  box-shadow: 0 3px #c67400;
+  padding: 11px 15px;
+}
+.career-coach .coach-close { font: bold 23px/1 system-ui; }
+.career-playbook { text-align: left; padding: 10px; }
+.career-playbook summary { cursor: pointer; font-size: 15px; line-height: 1.35; }
+.career-playbook button {
+  display: grid; gap: 4px; text-align: left; width: 100%;
+  font: 600 13px/1.3 system-ui; border-top: 1px solid #4d5f84; margin-top: 6px;
+}
+.career-playbook button b { color: #3bffe1; }
+.career-playbook button:hover { background: #fffaed15; }
+@media (max-width: 780px), (max-height: 500px) {
+  .career-coach { gap: 6px; padding: 6px; }
+  .career-coach p { font-size: 12px; }
+  .career-coach strong { font-size: 15px; }
+  .career-coach .coach-go { font-size: 13px; padding: 9px; }
+  .career-coach img { width: 46px; }
+}
+@media (max-width: 540px) {
+  .career-coach { display: grid; grid-template-columns: 44px 1fr 28px; }
+  .career-coach .coach-go { grid-column: 2; margin-left: 0; }
+  .career-coach .coach-close { grid-row: 1; grid-column: 3; padding: 0; min-height: 40px; }
+}

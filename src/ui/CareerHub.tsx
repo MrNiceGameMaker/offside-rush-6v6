@@ -12,9 +12,11 @@ import {
   sortStandings,
 } from '../career/careerEngine';
 import { getClub, LEAGUE_ORDER, SHOP_ITEMS } from '../career/clubs';
+import { TRICK_BOOTS_ID } from '../engine/constants';
 import { SHOP_CATEGORY_GROUPS } from '../career/lifestyleShop';
-import { getSponsorBrand, leagueIdToNumericTier, SPONSOR_BRANDS } from '../career/sponsors';
-import { CareerState, CupBracketMatch, LeagueId, ShopItem, UpgradeKey } from '../career/types';
+import { canSignSponsor, getSponsorBrand, sponsorsAvailable, SPONSOR_BRANDS } from '../career/sponsors';
+import { CareerState, CareerTip, CupBracketMatch, LeagueId, ShopItem, UpgradeKey } from '../career/types';
+import { CareerCoach, CareerPlaybook, type HubTab, nextTip, sponsorLock } from './CareerCoach';
 import {
   getAgeAttributeCap,
   getAttributeUpgradeCost,
@@ -31,6 +33,8 @@ interface CareerHubProps {
   onPlayNextMatch: () => void;
   onOpenTransfers: () => void;
   onUpgrade: (key: UpgradeKey) => void;
+  onPractice: () => void;
+  onDismissTip: (tip: CareerTip) => void;
   onBuyOrEquip: (itemId: string) => void;
   onReplyPost: (postId: string, replyId: string) => void;
   onSignSponsor: (brandId: string) => void;
@@ -44,8 +48,6 @@ interface CareerHubProps {
   onInstallApp?: () => void;
   onUpdateApp?: () => void;
 }
-
-type HubTab = 'home' | 'squad' | 'training' | 'feed' | 'shop' | 'profile';
 
 const TAB_BG_BY_ID: Record<HubTab, string> = {
   home: './assets/career-locker.jpg',
@@ -79,6 +81,8 @@ export const CareerHub: React.FC<CareerHubProps> = ({
   onPlayNextMatch,
   onOpenTransfers,
   onUpgrade,
+  onPractice,
+  onDismissTip,
   onBuyOrEquip,
   onReplyPost,
   onSignSponsor,
@@ -95,6 +99,15 @@ export const CareerHub: React.FC<CareerHubProps> = ({
   const [tab, setTab] = useState<HubTab>('home');
   const [shopGroupId, setShopGroupId] = useState<string>('gear');
   const [shopView, setShopView] = useState<'store' | 'crib'>('store');
+  const [hiddenTipTab, setHiddenTipTab] = useState<HubTab | null>(null);
+  const tip = hiddenTipTab === tab ? undefined : nextTip(career, tab);
+  const showTab = (destination: HubTab) => {
+    if (destination === 'shop') {
+      setShopView('store');
+      setShopGroupId('gear');
+    }
+    setTab(destination);
+  };
   const [revealedItem, setRevealedItem] = useState<ShopItem | null>(null);
   const [rightPanel, setRightPanel] = useState<'league' | 'cup' | 'ucl'>(() =>
     career.cupMatch?.active ? 'cup' : career.championsLeague?.active ? 'ucl' : 'league',
@@ -351,6 +364,8 @@ export const CareerHub: React.FC<CareerHubProps> = ({
 
       {/* Animated Tab Stage */}
       <div className="career-body aaa-hub-stage" key={tab}>
+        {tip && <CareerCoach career={career} tab={tab} tip={tip} navigate={showTab}
+          offers={onOpenTransfers} dismiss={() => { setHiddenTipTab(tab); onDismissTip(tip); }} />}
         {tab === 'home' && (
           <div className="aaa-matchday-layout">
             {/* Left Showcase: Live Recolored Anime Striker Card + Active Flex Status */}
@@ -1257,6 +1272,11 @@ export const CareerHub: React.FC<CareerHubProps> = ({
 
         {tab === 'training' && (
           <div className="career-card">
+            <button className="dojo-link" onClick={onPractice}>
+              <img src="./assets/academy-coach.webp" alt="" />
+              <span><b>Trick Lab</b>Practice with your coach</span>
+              <strong>{career.academy.medals.length}/5 ❯</strong>
+            </button>
             <div className="tab-visual-banner">
               <img src="./assets/menu-training.jpg" alt="" className="tab-banner-img" />
               <div className="tab-banner-scrim" />
@@ -1486,12 +1506,12 @@ export const CareerHub: React.FC<CareerHubProps> = ({
                     </div>
                   </div>
                 );
-              })() : (
+              })() : !sponsorsAvailable(career) ? (
+                <p className="sponsor-locked">🔒 {sponsorLock}</p>
+              ) : (
                 <div className="sponsors-offers-grid">
-                  {SPONSOR_BRANDS.slice(0, 6).map((b) => {
-                    const fansOk = career.followers >= b.minFollowers;
-                    const leagueOk = leagueIdToNumericTier(career.leagueId) <= b.minLeagueTier;
-                    const unlocked = fansOk && leagueOk;
+                  {SPONSOR_BRANDS.map((b) => {
+                    const unlocked = canSignSponsor(career, b);
                     return (
                       <div
                         key={b.id}
@@ -1684,6 +1704,7 @@ export const CareerHub: React.FC<CareerHubProps> = ({
 
                 <div className="shop-grid aaa-shop-grid">
                   {SHOP_ITEMS.filter((item) => {
+                    if (item.id === TRICK_BOOTS_ID && !career.ownedItemIds.includes(item.id)) return false;
                     const grp = SHOP_CATEGORY_GROUPS.find((g) => g.id === shopGroupId);
                     return grp ? grp.categories.includes(item.category) : true;
                   }).map((item) => {
@@ -1706,7 +1727,9 @@ export const CareerHub: React.FC<CareerHubProps> = ({
                       >
                         {equipped && <span className="aaa-equip-ribbon">ACTIVE ★</span>}
                         <div className="shop-item-head">
-                          {item.previewColor ? (
+                          {item.id === TRICK_BOOTS_ID ? (
+                            <img src="./assets/trick-master.webp" className="shop-swatch" alt="" />
+                          ) : item.previewColor ? (
                             <span
                               className="shop-swatch"
                               style={{ backgroundColor: item.previewColor }}
@@ -1779,6 +1802,7 @@ export const CareerHub: React.FC<CareerHubProps> = ({
         {tab === 'profile' && (
           <div className="aaa-dossier-layout">
             <div className="aaa-dossier-left">
+              <CareerPlaybook career={career} navigate={showTab} />
               <div className="aaa-hub-portrait-box">
                 <MangaPlayerPortrait
                   name={nameInput || career.profile.name}

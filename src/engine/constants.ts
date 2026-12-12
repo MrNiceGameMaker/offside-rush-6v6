@@ -368,3 +368,6 @@ export const AWAY_CLUB = {
   accent: '#fecaca',
   gkColor: '#0ea5e9',
 };
+
+export const TRICK_BOOTS = '#03f5db';
+export const TRICK_BOOTS_ID = 'boot_trick_master';

@@ -7,6 +7,7 @@ interface MobileControlsProps {
   rotated90: boolean;
   actionLabel: ControlState['actionLabel'];
   isShooting: boolean;
+  coachingHold?: boolean;
   shotPower: number;
   onMoveChange: (v: Vec2) => void;
   onActionChange: (action: TouchAction) => void;
@@ -39,6 +40,7 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
   rotated90,
   actionLabel,
   isShooting,
+  coachingHold,
   shotPower,
   onMoveChange,
   onActionChange,
@@ -228,7 +230,7 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
               />
             </svg>
           )}
-          <span>{isShooting ? 'Release' : actionLabel}</span>
+          <span>{coachingHold ? 'Hold' : isShooting ? 'Release' : actionLabel}</span>
         </span>
       </button>
     </div>

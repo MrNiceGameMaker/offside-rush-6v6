@@ -29,6 +29,8 @@ import {
 } from './career/clubs';
 import { nationalTeamToClubInfo, resolveNationalTeam } from './career/tournaments';
 import { CareerState, ClubInfo, PlayerProfile, UpgradeKey } from './career/types';
+import { resumeLesson, selectDrill, skipLesson, startDreamGuide, startLeagueGuide, startPractice } from './engine/academy';
+import { CoachHud, TrickGift } from './ui/Academy';
 import { createMaraPeleAttributes, getUserOverallRating } from './engine/attributes';
 import { SoundEngine } from './engine/audio';
 import { DEFAULT_PASS_HOLD_THRESHOLD_MS, FIXED_DT, HOME_CLUB } from './engine/constants';
@@ -69,10 +71,12 @@ type AppScreen =
   | 'marapele_press'
   | 'character_creator'
   | 'debut_newspaper'
+  | 'trick_gift'
   | 'career'
   | 'match';
 
 type MatchContext =
+  | 'academy'
   | 'marapele_finale'
   | 'career_league'
   | 'career_cup'
@@ -90,6 +94,8 @@ function getMatchCrowdSize(
   const venueCrowd = LEAGUE_CROWD_SIZE[venueLeague] ?? LEAGUE_CROWD_SIZE.div3;
 
   switch (context) {
+    case 'academy':
+      return 0.05;
     case 'marapele_finale':
       return 1;
     case 'career_cup':
@@ -140,6 +146,7 @@ function loadActiveMatch(): SavedActiveMatch | null {
     if (!raw) return null;
     const parsed = JSON.parse(raw) as SavedActiveMatch;
     if (!parsed?.state?.players || parsed.state.phase === 'fulltime') return null;
+    resumeLesson(parsed.state);
     return parsed;
   } catch {
     return null;
@@ -230,6 +237,7 @@ function buildFarewellDreamMatchConfig(
     userAttrs: createMaraPeleAttributes(),
     userProfile: {
       name: profile.name,
+      nationality: profile.nationality,
       number: profile.number,
       bootColor: profile.bootColor,
       hairColor: profile.hairColor,
@@ -346,8 +354,12 @@ function detectTouchDevice(): boolean {
 
 function snapshotHud(state: MatchState): HudSnapshot {
   const player = getUserPlayer(state);
+  const lesson = state.coach?.lesson;
+  const cue = lesson === 'pass' ? 'Pass' : lesson === 'call' ? 'Call' : lesson === 'bicycle' ? 'Bicycle'
+    : lesson === 'header' ? 'Header' : lesson === 'shoot' ? 'Shoot' : lesson === 'tackle' ? 'Tackle' : null;
   return {
     mode: state.config.mode,
+    coach: state.coach ? { ...state.coach } : undefined,
     userTier: state.config.userTier,
     homeTier: state.config.homeTier,
     opponentTier: state.config.opponentTier,
@@ -358,9 +370,9 @@ function snapshotHud(state: MatchState): HudSnapshot {
     addedTimeSec: state.addedTimeSec,
     homeScore: state.stats.homeScore,
     awayScore: state.stats.awayScore,
-    actionLabel: state.controls.actionLabel,
-    isShooting: state.controls.shotMeter.active,
-    shotPower: state.controls.shotMeter.power,
+    actionLabel: cue ?? state.controls.actionLabel,
+    isShooting: state.controls.shotMeter.active || state.controls.aerialQte.active,
+    shotPower: state.controls.aerialQte.active ? state.controls.aerialQte.cursor : state.controls.shotMeter.power,
     userRating: state.stats.userRating,
     userStamina: player.stamina,
     striker: {
@@ -394,15 +406,22 @@ export const App: React.FC = () => {
   }
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const stateRef = useRef<MatchState>(savedMatchInit.current?.state ?? createMatchState('trial'));
-  const soundRef = useRef<SoundEngine>(new SoundEngine());
+  const [initialMatch] = useState(() => savedMatchInit.current?.state ?? createMatchState('trial'));
+  const stateRef = useRef<MatchState>(initialMatch);
+  const [soundEngine] = useState(() => new SoundEngine());
+  const soundRef = useRef(soundEngine);
 
   const keysRef = useRef<Set<string>>(new Set());
   const touchMoveRef = useRef<Vec2>({ x: 0, y: 0 });
-  const touchActionRef = useRef({ down: false, pendingPress: false });
+  const touchActionRef = useRef({ down: false, edges: [] as boolean[] });
 
   const [career, setCareer] = useState<CareerState | null>(() => loadCareer());
-  const [draftProfile, setDraftProfile] = useState<PlayerProfile | null>(null);
+  const [draftProfile, setDraftProfile] = useState<PlayerProfile | null>(() => {
+    const saved = savedMatchInit.current;
+    const profile = saved?.state.config.userProfile;
+    if (saved?.context !== 'marapele_finale' || !profile) return null;
+    return { ...profile, age: 16, nationality: profile.nationality ?? 'Brazil', skinTone: profile.skinTone ?? '#e9b580' };
+  });
   const careerRef = useRef<CareerState | null>(career);
   careerRef.current = career;
   const [screen, setScreen] = useState<AppScreen>(() =>
@@ -478,11 +497,7 @@ export const App: React.FC = () => {
     const nextState = createMatchState('trial', buildFarewellDreamMatchConfig(prof, holdThresholdMs));
     nextState.phase = 'countdown';
     nextState.phaseTimer = 3.0;
-    nextState.trialPrompt = {
-      step: 'move_and_call',
-      visible: true,
-      text: `You are ${prof.name} (200/200 OVR)! Score & lift the World Cup!`,
-    };
+    startDreamGuide(nextState);
     matchContextRef.current = 'marapele_finale';
     careerAppliedRef.current = false;
     stateRef.current = nextState;
@@ -515,6 +530,9 @@ export const App: React.FC = () => {
         : isCl
           ? 'career_cl'
           : 'career_league';
+      if (ctxType === 'career_league') {
+        startLeagueGuide(nextState, c.academy.learned, c.season === 1 && c.seasonStats.appearances === 0);
+      }
       matchContextRef.current = ctxType;
       careerAppliedRef.current = false;
       stateRef.current = nextState;
@@ -547,9 +565,54 @@ export const App: React.FC = () => {
     [holdThresholdMs],
   );
 
+  const enterAcademy = useCallback((mode: 'menu' | 'course' | 'later' | 'dream' | 'league') => {
+    const player = careerRef.current;
+    if (!player) return;
+    if (player.academy.giftPending) {
+      commitCareer({ ...player, academy: { ...player.academy, giftPending: false } });
+    }
+    if (mode === 'later') {
+      setScreen('career');
+      return;
+    }
+    const match = mode === 'dream'
+      ? createMatchState('trial', buildFarewellDreamMatchConfig(player.profile, holdThresholdMs))
+      : createMatchState('full', {
+        passHoldThresholdMs: holdThresholdMs,
+        userAttrs: { ...player.attributes },
+        userProfile: { ...player.profile },
+        homeClub: toClubVisual(getClub(player.clubId)),
+      });
+    match.phase = 'playing';
+    if (mode === 'dream') startDreamGuide(match);
+    else if (mode === 'league') startLeagueGuide(match, [], true);
+    else startPractice(match, player.academy.medals, mode === 'menu');
+    matchContextRef.current = 'academy';
+    stateRef.current = match;
+    setFinalStats(null);
+    setHud(snapshotHud(match));
+    setPaused(false);
+    setCalibrationOpen(false);
+    saveActiveMatch('academy', match);
+    setScreen('match');
+  }, [commitCareer, holdThresholdMs]);
+
+  const exitPractice = () => {
+    const coach = stateRef.current.coach;
+    if (!career || coach?.mode !== 'practice') return;
+    clearActiveMatch();
+    setScreen('career');
+  };
+
+  const changeLesson = (change: (match: MatchState) => void) => {
+    change(stateRef.current);
+    setHud(snapshotHud(stateRef.current));
+    saveActiveMatch(matchContextRef.current, stateRef.current);
+  };
+
   const handleOpenCareer = useCallback(() => {
     if (career) {
-      setScreen('career');
+      setScreen(career.academy.giftPending ? 'trick_gift' : 'career');
     } else {
       // Brand new player -> start directly in the Manga Character Creator!
       setScreen('character_creator');
@@ -587,18 +650,20 @@ export const App: React.FC = () => {
       setScreen('marapele_press');
       return;
     }
+    if (matchContextRef.current === 'academy') return;
     if (career) {
       try {
         const ctx = matchContextRef.current;
-        commitCareer(
-          ctx === 'career_cup'
-            ? completeCupMatch(career, finalStats)
-            : ctx === 'career_cl'
-              ? completeChampionsLeagueMatch(career, finalStats)
-              : ctx === 'career_intl'
-                ? completeInternationalMatch(career, finalStats)
-                : completeLeagueMatch(career, finalStats),
-        );
+        const result = ctx === 'career_cup'
+          ? completeCupMatch(career, finalStats)
+          : ctx === 'career_cl'
+            ? completeChampionsLeagueMatch(career, finalStats)
+            : ctx === 'career_intl'
+              ? completeInternationalMatch(career, finalStats)
+              : completeLeagueMatch(career, finalStats);
+        const coach = stateRef.current.coach;
+        if (coach?.mode === 'league') result.academy.learned = coach.learned;
+        commitCareer(result);
       } catch (err) {
         console.error('Failed to commit career match result:', err);
       }
@@ -606,6 +671,7 @@ export const App: React.FC = () => {
   }, [finalStats, career, commitCareer]);
 
   const handleTogglePause = useCallback(() => {
+    if (!paused) resumeLesson(stateRef.current);
     setPaused((prev) => {
       const next = !prev;
       if (next && stateRef.current.phase !== 'fulltime') {
@@ -613,7 +679,7 @@ export const App: React.FC = () => {
       }
       return next;
     });
-  }, []);
+  }, [paused]);
 
   // Persist active match immediately on browser Refresh / tab close!
   useEffect(() => {
@@ -623,7 +689,11 @@ export const App: React.FC = () => {
       }
     };
     window.addEventListener('beforeunload', onBeforeUnload);
-    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+    window.addEventListener('pagehide', onBeforeUnload);
+    return () => {
+      window.removeEventListener('beforeunload', onBeforeUnload);
+      window.removeEventListener('pagehide', onBeforeUnload);
+    };
   }, [screen]);
 
   const handleChangeThreshold = useCallback((ms: number) => {
@@ -686,20 +756,30 @@ export const App: React.FC = () => {
 
   const handleTouchAction = useCallback((action: TouchAction) => {
     const touch = touchActionRef.current;
-    if (action === 'press') touch.pendingPress = true;
     if (action === 'cancel') {
-      if ((touch.down || touch.pendingPress) && !keysRef.current.has('Space')) {
+      if ((touch.down || touch.edges.length) && !keysRef.current.has('Space')) {
         // An interrupted touch should discard a charge instead of releasing a shot.
-        stateRef.current.controls.isHoldingBallAction = false;
+        const match = stateRef.current;
+        match.controls.isHoldingBallAction = false;
+        if (match.controls.aerialQte.active) {
+          match.controls.aerialQte.active = false;
+          const user = getUserPlayer(match);
+          user.aerialMove = 'none';
+          user.aerialTimer = 0;
+        }
+        resumeLesson(match);
       }
-      touch.pendingPress = false;
-    }
+      touch.edges.length = 0;
+    } else if (touch.down !== (action === 'press')) touch.edges.push(action === 'press');
     touch.down = action === 'press';
   }, []);
 
   const handleQuickBurst = useCallback((dir: Vec2) => {
     const state = stateRef.current;
     if (state.phase !== 'playing') return;
+    const guide = state.coach;
+    if ((guide?.lesson || guide?.mode === 'practice') &&
+        (guide.lesson !== 'burst' || guide.waitForNeutral || guide.phase !== 'trying')) return;
     const user = getUserPlayer(state);
     triggerUserBurst(state, user, dir);
   }, []);
@@ -832,13 +912,7 @@ export const App: React.FC = () => {
         return;
       }
       if (e.code === 'Escape' || e.code === 'KeyP') {
-        setPaused((prev) => {
-          const next = !prev;
-          if (next && stateRef.current.phase !== 'fulltime') {
-            saveActiveMatch(matchContextRef.current, stateRef.current);
-          }
-          return next;
-        });
+        if (!e.repeat && screen === 'match') handleTogglePause();
         return;
       }
       if (
@@ -858,6 +932,7 @@ export const App: React.FC = () => {
     };
 
     const onBlur = () => {
+      if (keysRef.current.has('Space')) resumeLesson(stateRef.current);
       keysRef.current.clear();
       handleTouchAction('cancel');
       touchMoveRef.current = { x: 0, y: 0 };
@@ -871,7 +946,7 @@ export const App: React.FC = () => {
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', onBlur);
     };
-  }, [handleTouchAction]);
+  }, [handleTouchAction, handleTogglePause, screen]);
 
   useEffect(() => {
     let rafId = 0;
@@ -892,10 +967,9 @@ export const App: React.FC = () => {
       const tMove = touchMoveRef.current;
       const useTouchMove = Math.hypot(tMove.x, tMove.y) > 0.05;
       const move: Vec2 = useTouchMove ? tMove : { x: kx, y: ky };
-      // Deliver a tap even if both pointer events landed between simulation steps.
+      // Deliver each press and release, even a full double-tap between frames.
       const touch = touchActionRef.current;
-      const actionDown = keys.has('Space') || touch.down || touch.pendingPress;
-      touch.pendingPress = false;
+      const actionDown = (touch.edges.shift() ?? touch.down) || keys.has('Space');
 
       return { move, actionDown };
     };
@@ -930,7 +1004,33 @@ export const App: React.FC = () => {
           accumulator += dt * simMult;
           while (accumulator >= FIXED_DT) {
             const prevPhase = state.phase;
-            stepMatch(state, readInput(), FIXED_DT);
+            const prevLesson = state.coach?.lesson;
+            const medals = state.coach?.medals;
+            const inLab = matchContextRef.current === 'academy';
+            const reviewing = inLab && state.coach?.mode !== 'practice';
+            const input = readInput();
+            if (reviewing && !prevLesson) input.actionDown = false;
+            stepMatch(state, input, FIXED_DT);
+            if (inLab) {
+              // A replayed tutorial has no fixture, rewards or effect on career stats.
+              if (state.phase === 'fulltime' || (reviewing && state.phase === 'playing' &&
+                  !state.coach?.lesson && !state.ball.guaranteedGoalShot)) {
+                enterAcademy('menu');
+                accumulator = 0;
+                rafId = requestAnimationFrame(frame);
+                return;
+              }
+              const player = careerRef.current;
+              if (player && state.coach?.mode === 'practice' && medals !== state.coach.medals) {
+                commitCareer({ ...player, academy: { ...player.academy, medals: state.coach.medals } });
+                saveActiveMatch('academy', state);
+              }
+            }
+            if (prevLesson !== state.coach?.lesson) {
+              saveActiveMatch(matchContextRef.current, state);
+              setHud(snapshotHud(state));
+              lastAutoSave = now;
+            }
             if (state.events.length > 0) {
               soundRef.current.playEvents(state.events, state.phase);
             }
@@ -995,7 +1095,7 @@ export const App: React.FC = () => {
 
     rafId = requestAnimationFrame(frame);
     return () => cancelAnimationFrame(rafId);
-  }, [screen, paused, goalReplay]);
+  }, [screen, paused, goalReplay, enterAcademy, commitCareer]);
 
   const noopTier = useCallback(() => {}, []);
 
@@ -1032,11 +1132,13 @@ export const App: React.FC = () => {
             onSkipToFulltime={handleSkipToFulltime}
           />
 
-          {showTouchControls && hud.phase === 'playing' && !paused && !isReplaying && !hud.userSubbedOff && (
+          {showTouchControls && hud.phase === 'playing' && !paused && !isReplaying && !hud.userSubbedOff &&
+            !(hud.coach?.mode === 'practice' && !hud.coach.lesson) && (
             <MobileControls
               key={forceCssLandscape ? 'rotated' : 'upright'}
               rotated90={forceCssLandscape}
               actionLabel={hud.actionLabel}
+              coachingHold={hud.coach?.phase === 'trying' && hud.isShooting}
               isShooting={hud.isShooting}
               shotPower={hud.shotPower}
               onMoveChange={handleTouchMove}
@@ -1044,9 +1146,19 @@ export const App: React.FC = () => {
               onQuickBurst={handleQuickBurst}
             />
           )}
+          {hud.coach && hud.phase === 'playing' && !paused && !isReplaying && !calibrationOpen && (
+            <CoachHud coach={hud.coach} touch={showTouchControls} stamina={hud.userStamina}
+              onSkip={() => matchContextRef.current === 'academy' && hud.coach?.mode !== 'practice'
+                ? enterAcademy('menu') : changeLesson(skipLesson)}
+              onExit={exitPractice} onReview={enterAcademy}
+              onDrill={(drill) => changeLesson(match => selectDrill(match, drill))} />
+          )}
         </>
       )}
 
+      {screen === 'trick_gift' && career && (
+        <TrickGift onTrain={() => enterAcademy('course')} onLater={() => enterAcademy('later')} />
+      )}
       {screen === 'title' && (
         <TitleScreen
           hasCareerSave={Boolean(career)}
@@ -1094,6 +1206,10 @@ export const App: React.FC = () => {
 
       {screen === 'career' && career && (
         <CareerHub
+          onPractice={() => enterAcademy('menu')}
+          onDismissTip={tip => commitCareer({
+            ...career, academy: { ...career.academy, tips: [...career.academy.tips, tip] },
+          })}
           career={career}
           onPlayNextMatch={() => startLeagueMatch(career)}
           onOpenTransfers={() => setTransferOpen(true)}
@@ -1204,7 +1320,7 @@ export const App: React.FC = () => {
             mvpAward={career.lastMatchReward?.mvpAward}
             lastMatchReward={career.lastMatchReward}
             careerContinue={() => {
-              setScreen('career');
+              setScreen(career.academy.giftPending ? 'trick_gift' : 'career');
               if (career.pendingTransfers) {
                 setTransferOpen(true);
               }

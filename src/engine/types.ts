@@ -36,6 +36,22 @@ export type MatchMode = 'trial' | 'full';
 
 export type TrickType = 'none' | 'burst' | 'feint' | 'roulette' | 'croqueta' | 'fake_shot';
 
+export type Drill = Exclude<TrickType, 'none'>;
+export type Lesson = 'run' | 'call' | 'shoot' | 'pass' | 'tackle' | 'recover' | 'header' | 'bicycle' | Drill;
+
+/** Plain match data so the same drill can resume after a refresh. */
+export interface CoachState {
+  mode: 'dream' | 'league' | 'practice';
+  lesson: Lesson | null;
+  phase: 'prompt' | 'trying' | 'release' | 'success' | 'retry' | 'menu' | 'complete';
+  elapsed: number;
+  attempts: number;
+  learned: Lesson[];
+  medals: Drill[];
+  targetId?: string;
+  waitForNeutral?: boolean;
+}
+
 export interface TrickState {
   active: TrickType;
   timer: number;
@@ -267,7 +283,7 @@ export interface ControlState {
   /** Label shown on action button / HUD */
   actionLabel: 'Pass' | 'Quick Shot' | 'Shoot' | 'Call' | 'Tackle' | 'Header' | 'Bicycle' | 'Action';
   /** Recent discrete 8-way direction history for trick gesture detection */
-  dirHistory: Array<{ dir: Vec2; timeMs: number }>;
+  dirHistory: Array<{ dir: Vec2; timeMs: number; facing?: Vec2 }>;
   lastMoveActive: boolean;
   lastMoveDir: Vec2;
   /** Per-axis tap tracking so double-tapping one key while holding the other triggers diagonal Burst */
@@ -290,7 +306,6 @@ export interface ControlState {
     cursor: number;
     cursorDir: 1 | -1;
     aimAngleOffset: number;
-    waitRelease: boolean;
   };
 }
 
@@ -395,6 +410,7 @@ export interface MatchClubVisual {
 
 export interface MatchUserProfileOverride {
   name: string;
+  nationality?: string;
   number: number;
   bootColor: string;
   hairColor: string;
@@ -449,6 +465,7 @@ export interface TrialPromptState {
 }
 
 export interface MatchState {
+  coach?: CoachState;
   config: MatchConfig;
   phase: MatchPhase;
   half: 1 | 2;

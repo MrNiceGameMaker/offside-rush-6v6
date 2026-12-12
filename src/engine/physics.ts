@@ -212,7 +212,7 @@ export function updatePlayerTimersAndTackles(state: MatchState, dt: number): voi
         ballOwner.trick.active === 'roulette' &&
         ballOwner.trick.timer > minRouletteTimer;
       const canStealFromOpp = ballOwner !== null && ballOwner.team !== p.team && !ownerEvading;
-      const canClaimLoose = ballOwner === null && ball.z < 1.15;
+      const canClaimLoose = ballOwner === null && ball.z < 1.15 && !ball.guaranteedGoalShot;
 
       const tackleReach = p.role === 'GK' ? TACKLE_REACH + 0.45 : TACKLE_REACH;
       if (dBall <= tackleReach && (canStealFromOpp || canClaimLoose)) {

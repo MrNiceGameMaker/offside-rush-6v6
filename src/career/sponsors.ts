@@ -1,3 +1,14 @@
+import type { CareerState } from './types';
+
+export function sponsorsAvailable(career: CareerState): boolean {
+  return career.season > 1 || career.currentRound > 14 || Boolean(career.sponsorBreakthrough);
+}
+
+export function canSignSponsor(career: CareerState, brand: SponsorBrand): boolean {
+  return sponsorsAvailable(career) && !career.activeSponsor &&
+    career.followers >= brand.minFollowers && leagueIdToNumericTier(career.leagueId) <= brand.minLeagueTier;
+}
+
 export interface SponsorBrand {
   id: string;
   name: string;

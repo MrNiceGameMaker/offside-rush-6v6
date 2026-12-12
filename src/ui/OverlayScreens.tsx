@@ -122,8 +122,8 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
           <div className="hero-ctrl-chip">
             <span>🤸</span>
             <div>
-              <strong>Aerial QTE</strong>
-              <small>Header / Bicycle</small>
+              <strong>Header / Bicycle</strong>
+              <small>Hold · Release on green</small>
             </div>
           </div>
         </div>

@@ -1,11 +1,12 @@
 import React from 'react';
 import { getOpponentTierProfile, HOME_CLUB, OPPONENT_TIERS } from '../engine/constants';
-import { ControlState, MatchMode, MatchPhase, OpponentTier } from '../engine/types';
+import { CoachState, ControlState, MatchMode, MatchPhase, OpponentTier } from '../engine/types';
 
 import { ClubShield, MatchButton, Striker, StrikerPanel } from './MatchStatus';
 import './match.css';
 
 export interface HudSnapshot {
+  coach?: CoachState;
   striker: Striker;
   mode: MatchMode;
   userTier: OpponentTier;
@@ -113,7 +114,9 @@ export const MatchHud: React.FC<MatchHudProps> = ({
   return (
     <div className="hud-layer">
       <div className={showTouchControls ? 'hud-top touch' : 'hud-top'}>
-        <div className="scoreboard">
+        {hud.coach?.mode === 'practice' ? (
+          <div className="dojo-score">⚡ Trick Lab <b>{hud.coach.medals.length}/5</b></div>
+        ) : <div className="scoreboard">
           <div className="direction-tag" title="Attack Direction">
             {hud.half === 1 ? 'ATTACK  ❯❯' : '❮❮  ATTACK'}
           </div>
@@ -149,7 +152,7 @@ export const MatchHud: React.FC<MatchHudProps> = ({
             <span>{awayShort}</span>
             <ClubShield color={awayColor} away />
           </div>
-        </div>
+        </div>}
 
         {!hud.userSubbedOff && !replaying && (
           <StrikerPanel striker={hud.striker} stamina={hud.userStamina} rating={hud.userRating}

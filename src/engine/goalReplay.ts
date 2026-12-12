@@ -68,11 +68,17 @@ export class GoalReplay {
 
   /** Returns true when a live step scores a goal eligible for playback. */
   public recordStep(state: MatchState, previousPhase: MatchPhase): boolean {
+    if (state.coach?.mode === 'practice') return false;
+    if (state.coach?.lesson && this.frames[this.frames.length - 1]?.simTimeMs === state.simTimeMs) {
+      return false;
+    }
     const qualifyingGoal =
       previousPhase === 'playing' &&
       state.phase === 'goal_scored' &&
       state.lastGoalByUser &&
-      (state.lastGoalKind === 'clutch_winner' || state.ball.lastShotKind === 'bicycle');
+      (state.lastGoalKind === 'clutch_winner' ||
+        state.ball.lastShotKind === 'bicycle' ||
+        (state.config.mode === 'trial' && state.lastGoalCount === 7));
 
     if (state.phase === 'playing' && !state.stats.userSubbedOff) {
       this.append(state);

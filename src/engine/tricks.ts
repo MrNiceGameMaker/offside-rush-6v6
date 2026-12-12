@@ -230,6 +230,7 @@ export function executeFakeShot(
   state.ball.pickupCooldown = 0;
   state.ball.passTargetId = null;
   state.ball.isPowerShot = false;
+  state.ball.guaranteedGoalShot = false;
   state.ball.z = 0;
   state.ball.vz = 0;
   state.ball.pos = {
@@ -376,18 +377,21 @@ export function updateUserTricks(
   let newGestureEvent = false;
   if (moveActive) {
     if (!ctrl.lastMoveActive) {
-      ctrl.dirHistory.push({ dir: currDir, timeMs: now });
+      ctrl.dirHistory.push({ dir: currDir, timeMs: now, facing: user.facing });
       newGestureEvent = true;
     } else {
       const lastEntry = ctrl.dirHistory[ctrl.dirHistory.length - 1];
-      const dAngle = dot(currDir, ctrl.lastMoveDir);
+      // A smooth stick circle turns a little per frame. Compare to the last recorded
+      // direction to catch the same quarter turns as keyboard presses.
+      const dAngle = dot(currDir, lastEntry?.dir ?? ctrl.lastMoveDir);
       // Keyboard diagonal chord stabilization: if a 2nd key joins within 75ms of a fresh tap
       // (e.g. D then W+D), refine that tap's direction to the true diagonal!
-      if (lastEntry && now - lastEntry.timeMs <= 75 && dAngle < 0.96 && dAngle > 0.45) {
+      if (lastEntry && now - lastEntry.timeMs <= 75 && dAngle < 0.96 && dAngle > 0.45 &&
+          Math.abs(currDir.x) === Math.abs(currDir.y)) {
         lastEntry.dir = currDir;
         newGestureEvent = true;
       } else if (dAngle < 0.45) {
-        ctrl.dirHistory.push({ dir: currDir, timeMs: now });
+        ctrl.dirHistory.push({ dir: currDir, timeMs: now, facing: user.facing });
         newGestureEvent = true;
       }
     }
@@ -450,7 +454,7 @@ export function updateUserTricks(
     const prev = hist[n - 2];
     const curr = hist[n - 1];
     if (curr.timeMs - prev.timeMs <= 320 && dot(prev.dir, curr.dir) > 0.78) {
-      const perpToFacing = Math.abs(dot(curr.dir, normalize(user.facing))) < 0.42;
+      const perpToFacing = Math.abs(dot(curr.dir, normalize(prev.facing ?? user.facing))) < 0.42;
       if (hasBall && perpToFacing) {
         startTrick(state, user, 'croqueta', curr.dir, 0.3, 2.2, 'CROQUETA!', '#a78bfa');
       } else {

@@ -20,7 +20,7 @@ function timingMeter(
   const cursor = qte.active ? qte.cursor : meter.cursor;
   const length = clamp(p.ppm * 6.4, 104, 166);
   const h = clamp(p.ppm * 0.75, 13, 18);
-  const label = qte.active ? (qte.kind === 'bicycle' ? 'TAP • BICYCLE' : 'TAP • HEADER') : 'RELEASE';
+  const label = state.coach?.phase === 'trying' ? 'HOLD' : 'RELEASE';
   const top = Math.max(p.width < 1000 ? 92 : 120, y - h - 2);
   // At the far board there may only be room beside the player.
   const offset = top + h > y + 5 ? (x < p.width / 2 ? 1 : -1) * (length / 2 + p.ppm * 1.6) : 0;
@@ -113,6 +113,7 @@ export function drawUserHints(ctx: CanvasRenderingContext2D, p: Projection, stat
     timingMeter(ctx, p, state, feet.x, head);
     return;
   }
+  if (state.coach?.lesson) return;
   if (ctrl.actionLabel === 'Header' || ctrl.actionLabel === 'Bicycle') {
     const ground = project(p, state.ball.pos.x, state.ball.pos.y);
     ctx.beginPath();

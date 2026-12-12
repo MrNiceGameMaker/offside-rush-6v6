@@ -1,3 +1,4 @@
+import { TRICK_BOOTS, TRICK_BOOTS_ID } from '../engine/constants';
 import {
   createRookieUserAttributes,
   getAgeAttributeCap,
@@ -25,7 +26,7 @@ import {
   resolveNationalTeam,
 } from './tournaments';
 import { MANGA_DILEMMAS, pickDilemmaForRound } from './dilemmas';
-import { getSponsorBrand, leagueIdToNumericTier } from './sponsors';
+import { canSignSponsor, getSponsorBrand } from './sponsors';
 import {
   CareerState,
   ChampionsLeagueState,
@@ -252,11 +253,10 @@ function applySponsorMatchPayout(career: CareerState, userGoals: number, wonMvp:
 /** Signs a new Sponsor Endorsement deal if follower & league requirements are met. */
 export function signSponsorDeal(career: CareerState, brandId: string): CareerState {
   const brand = getSponsorBrand(brandId);
-  if (!brand) return career;
-  if (career.followers < brand.minFollowers) return career;
-  if (leagueIdToNumericTier(career.leagueId) > brand.minLeagueTier) return career;
+  if (!brand || !canSignSponsor(career, brand)) return career;
 
   const next = cloneCareer(career);
+  if (!next.academy.tips.includes('sponsor')) next.academy.tips.push('sponsor');
   next.coins += brand.signingBonus;
   next.activeSponsor = {
     brandId: brand.id,
@@ -933,6 +933,7 @@ export function createNewCareer(
   }
 
   const career: CareerState = {
+    academy: { learned: [], medals: [], giftPending: false, tips: [] },
     saveVersion: CAREER_SAVE_VERSION,
     trialCompleted: false,
     trialSummary: null,
@@ -1223,6 +1224,11 @@ export function completeLeagueMatch(career: CareerState, stats: MatchStats): Car
   // Slow, long-term career curve (Age 16 -> 34, ~15-16 elite seasons to reach 200 OVR around age 31-32):
   // First senior match ever grants a flat +5 TP debut boost so you can immediately customize your build!
   const isCareerDebut = next.season === 1 && next.seasonStats.appearances === 1;
+  if (isCareerDebut && !next.ownedItemIds.includes(TRICK_BOOTS_ID)) {
+    next.ownedItemIds.push(TRICK_BOOTS_ID);
+    next.profile.bootColor = TRICK_BOOTS;
+    next.academy.giftPending = true;
+  }
   const baseTp =
     1 +
     (stats.userRating >= 7.0 ? 1 : 0) +
@@ -1700,6 +1706,10 @@ export function completeCupMatch(career: CareerState, stats: MatchStats): Career
     null,
   );
   const wonCupMvp = Boolean(cupMotm?.isUser);
+  if (opp.leagueId === 'div1' && (wonCupMvp || stats.userGoals >= 2 ||
+      (userAdvanced && stats.userGoals + stats.userAssists > 0))) {
+    next.sponsorBreakthrough = true;
+  }
   if (wonCupMvp) {
     next.seasonStats.mvpAwards = (next.seasonStats.mvpAwards ?? 0) + 1;
   }
@@ -2832,6 +2842,7 @@ export function applyTrainingUpgrade(career: CareerState, key: UpgradeKey): Care
   const next: CareerState = cloneCareer(career);
   next.trainingPoints -= cost;
   next.attributes[key] = currentVal + 1;
+  if (!next.academy.tips.includes('upgrade')) next.academy.tips.push('upgrade');
   return next;
 }
 
@@ -2842,8 +2853,10 @@ export function buyOrEquipShopItem(career: CareerState, itemId: string): CareerS
   const next: CareerState = cloneCareer(career);
   const owned = next.ownedItemIds.includes(item.id);
   if (!owned) {
+    if (item.id === TRICK_BOOTS_ID) return career;
     if (next.coins < item.price) return career;
     next.coins -= item.price;
+    if (!next.academy.tips.includes('shopping')) next.academy.tips.push('shopping');
     next.ownedItemIds.push(item.id);
 
     // Purchasing lifestyle/luxury items boosts your InstaPitch & KickTok clout + posts to your feed!
@@ -2889,6 +2902,7 @@ export function replyToFeedPost(career: CareerState, postId: string, replyId: st
   if (!opt) return career;
 
   post.selectedReply = opt.text;
+  if (!next.academy.tips.includes('fans')) next.academy.tips.push('fans');
   addSocialFollowers(next, opt.followerBonus, { insta: 0.2, kick: 0.2, chirp: 0.45, tube: 0.15 });
   return next;
 }
@@ -2935,6 +2949,20 @@ export function loadCareer(): CareerState | null {
       !parsed.attributes
     ) {
       return null;
+    }
+    if (!parsed.academy) {
+      // Returning players keep their current kit and can visit the Lab voluntarily.
+      const played = parsed.season > 1 || parsed.seasonStats.appearances > 0;
+      parsed.academy = {
+        learned: played ? ['pass', 'bicycle', 'header', 'tackle', 'recover'] : [],
+        medals: [], giftPending: false,
+        tips: played ? ['upgrade', 'fans', 'shopping', 'squad', 'profile', 'matchday'] : [],
+      };
+      if (parsed.activeSponsor) {
+        parsed.academy.tips.push('sponsor');
+        parsed.sponsorBreakthrough = true;
+      }
+      if (played && !parsed.ownedItemIds.includes(TRICK_BOOTS_ID)) parsed.ownedItemIds.push(TRICK_BOOTS_ID);
     }
     if (!parsed.championsLeague) {
       const div1Top2 = sortStandings(parsed.leagues.div1.standings)

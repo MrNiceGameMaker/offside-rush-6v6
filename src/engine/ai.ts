@@ -885,6 +885,7 @@ function updateOutfieldCarrierAI(
 }
 
 function tryBotBoxAerialContest(state: MatchState, bot: Player): boolean {
+  if (state.ball.guaranteedGoalShot) return false;
   const ball = state.ball;
   if (ball.ownerId !== null) return false;
   if (Math.abs(bot.pos.x) < 23) return false;

@@ -1,0 +1,122 @@
+import { canSignSponsor, SPONSOR_BRANDS, sponsorsAvailable } from '../career/sponsors';
+import type { CareerState, CareerTip } from '../career/types';
+import { getAgeAttributeCap, getAttributeUpgradeCost, USER_ATTRIBUTE_KEYS } from '../engine/attributes';
+
+export type HubTab = 'home' | 'squad' | 'training' | 'feed' | 'shop' | 'profile';
+
+const guide: Record<CareerTip, { tab: HubTab; title: string; action: string; hint: string; target?: string }> = {
+  upgrade: {
+    tab: 'training', title: 'Power up your player', action: 'Open Lab',
+    hint: 'Tap +1 to spend training points. Try Pace or Stamina. Your skill cap grows with age.',
+    target: '.can-upgrade .aaa-upgrade-btn',
+  },
+  fans: {
+    tab: 'feed', title: 'Meet your fans', action: 'Open Social',
+    hint: 'Pick a reply under a post to gain fans. More fans can help you land better deals.',
+    target: '.aaa-reply-pill',
+  },
+  shopping: {
+    tab: 'shop', title: 'Your first shopping trip', action: 'Open shop',
+    hint: 'Buy gear to wear it right away. Check the price first! Find your homes and cars in My Crib.',
+    target: '.aaa-buy-btn',
+  },
+  sponsor: {
+    tab: 'feed', title: 'Your first sponsor', action: 'See deals',
+    hint: 'Compare the signing bonus, match pay and goal bonus. Pick one deal until the contract ends.',
+    target: '.sponsor-offer-card.unlocked button',
+  },
+  squad: {
+    tab: 'squad', title: 'Know your team', action: 'Squad',
+    hint: 'Check your teammates’ ratings and see who leads the Golden Boot race.',
+  },
+  profile: {
+    tab: 'profile', title: 'Your football story', action: 'Dossier',
+    hint: 'Track your career, trophies and records here. You can also change your name and shirt number.',
+  },
+  matchday: {
+    tab: 'home', title: 'Ready for matchday?', action: 'Matchday',
+    hint: 'Check the coach’s goal before kick-off to earn extra coins. Follow the league table and cup draw here.',
+    target: '.play-next-btn',
+  },
+  transfers: {
+    tab: 'home', title: 'Transfer window', action: 'See offers',
+    hint: 'Compare your role, division and wages. A starter plays from kick-off. A sub usually joins after half-time.',
+  },
+};
+
+export function nextTip(career: CareerState, tab: HubTab): CareerTip | undefined {
+  const games = career.careerTotalMatches ?? career.seasonStats.appearances;
+  const unseen = (tip: CareerTip) => !career.academy.tips.includes(tip);
+  if (tab === 'home' && career.pendingTransfers) return unseen('transfers') ? 'transfers' : undefined;
+  if (tab === 'squad' || tab === 'profile') return unseen(tab) ? tab : undefined;
+  if (tab === 'home' || tab === 'feed') {
+    if (unseen('sponsor') && SPONSOR_BRANDS.some(brand => canSignSponsor(career, brand))) return 'sponsor';
+  }
+  if ((tab === 'home' || tab === 'shop') && games >= 3 && unseen('shopping')) return 'shopping';
+  if ((tab === 'home' || tab === 'feed') && games >= 2 && unseen('fans') &&
+      career.feed.some(post => !post.selectedReply && post.replyOptions?.length)) return 'fans';
+  if ((tab === 'home' || tab === 'training') && games >= 1 && unseen('upgrade') &&
+      USER_ATTRIBUTE_KEYS.some(k => career.attributes[k] < getAgeAttributeCap(career.profile.age) &&
+        getAttributeUpgradeCost(career.attributes[k]) <= career.trainingPoints)) return 'upgrade';
+  if (tab === 'home' && games >= 1 && unseen('matchday')) return 'matchday';
+}
+
+export function CareerCoach({ career, tab, tip, navigate, dismiss, offers }: {
+  career: CareerState;
+  tab: HubTab;
+  tip: CareerTip;
+  navigate: (tab: HubTab) => void;
+  dismiss: () => void;
+  offers: () => void;
+}) {
+  const info = guide[tip];
+  const inPlace = tab === info.tab;
+  const show = () => {
+    if (tip === 'transfers') return offers();
+    navigate(info.tab);
+    requestAnimationFrame(() => {
+      if (!info.target) return;
+      const target = document.querySelector<HTMLElement>('.aaa-hub-stage ' + info.target);
+      if (!target) return;
+      target.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'smooth' });
+      target.focus({ preventScroll: true });
+      target.animate([
+        { boxShadow: '0 0 0 2px #fff' },
+        { boxShadow: '0 0 0 6px #27fff2, 0 0 26px 12px #0fe4ffa8' },
+        { boxShadow: '0 0 0 2px #fff' },
+      ], { duration: 850, iterations: 3 });
+    });
+  };
+  return (
+    <aside className="career-coach" aria-label="Coach tip">
+      <img src="./assets/academy-coach.webp" alt="" />
+      <div>
+        <strong>{info.title}</strong>
+        <p>{tip === 'upgrade' ? `${career.trainingPoints} TP ready! ` : ''}
+          {tip === 'sponsor' && career.sponsorBreakthrough && career.season === 1 ? 'Your cup heroics got noticed! ' : ''}
+          {info.hint}
+        </p>
+      </div>
+      {(info.target || tip === 'transfers') && (
+        <button className="coach-go" onClick={show}>{inPlace && info.target ? 'Show me' : info.action} ❯</button>
+      )}
+      <button className="coach-close" aria-label="Dismiss tip" onClick={dismiss}>×</button>
+    </aside>
+  );
+}
+
+export function CareerPlaybook({ career, navigate }: { career: CareerState; navigate: (tab: HubTab) => void }) {
+  return (
+    <details className="career-playbook">
+      <summary>⚡ Coach’s guide to your career</summary>
+      {(Object.keys(guide) as CareerTip[]).map(tip => (
+        <button key={tip} onClick={() => navigate(guide[tip].tab)}>
+          <b>{guide[tip].action} ❯</b>
+          <span>{tip === 'sponsor' && !sponsorsAvailable(career) ? sponsorLock : guide[tip].hint}</span>
+        </button>
+      ))}
+    </details>
+  );
+}
+
+export const sponsorLock = 'Finish season one or shine in the cup against a Division 1 team. Win MVP, score twice or help your team advance with a goal or assist.';

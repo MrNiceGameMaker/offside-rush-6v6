@@ -3,6 +3,7 @@ import { FORMATION_6V6 } from '../engine/constants';
 import { OpponentTier, PlayerAttributes } from '../engine/types';
 import { ClubInfo, ClubKit, ClubStyle, LeagueId, ShopItem } from './types';
 import { LIFESTYLE_SHOP_ITEMS } from './lifestyleShop';
+import { TRICK_BOOTS, TRICK_BOOTS_ID } from '../engine/constants';
 import { CHAMPIONS_LEAGUE_CLUBS, nationalTeamToClubInfo, POWERHOUSE_NATIONS, resolveNationalTeam } from './tournaments';
 
 function budgetToTier(teamBudget: number): OpponentTier {
@@ -328,6 +329,15 @@ export const SHOP_ITEMS: ShopItem[] = [
     value: '#facc15',
     previewColor: '#facc15',
     description: 'Default rookie indoor boots',
+  },
+  {
+    id: TRICK_BOOTS_ID,
+    name: 'Trick Master Boots',
+    category: 'boot',
+    price: 0,
+    value: TRICK_BOOTS,
+    previewColor: TRICK_BOOTS,
+    description: 'Debut reward · Spark a lightning trail with every trick!',
   },
   {
     id: 'boot_neon_cyan',

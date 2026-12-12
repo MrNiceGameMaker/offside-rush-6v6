@@ -19,6 +19,7 @@ import {
   PLAYER_RADIUS,
 } from './constants';
 import { createInitialControlState, getUserPlayer, updateControls } from './controls';
+import { isGuidedShot, stepCoach } from './academy';
 import { clamp, lerp } from './math';
 import {
   resolvePlayerCollisionsAndBounds,
@@ -567,7 +568,11 @@ function finishHalfOrMatch(state: MatchState): void {
 
 export function stepMatch(state: MatchState, input: InputState, dt: number): void {
   const dtMs = dt * 1000;
-  state.simTimeMs += dtMs;
+  // Widen gesture timing for a retry without changing the controls in live play.
+  const retrying = state.coach?.attempts && state.coach.lesson &&
+    (state.coach.mode === 'practice' || state.coach.lesson === 'burst');
+  // Keep the cross in the replay history while the coach is waiting for a shot.
+  if (!isGuidedShot(state.coach)) state.simTimeMs += retrying ? dtMs * 0.55 : dtMs;
   state.events.length = 0;
 
   if (state.phase === 'goal_scored') {
@@ -618,6 +623,12 @@ export function stepMatch(state: MatchState, input: InputState, dt: number): voi
   }
 
   if (state.phase !== 'playing') {
+    return;
+  }
+
+  if (state.coach && stepCoach(state, input, dt)) {
+    updateParticles(state, dt);
+    updateCamera(state, dt);
     return;
   }
 

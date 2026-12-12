@@ -62,7 +62,6 @@ export function createInitialControlState(): ControlState {
       cursor: 0.1,
       cursorDir: 1,
       aimAngleOffset: 0,
-      waitRelease: true,
     },
   };
 }
@@ -294,7 +293,9 @@ function maybeApplyGuaranteedFirstShotGoal(
   shooter: Player,
   oppGk: Player | undefined,
 ): boolean {
-  if (!shooter.isUser || !state.config.guaranteedFirstShotGoal || state.stats.userShots > 0) {
+  const coachedFinish = state.coach?.phase === 'release' &&
+    (state.coach.lesson === 'shoot' || state.coach.lesson === 'bicycle');
+  if (!shooter.isUser || (!coachedFinish && (!state.config.guaranteedFirstShotGoal || state.stats.userShots > 0))) {
     return false;
   }
   const attackSign = getTeamAttackDir(shooter.team, state.half);
@@ -836,12 +837,8 @@ export function updateControls(
       qte.cursorDir = 1;
     }
 
-    if (releasedThisTick) {
-      qte.waitRelease = false;
-    }
-
-    // Trigger strike on second tap OR when slow-mo window expires!
-    if ((pressedThisTick && !qte.waitRelease) || qte.timer <= 0) {
+    // Hold to aim and release on green, just like a ground shot.
+    if (releasedThisTick || qte.timer <= 0) {
       const attackSign = getTeamAttackDir(user.team, state.half);
       const toGoal = normalize({ x: attackSign * HALF_LENGTH - user.pos.x, y: -user.pos.y });
       const aimedDir = normalize(rotate(toGoal, qte.aimAngleOffset));
@@ -946,7 +943,6 @@ export function updateControls(
         cursor: 0.08,
         cursorDir: 1,
         aimAngleOffset: 0,
-        waitRelease: true,
       };
       user.aerialMove = aerialOption;
       user.aerialDuration = 0.55;

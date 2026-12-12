@@ -35,6 +35,8 @@ import {
   resolveContrastingAwayKit,
 } from '../career/clubs';
 import { CareerState } from '../career/types';
+import { sponsorsAvailable } from '../career/sponsors';
+import { nextTip } from '../ui/CareerCoach';
 import {
   createMaraPeleAttributes,
   getAttributeUpgradeCost,
@@ -580,12 +582,53 @@ describe('Stage 2 — Career Mode', () => {
     ).toBe(perks.lifestyleFansPerMatch);
   });
 
+  it('introduces training, replies and purchases as the career progresses', () => {
+    let player = createNewCareer('Rookie');
+    expect(nextTip(player, 'home')).toBeUndefined();
+    player = completeLeagueMatch(player, makeStats());
+    expect(nextTip(player, 'home')).toBe('upgrade');
+    player = applyTrainingUpgrade(player, 'pace');
+    expect(nextTip(player, 'training')).toBeUndefined();
+    player = completeLeagueMatch(player, makeStats());
+    expect(nextTip(player, 'home')).toBe('fans');
+    expect(nextTip(player, 'shop')).toBeUndefined();
+    player = completeLeagueMatch(player, makeStats());
+    expect(nextTip(player, 'home')).toBe('shopping');
+    player = buyOrEquipShopItem(player, 'boot_neon_cyan');
+    expect(nextTip(player, 'shop')).toBeUndefined();
+    expect(sponsorsAvailable(player)).toBe(false);
+  });
+
+  it('requires a season finish or an outstanding Division 1 cup performance for sponsors', () => {
+    const rookie = createNewCareer('Rookie');
+    rookie.followers = 1000;
+    const seasonEnd = playFullSeason(rookie, makeStats());
+    expect(sponsorsAvailable(seasonEnd)).toBe(true);
+    expect(signSponsorDeal(seasonEnd, 'sp_streetkick').activeSponsor).toBeTruthy();
+    const cup = (opponentClubId: string, stats: Partial<MatchStats>) =>
+      completeCupMatch({ ...rookie, cupMatch: {
+        active: true, playedThisSeason: false, opponentClubId, roundName: 'Final', stageIndex: 4,
+      } }, makeStats({ userAssists: 0, ...stats }));
+    expect(sponsorsAvailable(cup('dockside_rovers', { userGoals: 2 }))).toBe(false);
+    expect(sponsorsAvailable(cup('olympus_elite', { userGoals: 0 }))).toBe(false);
+    expect(sponsorsAvailable(cup('olympus_elite', { homeScore: 1, awayScore: 2 }))).toBe(false);
+    expect(sponsorsAvailable(cup('olympus_elite', { homeScore: 2, awayScore: 3, userGoals: 2 }))).toBe(true);
+    const upset = cup('olympus_elite', { userGoals: 0, userAssists: 1 });
+    expect(nextTip(upset, 'home')).toBe('sponsor');
+    const signed = signSponsorDeal(upset, 'sp_streetkick');
+    expect(signed.activeSponsor).toBeTruthy();
+    expect(signed.academy.tips).toContain('sponsor');
+  });
+
   it('signs Sponsor Endorsements, pays per-match/goal bonuses, resolves Manga Dilemmas, honors real Penalty Shootouts & computes Awards/Legacy', () => {
     let c = createNewCareer('Yossi');
     c.followers = 300;
     const coinsBefore = c.coins;
+    expect(signSponsorDeal(c, 'sp_streetkick')).toBe(c);
+    c.season = 2;
     c = signSponsorDeal(c, 'sp_streetkick');
     expect(c.activeSponsor?.brandId).toBe('sp_streetkick');
+    expect(signSponsorDeal(c, 'sp_corner_grill')).toBe(c);
     expect(c.coins).toBe(coinsBefore + 180); // Signing bonus paid immediately!
 
     // Match triggers sponsor payout (45 per match + 2*20 per goal = +85) and decrements matchesRemaining

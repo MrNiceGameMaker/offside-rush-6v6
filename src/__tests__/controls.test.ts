@@ -212,12 +212,13 @@ describe('Section 7 — 180ms Single-Button Control System', () => {
     state.ball.z = 0.8;
     state.events.length = 0;
 
-    // Press 1 enters Slow-Mo QTE; release + Press 2 fires forward toward opponent's goal (never own goal!)
+    // Hold to aim, release to finish towards the opponent's goal.
     updateControls(state, { move: { x: -1, y: 0 }, actionDown: true }, 16);
     expect(state.controls.aerialQte.active).toBe(true);
     expect(user.aerialMove).toBe('header');
-    updateControls(state, { move: { x: -1, y: 0 }, actionDown: false }, 16);
     updateControls(state, { move: { x: -1, y: 0 }, actionDown: true }, 16);
+    expect(state.controls.aerialQte.active).toBe(true);
+    updateControls(state, { move: { x: -1, y: 0 }, actionDown: false }, 16);
     expect(state.controls.aerialQte.active).toBe(false);
     expect(state.events.find((e) => e.type === 'aerial_header')).toBeDefined();
     expect(state.ball.vel.x).toBeGreaterThan(10); // Always aimed at opponent goal (+x), never own goal!
@@ -237,7 +238,7 @@ describe('Section 7 — 180ms Single-Button Control System', () => {
     expect(state.controls.aerialQte.active).toBe(true);
     expect(user.aerialMove).toBe('bicycle');
     updateControls(state, { move: { x: 1, y: 0 }, actionDown: false }, 16);
-    updateControls(state, { move: { x: 1, y: 0 }, actionDown: true }, 16);
+    expect(state.controls.aerialQte.active).toBe(false);
     expect(state.events.find((e) => e.type === 'aerial_bicycle')).toBeDefined();
     expect(state.ball.vel.x).toBeGreaterThan(10);
   });

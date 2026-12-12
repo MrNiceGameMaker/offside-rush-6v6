@@ -1,4 +1,5 @@
 import { drawUserHints } from './hints';
+import { TRICK_BOOTS } from '../engine/constants';
 import { getUserPlayer } from '../engine/controls';
 import type { GoalReplayFrame } from '../engine/goalReplay';
 import { clamp } from '../engine/math';
@@ -8,6 +9,74 @@ import { drawArena, drawNearRail } from './arena';
 import { createProjection, drawQuad, INK, project, Projection, Y_SQUASH } from './projection';
 import { drawBall } from './ball';
 import { ink, oval } from './ink';
+
+function drawTrainingMarkers(ctx: CanvasRenderingContext2D, p: Projection, state: MatchState) {
+  const coach = state.coach;
+  if (!coach || state.phase !== 'playing') return;
+  if (coach.mode === 'practice') {
+    for (const x of [16, 21, 26, 31]) {
+      for (const y of [-5, 5]) {
+        const pt = project(p, x, y);
+        const unit = p.ppm * pt.scale;
+        ctx.save();
+        ctx.translate(pt.x, pt.y);
+        ctx.scale(unit, unit);
+        ctx.fillStyle = '#08112661';
+        ctx.beginPath();
+        ctx.ellipse(-0.22, 0.06, 0.76, 0.22, -0.1, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#24142a';
+        ctx.fillRect(-0.53, -0.13, 1.06, 0.22);
+        ctx.fillStyle = '#ff921a';
+        ctx.fillRect(-0.48, -0.16, 0.96, 0.15);
+        drawQuad(ctx, [{ x: -0.4, y: -0.1 }, { x: -0.1, y: -1 }, { x: 0.1, y: -1 },
+          { x: 0.4, y: -0.1 }], '#ff6212', '#561b25', 0.06);
+        drawQuad(ctx, [{ x: -0.26, y: -0.4 }, { x: -0.19, y: -0.61 }, { x: 0.19, y: -0.61 },
+          { x: 0.26, y: -0.4 }], '#fff9b8');
+        ctx.restore();
+      }
+    }
+  }
+  if (coach.phase !== 'prompt' && !(coach.phase === 'trying' && coach.lesson === 'run')) return;
+  const user = getUserPlayer(state);
+  const target = state.players.find(player => player.id === coach.targetId);
+  const run = coach.lesson === 'run';
+  if (!run && !target) return;
+  const a = project(p, user.pos.x, user.pos.y);
+  const b = run ? project(p, 17, 0) : project(p, target!.pos.x, target!.pos.y);
+  const pulse = Math.sin(state.simTimeMs * 0.009);
+  const radius = p.ppm * b.scale * (1.7 + pulse * 0.16);
+  const color = coach.lesson === 'tackle' ? '#ff805b' : '#fff43c';
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(a.x, a.y);
+  ctx.lineTo(b.x, b.y);
+  ctx.setLineDash([7, 7]);
+  ctx.lineDashOffset = -state.simTimeMs * 0.04;
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = INK;
+  ctx.stroke();
+  ctx.lineWidth = 2.5;
+  ctx.strokeStyle = color;
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.beginPath();
+  ctx.ellipse(b.x, b.y, radius, radius * Y_SQUASH, 0, 0, Math.PI * 2);
+  ctx.lineWidth = 6;
+  ctx.strokeStyle = INK;
+  ctx.stroke();
+  ctx.lineWidth = 3.5;
+  ctx.strokeStyle = color;
+  ctx.stroke();
+  if (run) {
+    ctx.translate(b.x + pulse * 4, b.y);
+    for (const x of [-9, 1]) {
+      drawQuad(ctx, [{ x, y: -8 }, { x: x + 11, y: 0 }, { x, y: 8 }, { x: x + 3, y: 0 }],
+        color, INK, 2);
+    }
+  }
+  ctx.restore();
+}
 
 function drawPassTargetIndicators(
   ctx: CanvasRenderingContext2D,
@@ -132,6 +201,29 @@ function drawPlayerEntity(
   const aerialProgress = isAerial ? 1 - player.aerialTimer / Math.max(0.01, player.aerialDuration) : 0;
   const aerialSin = isAerial ? Math.sin(aerialProgress * Math.PI) : 0;
   const { homeClub, awayClub, opponentTier } = state.config;
+
+  if (player.isUser && player.bootColor === TRICK_BOOTS && player.trick.timer > 0) {
+    ctx.save();
+    ctx.translate(base.x, base.y - u * 0.28);
+    ctx.rotate(Math.atan2(player.trick.dir.y * Y_SQUASH, player.trick.dir.x));
+    ctx.scale(u, u);
+    ctx.globalAlpha = Math.min(1, player.trick.timer * 8);
+    ctx.lineJoin = 'bevel';
+    for (const sign of [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(0, sign * 0.48);
+      for (let i = 1; i <= 8; i++) {
+        ctx.lineTo(-i * 0.72, sign * (0.5 + i * 0.1 + Math.sin(i * 12.3 + state.simTimeMs * 0.04 * sign) * 0.4));
+      }
+      ctx.strokeStyle = '#13fff5';
+      ctx.lineWidth = 0.4;
+      ctx.stroke();
+      ctx.strokeStyle = '#fff';
+      ctx.lineWidth = 0.13;
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
 
   // Call-for-pass expanding ring
   if (player.callForPassTimer > 0) {
@@ -534,7 +626,10 @@ export function renderMatch(
   const proj = createProjection(width, height, state, replay);
   drawArena(ctx, proj, state, crowdSize);
   if (state.speedLinesTimer > 0) drawMangaSpeedLines(ctx, proj, state);
-  if (!replay) drawPassTargetIndicators(ctx, proj, state);
+  if (!replay) {
+    drawTrainingMarkers(ctx, proj, state);
+    if (!state.coach?.lesson) drawPassTargetIndicators(ctx, proj, state);
+  }
 
   const players = state.players.slice().sort((a, b) => a.pos.y - b.pos.y);
   for (const pl of players) drawGround(ctx, proj, pl, state, replay);

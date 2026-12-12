@@ -228,6 +228,7 @@ export const TransferWindow: React.FC<TransferWindowProps> = ({ career, onChoose
                   CHOOSE YOUR CLUB FOR SEASON {career.season + 1}
                 </h2>
 
+                <p className="sponsor-locked">⚡ Check the role as well as the pay. Starters play from kick-off. Subs usually join at half-time.</p>
                 <div className="offers-grid aaa-offers-grid">
                   {offers.map((offer) => {
                     const club = getClub(offer.clubId);

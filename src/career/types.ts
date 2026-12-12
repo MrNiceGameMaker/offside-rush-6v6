@@ -1,5 +1,5 @@
 import { UserAttributeKey } from '../engine/attributes';
-import { OpponentTier, Player, UserAttributes } from '../engine/types';
+import { Drill, Lesson, OpponentTier, Player, UserAttributes } from '../engine/types';
 
 export type ClubStyle = 'short_pass' | 'direct_wall';
 
@@ -336,7 +336,11 @@ export interface SocialNetworksState {
   pitchTube: number;
 }
 
+export type CareerTip = 'upgrade' | 'fans' | 'shopping' | 'sponsor' | 'squad' | 'profile' | 'matchday' | 'transfers';
+
 export interface CareerState {
+  academy: { learned: Lesson[]; medals: Drill[]; giftPending: boolean; tips: CareerTip[] };
+  sponsorBreakthrough?: boolean;
   saveVersion: number;
   trialCompleted: boolean;
   trialSummary: string | null;
