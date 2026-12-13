@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
+    "build:crazygames": "tsc && vite build --mode crazygames && node tools/check_crazygames_build.mjs",
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest"

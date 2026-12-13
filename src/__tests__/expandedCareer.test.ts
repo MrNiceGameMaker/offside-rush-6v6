@@ -7,6 +7,7 @@ import { decodeCareerSave, encodeCareerSave } from '../career/saveCodes';
 import { updateAllBotAI } from '../engine/ai';
 import { FIXED_DT, HALF_LENGTH } from '../engine/constants';
 import { getUserPlayer, updateControls } from '../engine/controls';
+import { getGoalCelebration } from '../engine/goalMoments';
 import { createMatchState, stepMatch } from '../engine/matchEngine';
 import { getClubMatchPlan } from '../engine/opponentPlans';
 import { applyReplaySample, CareerReplayRecorder, MAX_REPLAY_FRAMES } from '../engine/replayArchive';
@@ -119,6 +120,7 @@ describe('Goal Giant career expansion', () => {
     state.ball.vel.x = 22;
     stepMatch(state, neutral, FIXED_DT);
     expect(state.phase).toBe('goal_scored');
+    expect(getGoalCelebration(state)).toMatchObject({ flavor: 'team', scorer: scorer.name, assist: mate.name });
     expect(recorder.record(state, 'playing')).toBe(true);
     const clip = state.recordedReplays![0];
     expect(clip.kind).toBe('team_goal');

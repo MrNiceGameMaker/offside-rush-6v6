@@ -41,6 +41,7 @@ import { SoundEngine } from './engine/audio';
 import { FIXED_DT, HOME_CLUB } from './engine/constants';
 import { getUserPlayer } from './engine/controls';
 import { GoalReplay } from './engine/goalReplay';
+import { getGoalCelebration } from './engine/goalMoments';
 import { createMatchState, stepMatch } from './engine/matchEngine';
 import { getClubMatchPlan, OPPONENT_PLANS } from './engine/opponentPlans';
 import { CareerReplayRecorder } from './engine/replayArchive';
@@ -55,6 +56,7 @@ import {
   Vec2,
 } from './engine/types';
 import { loadGameSettings, saveGameSettings, type GameSettings } from './gameSettings';
+import { CRAZYGAMES_BUILD } from './platformBuild';
 import { renderMatch } from './render/renderer';
 import { getCareerEntryTab, type HubTab } from './ui/CareerCoach';
 import { GameOptions } from './ui/GameOptions';
@@ -72,7 +74,7 @@ import {
 } from './ui/FarewellIntro';
 import { HudSnapshot, MatchHud } from './ui/MatchHud';
 import { MobileControls, type TouchAction } from './ui/MobileControls';
-import { FulltimeScreen, TitleScreen } from './ui/OverlayScreens';
+import { FulltimeScreen, KickoffRushResult, TitleScreen } from './ui/OverlayScreens';
 import { TransferWindow } from './ui/TransferWindow';
 
 const CareerHub = React.lazy(() => import('./ui/CareerHub').then(module => ({ default: module.CareerHub })));
@@ -90,6 +92,7 @@ type AppScreen =
 
 type MatchContext =
   | 'academy'
+  | 'kickoff_rush'
   | 'farewell_finale'
   | 'career_league'
   | 'career_cup'
@@ -97,6 +100,11 @@ type MatchContext =
   | 'career_intl';
 
 const LEAGUE_CROWD_SIZE = { div4: 0.1, div3: 0.28, div2: 0.49, div1: 0.68 };
+const KICKOFF_RUSH_ROUNDS = [
+  { awayId: 'westgate_sc', score: { home: 0, away: 0 }, brief: 'Even score · Take the lead' },
+  { awayId: 'dockside_rovers', score: { home: 0, away: 1 }, brief: 'One goal down · Turn it around' },
+  { awayId: 'brickyard_utd', score: { home: 1, away: 0 }, brief: 'One goal up · Protect your lead' },
+] as const;
 
 function getMatchCrowdSize(
   context: MatchContext,
@@ -109,6 +117,8 @@ function getMatchCrowdSize(
   switch (context) {
     case 'academy':
       return 0.05;
+    case 'kickoff_rush':
+      return 0.47;
     case 'farewell_finale':
       return 1;
     case 'career_cup':
@@ -127,12 +137,21 @@ function getMatchCrowdSize(
 
 const ACTIVE_MATCH_STORAGE_KEY = 'offside_rush_active_match_v1';
 const MENU_MUSIC_MUTED_KEY = 'offside_rush_menu_music_muted';
+const SFX_MUTED_KEY = 'goal_giant_sfx_muted';
 
-function loadMenuMusicMuted(): boolean {
+function loadMuteSetting(key: string): boolean {
   try {
-    return window.localStorage.getItem(MENU_MUSIC_MUTED_KEY) === 'true';
+    return window.localStorage.getItem(key) === 'true';
   } catch {
     return false;
+  }
+}
+
+function saveMuteSetting(key: string, muted: boolean): void {
+  try {
+    window.localStorage.setItem(key, String(muted));
+  } catch {
+    // Audio preferences still apply in memory.
   }
 }
 
@@ -142,6 +161,7 @@ interface SavedActiveMatch {
 }
 
 function saveActiveMatch(context: MatchContext, state: MatchState): void {
+  if (context === 'kickoff_rush') return;
   try {
     if (typeof window !== 'undefined' && window.localStorage) {
       const payload: SavedActiveMatch = { context, state };
@@ -369,6 +389,7 @@ function buildInternationalMatchConfig(career: CareerState): Partial<MatchConfig
 
 function detectTouchDevice(): boolean {
   if (typeof window === 'undefined') return false;
+  if (CRAZYGAMES_BUILD) return Boolean(window.matchMedia?.('(pointer: coarse)').matches);
   return (
     window.matchMedia?.('(pointer: coarse)').matches ||
     'ontouchstart' in window ||
@@ -412,9 +433,7 @@ function snapshotHud(state: MatchState): HudSnapshot {
     },
     lastScorerName: state.lastScorerName,
     lastScorerTeam: state.lastScorerTeam,
-    lastGoalByUser: state.lastGoalByUser,
-    lastGoalKind: state.lastGoalKind,
-    lastGoalCount: state.lastGoalCount,
+    celebration: getGoalCelebration(state),
     venueName: state.config.homeClub?.venueName,
     subBannerText: state.subBannerText,
     userSubbedOff: Boolean(state.stats.userSubbedOff),
@@ -466,10 +485,12 @@ export const App: React.FC = () => {
   const [saveImportOpen, setSaveImportOpen] = useState(false);
   const [transferOpen, setTransferOpen] = useState<boolean>(false);
   const matchContextRef = useRef<MatchContext>(savedMatchInit.current?.context ?? 'farewell_finale');
+  const kickoffRushIndex = useRef(0);
+  const [kickoffBrief, setKickoffBrief] = useState<string>(KICKOFF_RUSH_ROUNDS[0].brief);
   const careerAppliedRef = useRef<boolean>(false);
 
-  const [muted, setMuted] = useState<boolean>(false);
-  const [musicMuted, setMusicMuted] = useState(loadMenuMusicMuted);
+  const [muted, setMuted] = useState(() => loadMuteSetting(SFX_MUTED_KEY));
+  const [musicMuted, setMusicMuted] = useState(() => loadMuteSetting(MENU_MUSIC_MUTED_KEY));
   const [showTouchControls, setShowTouchControls] = useState<boolean>(() => detectTouchDevice());
   const [isPortraitMobile, setIsPortraitMobile] = useState<boolean>(false);
   const [dismissedRotate, setDismissedRotate] = useState<boolean>(false);
@@ -489,7 +510,8 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     const sound = soundRef.current;
-    sound.setMusicMuted(loadMenuMusicMuted());
+    sound.setMusicMuted(loadMuteSetting(MENU_MUSIC_MUTED_KEY));
+    sound.setSfxMuted(loadMuteSetting(SFX_MUTED_KEY));
     const unlock = () => sound.unlock();
     window.addEventListener('pointerup', unlock, true);
     window.addEventListener('keydown', unlock, true);
@@ -559,6 +581,43 @@ export const App: React.FC = () => {
     saveActiveMatch('farewell_finale', nextState);
     setScreen('match');
   }, [draftProfile]);
+
+  const startKickoffRush = useCallback(() => {
+    const home = getClub(STARTING_CLUB_ID);
+    const round = KICKOFF_RUSH_ROUNDS[kickoffRushIndex.current % KICKOFF_RUSH_ROUNDS.length];
+    kickoffRushIndex.current += 1;
+    const away = getClub(round.awayId);
+    const match = createMatchState('trial', {
+      trialDurationSec: 45,
+      initialScore: { ...round.score },
+      userTier: 4,
+      homeTier: 2,
+      opponentTier: 2,
+      opponentPlan: getClubMatchPlan(away),
+      difficulty: settings.difficulty,
+      homeClub: toClubVisual(home),
+      awayClub: toClubVisual(away, resolveContrastingAwayKit(home.kit, away.kit)),
+      userProfile: careerRef.current?.profile,
+    });
+    const player = getUserPlayer(match);
+    player.pos = { x: 12, y: -1 };
+    match.ball.ownerId = player.id;
+    match.ball.lastTouchId = player.id;
+    match.ball.lastTouchTeam = 'home';
+    match.ball.pos = { x: 13, y: -1 };
+    match.camera = { x: 12, y: -1, zoom: 1 };
+    match.phase = 'playing';
+    match.trialPrompt.visible = false;
+    matchContextRef.current = 'kickoff_rush';
+    careerAppliedRef.current = false;
+    stateRef.current = match;
+    setFinalStats(null);
+    setReportedStats(null);
+    setPaused(false);
+    setKickoffBrief(round.brief);
+    setHud(snapshotHud(match));
+    setScreen('match');
+  }, [settings.difficulty]);
 
   const startLeagueMatch = useCallback(
     (c: CareerState) => {
@@ -656,6 +715,14 @@ export const App: React.FC = () => {
     setScreen(career ? 'career' : 'title');
   };
 
+  const exitKickoffRush = () => {
+    goalReplay.stop();
+    setIsReplaying(false);
+    setPaused(false);
+    setFinalStats(null);
+    setScreen('title');
+  };
+
   const changeLesson = (change: (match: MatchState) => void) => {
     change(stateRef.current);
     setHud(snapshotHud(stateRef.current));
@@ -698,6 +765,7 @@ export const App: React.FC = () => {
   useEffect(() => {
     if (!finalStats || careerAppliedRef.current) return;
     careerAppliedRef.current = true;
+    if (matchContextRef.current === 'kickoff_rush') return;
     clearActiveMatch();
     if (matchContextRef.current === 'farewell_finale') {
       setScreen('farewell_press');
@@ -842,17 +910,14 @@ export const App: React.FC = () => {
     const next = !muted;
     soundRef.current.setSfxMuted(next);
     setMuted(next);
+    saveMuteSetting(SFX_MUTED_KEY, next);
   }, [muted]);
 
   const handleToggleMusic = useCallback(() => {
     const next = !musicMuted;
     soundRef.current.setMusicMuted(next);
     setMusicMuted(next);
-    try {
-      window.localStorage.setItem(MENU_MUSIC_MUTED_KEY, String(next));
-    } catch {
-      // The setting still applies for this session.
-    }
+    saveMuteSetting(MENU_MUSIC_MUTED_KEY, next);
   }, [musicMuted]);
 
   const handleSkipReplay = useCallback(() => {
@@ -900,6 +965,7 @@ export const App: React.FC = () => {
 
   // Capture PWA Install prompt on mobile browsers (Android Chrome/Edge)
   useEffect(() => {
+    if (CRAZYGAMES_BUILD) return;
     const onBeforeInstall = (e: Event) => {
       e.preventDefault();
       setInstallPrompt(e as unknown as { prompt: () => Promise<void> });
@@ -966,7 +1032,7 @@ export const App: React.FC = () => {
       if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) {
         return;
       }
-      if (e.code === 'Escape' || e.code === 'KeyP') {
+      if ((!CRAZYGAMES_BUILD && e.code === 'Escape') || e.code === 'KeyP') {
         if (!e.repeat && screen === 'match') handleTogglePause();
         return;
       }
@@ -1098,7 +1164,7 @@ export const App: React.FC = () => {
                 navigator.vibrate?.(22);
               }
             }
-            if (!inLab && matchContextRef.current !== 'farewell_finale' && replayRecorder.record(state, prevPhase)) {
+            if (matchContextRef.current.startsWith('career_') && replayRecorder.record(state, prevPhase)) {
               saveActiveMatch(matchContextRef.current, state);
               lastAutoSave = now;
             }
@@ -1110,7 +1176,7 @@ export const App: React.FC = () => {
               break;
             }
             if (prevPhase !== 'fulltime' && state.phase === 'fulltime') {
-              clearActiveMatch();
+              if (matchContextRef.current !== 'kickoff_rush') clearActiveMatch();
               setHud(snapshotHud(state));
               const snap: MatchStats = {
                 ...state.stats,
@@ -1167,7 +1233,7 @@ export const App: React.FC = () => {
   }, [screen, paused, goalReplay, replayRecorder, enterAcademy, commitCareer, lite, showTouchControls, settings.vibration]);
 
   return (
-    <div className={`game-shell ${forceCssLandscape ? 'force-landscape' : ''}`}>
+    <div className={`game-shell ${forceCssLandscape ? 'force-landscape' : ''}${CRAZYGAMES_BUILD ? ' crazygames-shell' : ''}`}>
       <canvas ref={canvasRef} className="pitch-canvas" />
       <MangaClickJuice sound={soundRef.current} />
 
@@ -1177,6 +1243,8 @@ export const App: React.FC = () => {
             hud={hud}
             muted={muted}
             replaying={isReplaying}
+            compactEffects={lite}
+            kickoffBrief={matchContextRef.current === 'kickoff_rush' ? kickoffBrief : undefined}
             paused={paused}
             isFullscreen={isFullscreen}
             showTouchControls={showTouchControls}
@@ -1187,8 +1255,9 @@ export const App: React.FC = () => {
             onToggleMute={handleToggleMute}
             onSkipReplay={handleSkipReplay}
             onTogglePause={handleTogglePause}
-            onToggleFullscreen={handleToggleFullscreen}
-            onExitTraining={matchContextRef.current === 'academy' ? exitTraining : undefined}
+            onToggleFullscreen={CRAZYGAMES_BUILD ? undefined : handleToggleFullscreen}
+            onExitToMenu={matchContextRef.current === 'academy' ? exitTraining
+              : matchContextRef.current === 'kickoff_rush' ? exitKickoffRush : undefined}
             onOpenSettings={() => setSettingsOpen(true)}
             opponentPlan={stateRef.current.config.opponentPlan && OPPONENT_PLANS[stateRef.current.config.opponentPlan]}
             rivalName={stateRef.current.config.awayRival?.name}
@@ -1235,12 +1304,14 @@ export const App: React.FC = () => {
               : null
           }
           onCareer={handleOpenCareer}
+          onKickoffRush={startKickoffRush}
+          portalFirstPlay={CRAZYGAMES_BUILD}
           onImportSave={() => setSaveImportOpen(true)}
           musicMuted={musicMuted}
           onToggleMusic={handleToggleMusic}
-          canInstallApp={Boolean(installPrompt)}
+          canInstallApp={!CRAZYGAMES_BUILD && Boolean(installPrompt)}
           onInstallApp={handleInstallApp}
-          onUpdateApp={handleUpdateApp}
+          onUpdateApp={CRAZYGAMES_BUILD ? undefined : handleUpdateApp}
           onOpenSettings={() => setSettingsOpen(true)}
           updateStatus={updateStatus}
         />
@@ -1303,9 +1374,9 @@ export const App: React.FC = () => {
             onImportSave={() => setSaveImportOpen(true)}
             musicMuted={musicMuted}
             onToggleMusic={handleToggleMusic}
-            canInstallApp={Boolean(installPrompt)}
+            canInstallApp={!CRAZYGAMES_BUILD && Boolean(installPrompt)}
             onInstallApp={handleInstallApp}
-            onUpdateApp={handleUpdateApp}
+            onUpdateApp={CRAZYGAMES_BUILD ? undefined : handleUpdateApp}
             onOpenSettings={() => setSettingsOpen(true)}
             updateStatus={updateStatus}
             onResetCareer={() => {
@@ -1423,12 +1494,18 @@ export const App: React.FC = () => {
             }
           />
         )}
+      {screen === 'match' && matchContextRef.current === 'kickoff_rush' && finalStats && (
+        <KickoffRushResult stats={finalStats} onAgain={startKickoffRush}
+          onCareer={handleOpenCareer} onExit={exitKickoffRush} hasCareer={Boolean(career)} />
+      )}
 
       {saveImportOpen && (
         <CareerSaveImport hasCareer={Boolean(career)} onImport={importCareer}
           onClose={() => setSaveImportOpen(false)} />
       )}
-      {settingsOpen && <GameOptions settings={settings} onChange={changeSettings} onClose={() => setSettingsOpen(false)} />}
+      {settingsOpen && <GameOptions settings={settings} musicMuted={musicMuted} sfxMuted={muted}
+        onChange={changeSettings} onToggleMusic={handleToggleMusic} onToggleSfx={handleToggleMute}
+        onClose={() => setSettingsOpen(false)} />}
       {albumOpen && career && (
         <Suspense fallback={<div className="game-view-loading" role="status">Opening the replay album…</div>}>
           <ReplayAlbum clips={career.replays ?? []} lite={lite} onClose={() => setAlbumOpen(false)}
@@ -1436,7 +1513,7 @@ export const App: React.FC = () => {
         </Suspense>
       )}
 
-      {screen === 'match' && isPortraitMobile && !dismissedRotate && !forceCssLandscape && (
+      {!CRAZYGAMES_BUILD && screen === 'match' && isPortraitMobile && !dismissedRotate && !forceCssLandscape && (
         <div className="rotate-overlay">
           <div className="rotate-card">
             <div className="rotate-icon">📱↻</div>

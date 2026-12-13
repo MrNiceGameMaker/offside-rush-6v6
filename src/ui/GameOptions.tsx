@@ -6,11 +6,15 @@ import './gameOptions.css';
 
 interface GameOptionsProps {
   settings: GameSettings;
+  musicMuted: boolean;
+  sfxMuted: boolean;
   onChange: (settings: Partial<GameSettings>) => void;
+  onToggleMusic: () => void;
+  onToggleSfx: () => void;
   onClose: () => void;
 }
 
-export function GameOptions({ settings, onChange, onClose }: GameOptionsProps) {
+export function GameOptions({ settings, musicMuted, sfxMuted, onChange, onToggleMusic, onToggleSfx, onClose }: GameOptionsProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const node = dialog.current;
@@ -47,6 +51,17 @@ export function GameOptions({ settings, onChange, onClose }: GameOptionsProps) {
         <label>
           Vibrate on shots
           <input type="checkbox" checked={settings.vibration} onChange={event => change('vibration', event.target.checked)} />
+        </label>
+      </fieldset>
+      <fieldset>
+        <legend>Audio</legend>
+        <label>
+          Music
+          <input type="checkbox" checked={!musicMuted} onChange={onToggleMusic} />
+        </label>
+        <label>
+          Match and menu effects
+          <input type="checkbox" checked={!sfxMuted} onChange={onToggleSfx} />
         </label>
       </fieldset>
       <fieldset>

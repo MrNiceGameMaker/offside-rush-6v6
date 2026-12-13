@@ -552,7 +552,7 @@ export function updateBallPhysics(state: MatchState, dt: number): TeamSide | nul
       ball.wallBouncedSinceTouch = true;
       ball.vz = Math.max(ball.vz, 3.6);
       spawnWallSparks(state, ball.pos.x, ball.pos.y, ball.z);
-      state.events.push({ type: 'wall_bounce', time: state.simTimeMs });
+      state.events.push({ type: 'wall_bounce', surface: 'woodwork', time: state.simTimeMs });
     }
   }
 
@@ -779,7 +779,9 @@ export function updateBallPhysics(state: MatchState, dt: number): TeamSide | nul
       const prevTouch = state.players.find(p => p.id === ball.lastTouchId);
       const passer = ball.passTargetId && prevTouch?.team === collector.team && prevTouch.id !== collector.id
         ? prevTouch : undefined;
-      state.lastCompletedPass = passer ? { passerId: passer.id, receiverId: collector.id } : undefined;
+      state.lastCompletedPass = passer
+        ? { passerId: passer.id, receiverId: collector.id, viaWall: ball.wallBouncedSinceTouch || undefined }
+        : undefined;
       if (passer?.isUser) {
         state.stats.userPassesCompleted += 1;
         state.stats.userRating = clamp(state.stats.userRating + 0.06, 4.0, 10.0);

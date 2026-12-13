@@ -1,6 +1,7 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { App } from './App';
+import { CRAZYGAMES_BUILD } from './platformBuild';
 import './styles.css';
 
 class AppErrorBoundary extends React.Component<
@@ -63,7 +64,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
   </React.StrictMode>,
 );
 
-if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+if (import.meta.env.PROD && !CRAZYGAMES_BUILD && 'serviceWorker' in navigator) {
   const workers = navigator.serviceWorker;
   if (workers.controller) {
     workers.addEventListener('controllerchange', () => {

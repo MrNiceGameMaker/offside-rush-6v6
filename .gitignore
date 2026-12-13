@@ -1,4 +1,6 @@
 node_modules/
 dist/
+dist-crazygames/
+crazygames-upload/
 .DS_Store
 *.log

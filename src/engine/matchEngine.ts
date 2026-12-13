@@ -29,6 +29,7 @@ import {
   updateUserMovement,
 } from './physics';
 import { updateUserTricks } from './tricks';
+import { getGoalFlavor } from './goalMoments';
 import { InputState, MatchConfig, MatchMode, MatchState, Player, TeamSide } from './types';
 
 function createTeamPlayers(
@@ -742,6 +743,8 @@ export function stepMatch(state: MatchState, input: InputState, dt: number): voi
       ? state.players.find(p => p.id === completedPass.passerId && p.team === scoredBy)
       : undefined;
     state.lastCompletedPass = undefined;
+    state.lastGoalAssist = assister?.name;
+    state.lastGoalViaWall = Boolean(assister && completedPass?.viaWall);
     if (assister) {
       assister.matchAssists += 1;
       assister.matchRating = clamp(assister.matchRating + 0.65, 4.0, 10.0);
@@ -844,6 +847,7 @@ export function stepMatch(state: MatchState, input: InputState, dt: number): voi
       actorId: scorer?.id,
       targetId: assister?.id,
       team: scoredBy,
+      goalFlavor: getGoalFlavor(state),
       text: `${state.lastScorerName} scores!`,
       time: state.simTimeMs,
     });

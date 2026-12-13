@@ -1,6 +1,7 @@
 import React from 'react';
 import { coachGoalReached, type CoachGoal, type CoachGoalStats } from '../career/coachGoals';
 import { getOpponentTierProfile, HOME_CLUB } from '../engine/constants';
+import type { GoalCelebration } from '../engine/goalMoments';
 import { CoachState, ControlState, MatchMode, MatchPhase, OpponentTier } from '../engine/types';
 
 import { ClubShield, MatchButton, Striker, StrikerPanel } from './MatchStatus';
@@ -24,16 +25,7 @@ export interface HudSnapshot extends CoachGoalStats {
   userStamina: number;
   lastScorerName: string | null;
   lastScorerTeam: 'home' | 'away' | null;
-  lastGoalByUser?: boolean;
-  lastGoalKind?:
-    | 'normal'
-    | 'power'
-    | 'header'
-    | 'bicycle'
-    | 'hattrick'
-    | 'clutch_winner'
-    | 'clutch_equalizer';
-  lastGoalCount?: number;
+  celebration: GoalCelebration | null;
   venueName?: string;
   subBannerText?: string | null;
   userSubbedOff?: boolean;
@@ -47,6 +39,8 @@ interface MatchHudProps {
   hud: HudSnapshot;
   muted: boolean;
   replaying: boolean;
+  compactEffects?: boolean;
+  kickoffBrief?: string;
   paused?: boolean;
   isFullscreen?: boolean;
   showTouchControls: boolean;
@@ -55,7 +49,7 @@ interface MatchHudProps {
   onSkipReplay: () => void;
   onTogglePause?: () => void;
   onToggleFullscreen?: () => void;
-  onExitTraining?: () => void;
+  onExitToMenu?: () => void;
   onOpenSettings?: () => void;
   opponentPlan?: { label: string; advice: string };
   rivalName?: string;
@@ -75,6 +69,8 @@ export const MatchHud: React.FC<MatchHudProps> = ({
   hud,
   muted,
   replaying,
+  compactEffects = false,
+  kickoffBrief,
   paused = false,
   isFullscreen = false,
   showTouchControls,
@@ -83,7 +79,7 @@ export const MatchHud: React.FC<MatchHudProps> = ({
   onSkipReplay,
   onTogglePause,
   onToggleFullscreen,
-  onExitTraining,
+  onExitToMenu,
   onOpenSettings,
   opponentPlan,
   rivalName,
@@ -97,7 +93,8 @@ export const MatchHud: React.FC<MatchHudProps> = ({
   const awayShort = hud.awayShort ?? awayClub.clubShort;
   const awayColor = hud.awayColor ?? awayClub.primary;
   const awayGoal = hud.lastScorerTeam === 'away';
-  const activity = onExitTraining ? 'Training' : 'Match';
+  const moment = hud.celebration;
+  const activity = kickoffBrief ? 'Kickoff Rush' : onExitToMenu ? 'Training' : 'Match';
 
   return (
     <div className="hud-layer">
@@ -188,8 +185,8 @@ export const MatchHud: React.FC<MatchHudProps> = ({
           <div className="manga-halftone-layer" />
           <div className="manga-speedlines-layer" />
           <div className="ft-manga-card aaa-pause-card">
-            {onExitTraining ? (
-              <span className="eyebrow">TRAINING PAUSED</span>
+            {onExitToMenu ? (
+              <span className="eyebrow">{activity.toUpperCase()} PAUSED</span>
             ) : (
               <>
                 <div className="ft-result-stamp stamp-draw">⏸ TIMEOUT</div>
@@ -212,8 +209,8 @@ export const MatchHud: React.FC<MatchHudProps> = ({
               <button type="button" className="manga-cta-btn" style={{ width: '100%' }} onClick={onTogglePause}>
                 ▶ RESUME {activity.toUpperCase()}! ⚡
               </button>
-              {onExitTraining && (
-                <button type="button" className="secondary-btn" onClick={onExitTraining}>
+              {onExitToMenu && (
+                <button type="button" className="secondary-btn" onClick={onExitToMenu}>
                   Exit to menu
                 </button>
               )}
@@ -290,73 +287,32 @@ export const MatchHud: React.FC<MatchHudProps> = ({
         </div>
       )}
 
-      {!replaying && hud.phase === 'goal_scored' &&
-        (hud.lastGoalByUser ? (
-          (() => {
-            const kind = hud.lastGoalKind ?? 'normal';
-            const goalNum = hud.lastGoalCount ?? 1;
-            const isMegaHaul = goalNum >= 4;
-            const artSrc =
-              kind === 'clutch_winner' || kind === 'clutch_equalizer' || kind === 'hattrick' || goalNum >= 4
-                ? './assets/manga-hattrick.jpg'
-                : kind === 'bicycle'
-                  ? './assets/manga-bicycle.jpg'
-                  : './assets/manga-goal.jpg';
-            const headline =
-              kind === 'clutch_winner'
-                ? 'LAST-SECOND WINNER!!'
-                : kind === 'clutch_equalizer'
-                  ? 'CLUTCH EQUALIZER!!'
-                  : kind === 'hattrick'
-                    ? 'HAT-TRICK!!'
-                    : kind === 'bicycle'
-                      ? 'OVERHEAD MIRACLE!!'
-                      : kind === 'header'
-                        ? 'BULLET HEADER!!'
-                        : isMegaHaul
-                          ? `GOAL #${goalNum}!!`
-                          : kind === 'power'
-                            ? 'BOOM!!'
-                            : 'GOOOAL!!';
-            const countTag = goalNum >= 2 ? `GOAL #${goalNum} · ` : '';
-            const subline =
-              kind === 'clutch_winner'
-                ? `⚡ BUZZER-BEATER VICTORY GOAL!! (${countTag}${hud.lastScorerName ?? 'YOU'})`
-                : kind === 'clutch_equalizer'
-                  ? `🔥 DRAMATIC FINAL-SECONDS EQUALIZER!! (${countTag}${hud.lastScorerName ?? 'YOU'})`
-                  : kind === 'hattrick'
-                    ? `🔥 3 GOALS — HAT-TRICK HERO!! · ${hud.lastScorerName ?? 'YOU'}`
-                    : kind === 'bicycle'
-                      ? `⚡ ${countTag}ACROBATIC BICYCLE SCREAMER!! · ${hud.lastScorerName ?? 'YOU'}`
-                      : kind === 'header'
-                        ? `💥 ${countTag}DOMINANT AERIAL FINISH!! · ${hud.lastScorerName ?? 'YOU'}`
-                        : isMegaHaul
-                          ? `🔥 ${goalNum} GOALS IN ONE MATCH — LIVING LEGEND!! · ${hud.lastScorerName ?? 'YOU'}`
-                          : kind === 'power'
-                            ? `🔥 ${countTag}GREEN-ZONE ROCKET!! · ${hud.lastScorerName ?? 'YOU'}`
-                            : `⚽ ${countTag}${hud.lastScorerName ?? 'YOU'} FINDS THE NET!!`;
-            return (
-              <div className={`manga-goal-splash kind-${kind}`}>
-                <div className="manga-panel-frame">
-                  <img src={artSrc} alt={headline} className="manga-panel-img" />
-                  <div className="manga-panel-scrim" />
-                  <div className="manga-panel-caption">
-                    <div className="manga-shout">{headline}</div>
-                    <div className="manga-sub">{subline}</div>
-                  </div>
-                </div>
+      {!replaying && hud.phase === 'goal_scored' && (moment ? (
+        <div className={`manga-goal-splash kind-${moment.flavor}${compactEffects ? ' compact-effects' : ''}`}
+          style={{ '--moment-accent': moment.color } as React.CSSProperties}
+          key={`${hud.homeScore}-${hud.awayScore}`} role="status">
+          <div className="manga-panel-frame">
+            <img src={moment.art} alt="" className="manga-panel-img" decoding="async" />
+            <div className="manga-panel-scrim" />
+            <span className="manga-score-stamp">{hud.homeScore}–{hud.awayScore}</span>
+            <div className="manga-panel-caption">
+              <div className="manga-shout">{moment.title}</div>
+              <div className="manga-sub">
+                {moment.scorer}{moment.assist ? ` · Assist ${moment.assist}` : ''}
+                {(moment.goalCount ?? 0) >= 2 ? ` · Goal ${moment.goalCount}` : ''}
               </div>
-            );
-          })()
-        ) : (
-          <div className="match-call goal-banner" role="status">
-            <div className="match-call-title">GOAL!</div>
-            <div className="match-call-sub">
-              <ClubShield color={awayGoal ? awayColor : homeColor} away={awayGoal} />
-              {awayGoal ? awayShort : homeShort} · {hud.lastScorerName ?? 'Goal scored'}
             </div>
           </div>
-        ))}
+        </div>
+      ) : (
+        <div className="match-call goal-banner" role="status">
+          <div className="match-call-title">GOAL!</div>
+          <div className="match-call-sub">
+            <ClubShield color={awayGoal ? awayColor : homeColor} away={awayGoal} />
+            {awayGoal ? awayShort : homeShort} · {hud.lastScorerName ?? 'Goal scored'}
+          </div>
+        </div>
+      ))}
 
       {hud.phase === 'halftime' && (
         <div className="match-call" role="status">
@@ -391,6 +347,12 @@ export const MatchHud: React.FC<MatchHudProps> = ({
         <div className={`desktop-action-pill ${hud.isShooting ? 'shooting' : ''}`}>
           <span className="keycap">SPACE</span>
           <span className="action-text">{hud.isShooting ? 'Release' : hud.actionLabel}</span>
+        </div>
+      )}
+      {kickoffBrief && !paused && hud.phase === 'playing' && hud.clockSec > 37 && (
+        <div className="kickoff-rush-hint">
+          <strong>{kickoffBrief}</strong><br />
+          {showTouchControls ? 'Joystick to move · Tap to pass · Hold to shoot' : 'WASD or arrows to move · Tap Space to pass · Hold Space to shoot'}
         </div>
       )}
     </div>

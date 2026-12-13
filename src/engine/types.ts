@@ -389,12 +389,17 @@ export type GameEventType =
   | 'whistle'
   | 'action_cancelled';
 
+export type GoalFlavor = 'normal' | 'power' | 'header' | 'bicycle' | 'hattrick' |
+  'clutch_winner' | 'clutch_equalizer' | 'team' | 'wall';
+
 export interface GameEvent {
   type: GameEventType;
   actorId?: string;
   targetId?: string;
   team?: TeamSide;
   quality?: 'perfect' | 'good' | 'wide';
+  goalFlavor?: GoalFlavor;
+  surface?: 'woodwork';
   text?: string;
   time: number;
 }
@@ -506,7 +511,9 @@ export interface MatchState {
     | 'clutch_winner'
     | 'clutch_equalizer';
   lastGoalCount?: number;
-  lastCompletedPass?: { passerId: string; receiverId: string };
+  lastGoalAssist?: string;
+  lastGoalViaWall?: boolean;
+  lastCompletedPass?: { passerId: string; receiverId: string; viaWall?: boolean };
   events: GameEvent[];
   particles: Particle[];
   popups: ComicPopup[];

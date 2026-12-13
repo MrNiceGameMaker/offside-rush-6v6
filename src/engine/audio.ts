@@ -1,6 +1,7 @@
 import { HALF_LENGTH, PENALTY_AREA_LENGTH, PENALTY_AREA_WIDTH } from './constants';
 import { clamp } from './math';
-import { GameEvent, MatchPhase, Vec2 } from './types';
+import { makeImpactSamples, type MatchImpact } from './matchSounds';
+import { GameEvent, GoalFlavor, MatchPhase, Vec2 } from './types';
 
 type AudioScene = 'menu' | 'arena' | 'quiet';
 
@@ -43,6 +44,9 @@ function startCrowdLoop(ctx: AudioContext, buffer: AudioBuffer, output: GainNode
  */
 export class SoundEngine {
   private ctx: AudioContext | null = null;
+  private effects: GainNode | null = null;
+  private impacts = new Map<MatchImpact, AudioBuffer>();
+  private lastImpact = new Map<MatchImpact, number>();
   private crowd: CrowdAudio | null = null;
   private crowdClips: Partial<CrowdClips> = {};
   private loadingCrowd = false;
@@ -58,6 +62,7 @@ export class SoundEngine {
   public unlock(): void {
     const firstInteraction = !this.unlocked;
     this.unlocked = true;
+    if (this.ctx && this.ctx.state !== 'running') this.ensureContext();
     this.syncMusic();
     if (firstInteraction) this.syncCrowd();
   }
@@ -78,6 +83,7 @@ export class SoundEngine {
 
   public setSfxMuted(muted: boolean): void {
     this.muted = muted;
+    if (this.effects && this.ctx) this.effects.gain.setTargetAtTime(muted ? 0 : 1, this.ctx.currentTime, 0.018);
     this.syncCrowd();
   }
 
@@ -87,9 +93,11 @@ export class SoundEngine {
       return;
     }
     if (!this.music) {
-      this.music = new Audio('./assets/audio/menu-anthem.mp3');
+      this.music = new Audio();
+      this.music.preload = 'none';
+      this.music.src = './assets/audio/arena-ignition.mp3';
       this.music.loop = true;
-      this.music.volume = 0.36;
+      this.music.volume = 0.32;
     }
     if (this.music.paused) {
       // Browsers may require another interaction before playback can begin.
@@ -98,14 +106,14 @@ export class SoundEngine {
   }
 
   private ensureContext(): AudioContext | null {
-    if (this.muted || typeof window === 'undefined') return null;
+    if (this.muted || typeof window === 'undefined' || document.hidden) return null;
     if (!this.ctx) {
       const AudioCtx =
         window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
       if (!AudioCtx) return null;
       this.ctx = new AudioCtx();
     }
-    if (this.ctx.state === 'suspended') {
+    if (this.ctx.state !== 'running' && this.ctx.state !== 'closed') {
       void this.ctx.resume().catch(() => {});
     }
     return this.ctx;
@@ -207,11 +215,12 @@ export class SoundEngine {
     duration: number,
     type: OscillatorType,
     volume: number,
+    delay = 0,
   ): void {
     const ctx = this.ensureContext();
     if (!ctx) return;
 
-    const now = ctx.currentTime;
+    const now = ctx.currentTime + delay;
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = type;
@@ -222,9 +231,51 @@ export class SoundEngine {
     gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
 
     osc.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(this.effectsBus(ctx));
     osc.start(now);
     osc.stop(now + duration);
+  }
+
+  private effectsBus(ctx: AudioContext): GainNode {
+    if (!this.effects) {
+      this.effects = ctx.createGain();
+      this.effects.connect(ctx.destination);
+    }
+    return this.effects;
+  }
+
+  private playImpact(impact: MatchImpact, volume: number, variant: number): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    if (now - (this.lastImpact.get(impact) ?? -Infinity) < 0.048) return;
+    this.lastImpact.set(impact, now);
+    let buffer = this.impacts.get(impact);
+    if (!buffer) {
+      const samples = makeImpactSamples(impact, ctx.sampleRate);
+      buffer = ctx.createBuffer(1, samples.length, ctx.sampleRate);
+      buffer.getChannelData(0).set(samples);
+      this.impacts.set(impact, buffer);
+    }
+    const source = ctx.createBufferSource();
+    const gain = ctx.createGain();
+    source.buffer = buffer;
+    source.playbackRate.value = 1 + Math.sin(variant * 0.034) * 0.085;
+    gain.gain.value = volume;
+    source.connect(gain).connect(this.effectsBus(ctx));
+    source.addEventListener('ended', () => gain.disconnect(), { once: true });
+    source.start();
+  }
+
+  private playGoalFanfare(flavor: GoalFlavor): void {
+    const big = flavor === 'clutch_winner' || flavor === 'clutch_equalizer' || flavor === 'hattrick';
+    const acrobatic = flavor === 'bicycle' || flavor === 'header' || flavor === 'power';
+    const phrase = big ? [146.83, 220, 293.66, 440] : acrobatic ? [196, 293.66, 392] : [261.63, 329.63, 392];
+    phrase.forEach((note, index) => {
+      const delay = index * (big ? 0.10 : 0.07);
+      this.playTone(note, note * 0.99, big ? 0.28 : 0.16, 'triangle', big ? 0.12 : 0.09, delay);
+      this.playTone(note * 2, note * 1.98, 0.13, 'sine', 0.034, delay);
+    });
   }
 
   public playUiSound(kind: 'click' | 'cta' | 'tab' | 'upgrade' | 'cash'): void {
@@ -263,41 +314,39 @@ export class SoundEngine {
     for (const ev of events) {
       switch (ev.type) {
         case 'pass':
-          this.playTone(210, 95, 0.08, 'triangle', 0.16);
+          this.playImpact('pass', 0.33, ev.time);
           break;
         case 'quick_shot':
-          this.playTone(260, 80, 0.11, 'sawtooth', 0.18);
+          this.playImpact('shot', 0.58, ev.time);
           break;
         case 'charged_shot':
+          this.playImpact(ev.quality === 'perfect' ? 'rocket' : 'shot', 0.70, ev.time);
+          break;
         case 'aerial_header':
+          this.playImpact('header', 0.55, ev.time);
+          break;
         case 'aerial_bicycle':
-          this.playTone(
-            ev.type === 'aerial_bicycle' ? 420 : ev.quality === 'perfect' ? 340 : 240,
-            70,
-            0.16,
-            'sawtooth',
-            0.24,
-          );
+          this.playImpact('flip', 0.72, ev.time);
           break;
         case 'wall_bounce':
-          this.playTone(150, 75, 0.07, 'sine', 0.14);
+          this.playImpact(ev.surface === 'woodwork' ? 'woodwork' : 'board', 0.43, ev.time);
           break;
         case 'pass_call':
           this.playTone(540, 720, 0.09, 'sine', 0.1);
           break;
         case 'tackle_win':
-          this.playTone(180, 120, 0.09, 'square', 0.12);
+          this.playImpact('tackle', 0.53, ev.time);
           break;
         case 'trick':
-          this.playTone(320, 620, 0.11, 'triangle', 0.13);
+          this.playImpact('swish', 0.30, ev.time);
           break;
         case 'save':
-          this.playTone(300, 140, 0.12, 'triangle', 0.16);
+          this.playImpact('glove', 0.63, ev.time);
           break;
         case 'goal':
+          this.playImpact('net', 0.55, ev.time);
           this.cheerForGoal();
-          this.playTone(440, 660, 0.22, 'triangle', 0.12);
-          setTimeout(() => this.playTone(660, 880, 0.28, 'triangle', 0.10), 140);
+          if (ev.team === 'home') this.playGoalFanfare(ev.goalFlavor ?? 'normal');
           break;
         case 'whistle':
           if (phase === 'halftime') this.playTone(2200, 2350, 0.24, 'sine', 0.09);

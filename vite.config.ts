@@ -11,6 +11,11 @@ const startupAssets = [
   'apple-touch-icon.png',
   'assets/goal-giant-celebration.webp',
   'assets/goal-giant-celebration-mobile.webp',
+  'fonts/game.css',
+  'fonts/chakra-petch-600-latin.woff2',
+  'fonts/chakra-petch-700-latin.woff2',
+  'fonts/chakra-petch-700i-latin.woff2',
+  'fonts/russo-one-400-latin.woff2',
 ];
 
 function installedGameShell(): Plugin {
@@ -45,11 +50,16 @@ function installedGameShell(): Plugin {
   };
 }
 
-export default defineConfig({
-  base: './',
-  plugins: [react(), installedGameShell()],
-  server: {
-    host: true,
-    port: 5173,
-  },
+export default defineConfig(({ mode }) => {
+  const portal = mode === 'crazygames';
+  const portalHtml: Plugin = {
+    name: 'crazygames-iframe-html',
+    transformIndexHtml: html => html.replace(/<!-- standalone-app -->[\s\S]*?<!-- \/standalone-app -->/, ''),
+  };
+  return {
+    base: './',
+    plugins: [react(), portal ? portalHtml : installedGameShell()],
+    build: { outDir: portal ? 'dist-crazygames' : 'dist' },
+    server: { host: true, port: 5173 },
+  };
 });

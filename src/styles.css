@@ -960,7 +960,7 @@ body,
   top: 50%;
   left: 50%;
   z-index: 30;
-  width: min(88%, 540px);
+  width: min(86%, 610px);
   pointer-events: none;
   animation: mangaSplashIn 0.32s cubic-bezier(0.2, 0.9, 0.25, 1.15) forwards;
 }
@@ -970,7 +970,7 @@ body,
   width: 100%;
   aspect-ratio: 16 / 9;
   border: 5px solid #090d16;
-  outline: 3px solid #facc15;
+  outline: 3px solid var(--moment-accent, #facc15);
   border-radius: 8px;
   overflow: hidden;
   box-shadow: 10px 10px 0 #090d16, 0 0 36px rgba(250, 204, 21, 0.45);
@@ -994,6 +994,19 @@ body,
   display: block;
 }
 
+.manga-score-stamp {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  padding: 0.22rem 0.65rem;
+  border: 2px solid #090d16;
+  background: var(--moment-accent, #facc15);
+  box-shadow: 3px 3px #090d16;
+  color: #090d16;
+  font: italic 700 clamp(0.7rem, 2vw, 1.05rem) 'Russo One', sans-serif;
+  transform: skew(-7deg);
+}
+
 .manga-panel-scrim {
   position: absolute;
   inset: 0;
@@ -1014,13 +1027,29 @@ body,
   font-style: italic;
   letter-spacing: 0.04em;
   line-height: 0.98;
-  color: #fde047;
+  color: var(--moment-accent, #fde047);
   text-shadow:
     -3px -3px 0 #090d16,
     3px -3px 0 #090d16,
     -3px 3px 0 #090d16,
     4px 5px 0 #090d16,
     0 0 22px rgba(250, 204, 21, 0.75);
+}
+
+.manga-goal-splash.compact-effects {
+  animation: none;
+  transform: translate(-50%, -50%);
+}
+
+.manga-goal-splash.compact-effects .manga-panel-frame {
+  box-shadow: 4px 4px #090d16;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .manga-goal-splash {
+    animation: none;
+    transform: translate(-50%, -50%);
+  }
 }
 
 .manga-goal-splash.kind-bicycle .manga-shout {
@@ -1353,6 +1382,65 @@ body,
   padding: 12px 16px !important;
   font-size: 1.1rem !important;
   font-family: 'Russo One', 'Chakra Petch', sans-serif !important;
+}
+
+.kickoff-rush-launch {
+  gap: 0.55rem;
+}
+
+.kickoff-rush-launch .quick-play-btn {
+  width: 100%;
+  min-height: 46px;
+}
+
+.kickoff-rush-hint {
+  position: absolute;
+  z-index: 12;
+  bottom: 15%;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 90%;
+  padding: 0.36rem 0.65rem;
+  border: 1px solid #61c6fb;
+  border-radius: 0.35rem;
+  background: #091124ed;
+  color: #f8fafc;
+  pointer-events: none;
+  text-align: center;
+  font-size: clamp(0.72rem, 2vw, 0.96rem);
+}
+
+.kickoff-rush-result {
+  overflow: auto;
+  padding: 1rem;
+}
+
+.kickoff-rush-card {
+  text-align: center;
+  width: min(25rem, 100%);
+  display: grid;
+  gap: 0.5rem;
+}
+
+.kickoff-rush-card h2,
+.kickoff-rush-card p {
+  margin: 0;
+}
+
+.kickoff-rush-card h2 {
+  color: #facc15;
+  font: italic clamp(1.4rem, 5vw, 2.45rem) 'Russo One', system-ui, sans-serif;
+}
+
+.kickoff-rush-card .cta-row {
+  justify-content: center;
+}
+
+.crazygames-shell :is(.hud-layer, .mobile-controls, .pitch-canvas) {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
 }
 
 .hero-utility-row {
