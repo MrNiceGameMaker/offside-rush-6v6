@@ -71,40 +71,6 @@ body,
   border-color: var(--gold);
 }
 
-.calibration-panel {
-  position: absolute;
-  top: 64px;
-  right: 16px;
-  width: 260px;
-  background: var(--panel);
-  border: 1px solid var(--panel-border);
-  border-radius: 12px;
-  padding: 12px 14px;
-  backdrop-filter: blur(10px);
-  pointer-events: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.cal-row {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  font-size: 12px;
-  color: var(--muted);
-}
-
-.cal-row strong {
-  color: var(--text);
-}
-
-.cal-row.inline {
-  flex-direction: row;
-  align-items: center;
-  justify-content: space-between;
-}
-
 /* Touch controls follow the visible game area, including when it is rotated. */
 .mobile-controls {
   position: absolute;
@@ -279,8 +245,7 @@ body,
 }
 
 @media (max-height: 520px) {
-  .hud-icon-btn,
-  .hud-tier-pill {
+  .hud-icon-btn {
     padding: 4px 7px;
     font-size: 10px;
   }
@@ -396,16 +361,6 @@ body,
   flex-direction: column;
 }
 
-.tier-btn.compact {
-  padding: 6px 4px;
-  font-size: 12px;
-}
-
-.tier-btn.mini {
-  padding: 4px 2px;
-  font-size: 11px;
-}
-
 .tier-picker-header {
   display: flex;
   align-items: center;
@@ -420,41 +375,6 @@ body,
   font-weight: 900;
 }
 
-.tier-buttons {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 8px;
-}
-
-.tier-btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  padding: 8px 6px;
-  background: #0f172a;
-  color: #cbd5e1;
-  border: 2.5px solid #090d16;
-  border-radius: 6px;
-  font-size: 13px;
-  font-weight: 900;
-  font-style: italic;
-  cursor: pointer;
-  transform: skewX(-8deg);
-  transition: transform 0.1s ease, background 0.12s ease;
-}
-
-.tier-btn:hover {
-  background: #1e293b;
-}
-
-.tier-btn.active {
-  background: #1e293b;
-  color: #ffffff;
-  box-shadow: 3px 3px 0 #090d16;
-  transform: skewX(-8deg) translateY(-1px);
-}
-
 .tier-dot {
   width: 9px;
   height: 9px;
@@ -466,37 +386,6 @@ body,
   margin-top: 9px;
   font-size: 12px;
   color: #94a3b8;
-}
-
-.hud-tier-bar {
-  display: flex;
-  align-items: center;
-  background: #0f172a;
-  border: 2.5px solid #090d16;
-  border-radius: 6px;
-  overflow: hidden;
-  transform: skewX(-8deg);
-  box-shadow: 3px 3px 0 #090d16;
-}
-
-.hud-tier-pill {
-  background: transparent;
-  border: none;
-  border-right: 1px solid #1e293b;
-  color: #94a3b8;
-  font-size: 11px;
-  font-weight: 900;
-  padding: 6px 8px;
-  cursor: pointer;
-}
-
-.hud-tier-pill:last-child {
-  border-right: none;
-}
-
-.hud-tier-pill:hover {
-  color: #ffffff;
-  background: rgba(255, 255, 255, 0.08);
 }
 
 .primary-btn,

@@ -1,5 +1,5 @@
 import React from 'react';
-import { getOpponentTierProfile, HOME_CLUB, OPPONENT_TIERS } from '../engine/constants';
+import { getOpponentTierProfile, HOME_CLUB } from '../engine/constants';
 import { CoachState, ControlState, MatchMode, MatchPhase, OpponentTier } from '../engine/types';
 
 import { ClubShield, MatchButton, Striker, StrikerPanel } from './MatchStatus';
@@ -9,8 +9,6 @@ export interface HudSnapshot {
   coach?: CoachState;
   striker: Striker;
   mode: MatchMode;
-  userTier: OpponentTier;
-  homeTier: OpponentTier;
   opponentTier: OpponentTier;
   phase: MatchPhase;
   phaseTimer: number;
@@ -43,7 +41,6 @@ export interface HudSnapshot {
   homeColor?: string;
   awayShort?: string;
   awayColor?: string;
-  isCareerMatch?: boolean;
 }
 
 interface MatchHudProps {
@@ -53,26 +50,15 @@ interface MatchHudProps {
   paused?: boolean;
   isFullscreen?: boolean;
   showTouchControls: boolean;
-  holdThresholdMs: number;
-  calibrationOpen: boolean;
   onToggleMute: () => void;
   onSkipReplay: () => void;
   onTogglePause?: () => void;
   onToggleFullscreen?: () => void;
-  onToggleCalibration: () => void;
-  onToggleTouchControls: () => void;
-  onChangeHoldThreshold: (ms: number) => void;
-  onSelectUserTier: (tier: OpponentTier) => void;
-  onSelectHomeTier: (tier: OpponentTier) => void;
-  onSelectTier: (tier: OpponentTier) => void;
-  onRestart: () => void;
-  onReturnTitle: () => void;
+  onExitTraining?: () => void;
   benchSpeed?: 1 | 3;
   onToggleBenchSpeed?: () => void;
   onSkipToFulltime?: () => void;
 }
-
-const TIERS: OpponentTier[] = [1, 2, 3, 4, 5];
 
 function formatClock(sec: number): string {
   const s = Math.ceil(Math.max(0, sec));
@@ -88,18 +74,11 @@ export const MatchHud: React.FC<MatchHudProps> = ({
   paused = false,
   isFullscreen = false,
   showTouchControls,
-  holdThresholdMs,
-  calibrationOpen,
   onToggleMute,
   onSkipReplay,
   onTogglePause,
   onToggleFullscreen,
-  onToggleCalibration,
-  onToggleTouchControls,
-  onChangeHoldThreshold,
-  onSelectUserTier,
-  onSelectHomeTier,
-  onSelectTier,
+  onExitTraining,
   benchSpeed = 3,
   onToggleBenchSpeed,
   onSkipToFulltime,
@@ -110,6 +89,7 @@ export const MatchHud: React.FC<MatchHudProps> = ({
   const awayShort = hud.awayShort ?? awayClub.clubShort;
   const awayColor = hud.awayColor ?? awayClub.primary;
   const awayGoal = hud.lastScorerTeam === 'away';
+  const activity = onExitTraining ? 'Training' : 'Match';
 
   return (
     <div className="hud-layer">
@@ -160,33 +140,13 @@ export const MatchHud: React.FC<MatchHudProps> = ({
         )}
 
         <div className="hud-actions">
-          {!hud.isCareerMatch && (
-            <div className="hud-tier-bar" title="Switch Opponent Level">
-              {TIERS.map((t) => (
-                <button
-                  key={t}
-                  type="button"
-                  className={`hud-tier-pill ${hud.opponentTier === t ? 'active' : ''}`}
-                  style={
-                    hud.opponentTier === t
-                      ? { backgroundColor: OPPONENT_TIERS[t].primary, color: '#ffffff' }
-                      : undefined
-                  }
-                  onClick={() => onSelectTier(t)}
-                >
-                  L{t}
-                </button>
-              ))}
-            </div>
-          )}
           <MatchButton label={muted ? 'Unmute Sound' : 'Mute Sound'} icon={muted ? 'muted' : 'sound'} onClick={onToggleMute} />
           {onToggleFullscreen && (
             <MatchButton label={isFullscreen ? 'Exit Fullscreen' : 'Fullscreen & Landscape'}
               icon={isFullscreen ? 'collapse' : 'expand'} onClick={onToggleFullscreen} />
           )}
-          <MatchButton label={`Calibrate Controls (${holdThresholdMs}ms)`} icon="controls" onClick={onToggleCalibration} />
           {onTogglePause && (
-            <MatchButton label={paused ? 'Resume Match' : 'Pause Match'}
+            <MatchButton label={`${paused ? 'Resume' : 'Pause'} ${activity}`}
               icon={paused ? 'play' : 'pause'} onClick={onTogglePause} />
           )}
         </div>
@@ -197,24 +157,35 @@ export const MatchHud: React.FC<MatchHudProps> = ({
           <div className="manga-halftone-layer" />
           <div className="manga-speedlines-layer" />
           <div className="ft-manga-card aaa-pause-card">
-            <div className="ft-result-stamp stamp-draw">⏸ TIMEOUT</div>
-            <span className="eyebrow">TACTICAL PAUSE · MATCH SAVED</span>
-            <div className="ft-scoreboard-strip" style={{ margin: '4px 0' }}>
-              <span className="ft-club-name">{homeShort}</span>
-              <strong className="ft-score-digits">
-                {hud.homeScore} – {hud.awayScore}
-              </strong>
-              <span className="ft-club-name">{awayShort}</span>
-            </div>
-            <p className="career-muted" style={{ margin: '0 0 8px', textAlign: 'center' }}>
-              {hud.addedTimeSec > 0
-                ? `🔥 STOPPAGE TIME +${formatClock(hud.addedTimeSec)}`
-                : `${hud.half === 1 ? '1st Half' : '2nd Half'} · ${formatClock(hud.clockSec)} remaining`}
-            </p>
+            {onExitTraining ? (
+              <span className="eyebrow">TRAINING PAUSED</span>
+            ) : (
+              <>
+                <div className="ft-result-stamp stamp-draw">⏸ TIMEOUT</div>
+                <span className="eyebrow">TACTICAL PAUSE · MATCH SAVED</span>
+                <div className="ft-scoreboard-strip" style={{ margin: '4px 0' }}>
+                  <span className="ft-club-name">{homeShort}</span>
+                  <strong className="ft-score-digits">
+                    {hud.homeScore} – {hud.awayScore}
+                  </strong>
+                  <span className="ft-club-name">{awayShort}</span>
+                </div>
+                <p className="career-muted" style={{ margin: '0 0 8px', textAlign: 'center' }}>
+                  {hud.addedTimeSec > 0
+                    ? `🔥 STOPPAGE TIME +${formatClock(hud.addedTimeSec)}`
+                    : `${hud.half === 1 ? '1st Half' : '2nd Half'} · ${formatClock(hud.clockSec)} remaining`}
+                </p>
+              </>
+            )}
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               <button type="button" className="manga-cta-btn" style={{ width: '100%' }} onClick={onTogglePause}>
-                ▶ RESUME MATCH! ⚡
+                ▶ RESUME {activity.toUpperCase()}! ⚡
               </button>
+              {onExitTraining && (
+                <button type="button" className="secondary-btn" onClick={onExitTraining}>
+                  Exit to menu
+                </button>
+              )}
               <div style={{ display: 'flex', gap: 8, justifyContent: 'center', flexWrap: 'wrap' }}>
                 <button type="button" className="secondary-btn compact-btn" onClick={onToggleMute}>
                   {muted ? '🔇 Unmute SFX' : '🔊 Sound ON'}
@@ -230,67 +201,6 @@ export const MatchHud: React.FC<MatchHudProps> = ({
                 )}
               </div>
             </div>
-          </div>
-        </div>
-      )}
-
-      {calibrationOpen && (
-        <div className="calibration-panel">
-          <div className="cal-row">
-            <span>
-              My Player Level: <strong>Lv {hud.userTier}</strong>
-            </span>
-            <div className="tier-buttons">
-              {TIERS.map((t) => (
-                <button
-                  key={t}
-                  type="button"
-                  className={`tier-btn mini ${hud.userTier === t ? 'active' : ''}`}
-                  style={hud.userTier === t ? { borderColor: '#facc15' } : undefined}
-                  onClick={() => onSelectUserTier(t)}
-                >
-                  {t}
-                </button>
-              ))}
-            </div>
-          </div>
-          <div className="cal-row">
-            <span>
-              My Team Level: <strong>Lv {hud.homeTier}</strong>
-            </span>
-            <div className="tier-buttons">
-              {TIERS.map((t) => (
-                <button
-                  key={t}
-                  type="button"
-                  className={`tier-btn mini ${hud.homeTier === t ? 'active' : ''}`}
-                  style={hud.homeTier === t ? { borderColor: '#22c55e' } : undefined}
-                  onClick={() => onSelectHomeTier(t)}
-                >
-                  {t}
-                </button>
-              ))}
-            </div>
-          </div>
-          <div className="cal-row">
-            <label htmlFor="threshold-slider">
-              Pass / Shoot Hold Threshold: <strong>{holdThresholdMs} ms</strong>
-            </label>
-            <input
-              id="threshold-slider"
-              type="range"
-              min={120}
-              max={260}
-              step={10}
-              value={holdThresholdMs}
-              onChange={(e) => onChangeHoldThreshold(Number(e.target.value))}
-            />
-          </div>
-          <div className="cal-row inline">
-            <span>Touch Controls Overlay</span>
-            <button type="button" className="hud-icon-btn" onClick={onToggleTouchControls}>
-              {showTouchControls ? 'On' : 'Off'}
-            </button>
           </div>
         </div>
       )}

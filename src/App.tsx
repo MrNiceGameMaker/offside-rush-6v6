@@ -34,7 +34,7 @@ import { resumeLesson, selectDrill, skipLesson, startDreamGuide, startLeagueGuid
 import { CoachHud, TrickGift } from './ui/Academy';
 import { createMaraPeleAttributes, getUserOverallRating } from './engine/attributes';
 import { SoundEngine } from './engine/audio';
-import { DEFAULT_PASS_HOLD_THRESHOLD_MS, FIXED_DT, HOME_CLUB } from './engine/constants';
+import { FIXED_DT, HOME_CLUB } from './engine/constants';
 import { getUserPlayer } from './engine/controls';
 import { GoalReplay } from './engine/goalReplay';
 import { createMatchState, stepMatch } from './engine/matchEngine';
@@ -202,10 +202,7 @@ function toClubVisual(
   };
 }
 
-function buildFarewellDreamMatchConfig(
-  profile: PlayerProfile,
-  holdMs: number,
-): Partial<MatchConfig> {
+function buildFarewellDreamMatchConfig(profile: PlayerProfile): Partial<MatchConfig> {
   const homeKit: MatchClubVisual = {
     name: 'Legends XI',
     short: 'LGD',
@@ -231,7 +228,6 @@ function buildFarewellDreamMatchConfig(
     gkColor: '#38bdf8',
   };
   return {
-    passHoldThresholdMs: holdMs,
     trialDurationSec: 30,
     initialScore: { home: 6, away: 0 },
     initialUserGoals: 6,
@@ -259,7 +255,6 @@ function buildFarewellDreamMatchConfig(
 
 function buildCareerMatchConfig(
   career: CareerState,
-  holdMs: number,
   cupOpponentId?: string,
   clOpponentId?: string,
 ): Partial<MatchConfig> {
@@ -293,7 +288,6 @@ function buildCareerMatchConfig(
   }
 
   return {
-    passHoldThresholdMs: holdMs,
     userTier: 3,
     homeTier: club.tier,
     opponentTier: opp.tier,
@@ -313,10 +307,7 @@ function buildCareerMatchConfig(
   };
 }
 
-function buildInternationalMatchConfig(
-  career: CareerState,
-  holdMs: number,
-): Partial<MatchConfig> {
+function buildInternationalMatchConfig(career: CareerState): Partial<MatchConfig> {
   const intl = career.internationalTournament!;
   const userNat = resolveNationalTeam(career.profile.nationality);
   const homeClubInfo = nationalTeamToClubInfo(userNat);
@@ -340,7 +331,6 @@ function buildInternationalMatchConfig(
   };
 
   return {
-    passHoldThresholdMs: holdMs,
     userTier: 5,
     homeTier: 5,
     opponentTier: 5,
@@ -372,8 +362,6 @@ function snapshotHud(state: MatchState): HudSnapshot {
   return {
     mode: state.config.mode,
     coach: state.coach ? { ...state.coach } : undefined,
-    userTier: state.config.userTier,
-    homeTier: state.config.homeTier,
     opponentTier: state.config.opponentTier,
     phase: state.phase,
     phaseTimer: state.phaseTimer,
@@ -407,7 +395,6 @@ function snapshotHud(state: MatchState): HudSnapshot {
     homeColor: state.config.homeClub?.primary,
     awayShort: state.config.awayClub?.short,
     awayColor: state.config.awayClub?.primary,
-    isCareerMatch: true,
   };
 }
 
@@ -440,11 +427,11 @@ export const App: React.FC = () => {
     savedMatchInit.current ? 'match' : 'title',
   );
   const [paused, setPaused] = useState<boolean>(() => Boolean(savedMatchInit.current));
+  const [careerEntryTab, setCareerEntryTab] = useState<'home' | 'training'>('home');
   const [transferOpen, setTransferOpen] = useState<boolean>(false);
   const matchContextRef = useRef<MatchContext>(savedMatchInit.current?.context ?? 'marapele_finale');
   const careerAppliedRef = useRef<boolean>(false);
 
-  const [holdThresholdMs, setHoldThresholdMs] = useState<number>(DEFAULT_PASS_HOLD_THRESHOLD_MS);
   const [muted, setMuted] = useState<boolean>(false);
   const [musicMuted, setMusicMuted] = useState(loadMenuMusicMuted);
   const [showTouchControls, setShowTouchControls] = useState<boolean>(() => detectTouchDevice());
@@ -452,7 +439,6 @@ export const App: React.FC = () => {
   const [dismissedRotate, setDismissedRotate] = useState<boolean>(false);
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
   const [forceCssLandscape, setForceCssLandscape] = useState<boolean>(false);
-  const [calibrationOpen, setCalibrationOpen] = useState<boolean>(false);
   const [benchSpeed, setBenchSpeed] = useState<1 | 3>(3);
   const benchSpeedRef = useRef<1 | 3>(3);
   const [installPrompt, setInstallPrompt] = useState<{ prompt: () => Promise<void> } | null>(null);
@@ -507,7 +493,7 @@ export const App: React.FC = () => {
   const startFarewellFinale = useCallback(() => {
     const prof = draftProfile ?? careerRef.current?.profile;
     if (!prof) return;
-    const nextState = createMatchState('trial', buildFarewellDreamMatchConfig(prof, holdThresholdMs));
+    const nextState = createMatchState('trial', buildFarewellDreamMatchConfig(prof));
     nextState.phase = 'countdown';
     nextState.phaseTimer = 3.0;
     startDreamGuide(nextState);
@@ -517,10 +503,9 @@ export const App: React.FC = () => {
     setFinalStats(null);
     setPaused(false);
     setHud(snapshotHud(nextState));
-    setCalibrationOpen(false);
     saveActiveMatch('marapele_finale', nextState);
     setScreen('match');
-  }, [draftProfile, holdThresholdMs]);
+  }, [draftProfile]);
 
   const startLeagueMatch = useCallback(
     (c: CareerState) => {
@@ -531,7 +516,6 @@ export const App: React.FC = () => {
         mode,
         buildCareerMatchConfig(
           c,
-          holdThresholdMs,
           isCup ? c.cupMatch!.opponentClubId : undefined,
           isCl ? c.championsLeague!.opponentClubId : undefined,
         ),
@@ -552,17 +536,16 @@ export const App: React.FC = () => {
       setFinalStats(null);
       setPaused(false);
       setHud(snapshotHud(nextState));
-      setCalibrationOpen(false);
       saveActiveMatch(ctxType, nextState);
       setScreen('match');
     },
-    [holdThresholdMs],
+    [],
   );
 
   const startInternationalMatch = useCallback(
     (c: CareerState) => {
       if (!c.internationalTournament?.active || !c.internationalTournament.opponent) return;
-      const nextState = createMatchState('full', buildInternationalMatchConfig(c, holdThresholdMs));
+      const nextState = createMatchState('full', buildInternationalMatchConfig(c));
       nextState.phase = 'countdown';
       nextState.phaseTimer = 3.0;
       matchContextRef.current = 'career_intl';
@@ -571,11 +554,10 @@ export const App: React.FC = () => {
       setFinalStats(null);
       setPaused(false);
       setHud(snapshotHud(nextState));
-      setCalibrationOpen(false);
       saveActiveMatch('career_intl', nextState);
       setScreen('match');
     },
-    [holdThresholdMs],
+    [],
   );
 
   const enterAcademy = useCallback((mode: 'menu' | 'course' | 'later' | 'dream' | 'league') => {
@@ -585,13 +567,13 @@ export const App: React.FC = () => {
       commitCareer({ ...player, academy: { ...player.academy, giftPending: false } });
     }
     if (mode === 'later') {
+      setCareerEntryTab('home');
       setScreen('career');
       return;
     }
     const match = mode === 'dream'
-      ? createMatchState('trial', buildFarewellDreamMatchConfig(player.profile, holdThresholdMs))
+      ? createMatchState('trial', buildFarewellDreamMatchConfig(player.profile))
       : createMatchState('full', {
-        passHoldThresholdMs: holdThresholdMs,
         userAttrs: { ...player.attributes },
         userProfile: { ...player.profile },
         homeClub: toClubVisual(getClub(player.clubId)),
@@ -605,16 +587,18 @@ export const App: React.FC = () => {
     setFinalStats(null);
     setHud(snapshotHud(match));
     setPaused(false);
-    setCalibrationOpen(false);
     saveActiveMatch('academy', match);
     setScreen('match');
-  }, [commitCareer, holdThresholdMs]);
+  }, [commitCareer]);
 
-  const exitPractice = () => {
-    const coach = stateRef.current.coach;
-    if (!career || coach?.mode !== 'practice') return;
+  const exitTraining = () => {
+    if (matchContextRef.current !== 'academy') return;
     clearActiveMatch();
-    setScreen('career');
+    goalReplay.stop();
+    setIsReplaying(false);
+    setPaused(false);
+    setCareerEntryTab('training');
+    setScreen(career ? 'career' : 'title');
   };
 
   const changeLesson = (change: (match: MatchState) => void) => {
@@ -625,6 +609,7 @@ export const App: React.FC = () => {
 
   const handleOpenCareer = useCallback(() => {
     if (career) {
+      setCareerEntryTab('home');
       setScreen(career.academy.giftPending ? 'trick_gift' : 'career');
     } else {
       // Brand new player -> start directly in the Manga Character Creator!
@@ -635,10 +620,10 @@ export const App: React.FC = () => {
   const handleCompleteCharacterCreation = useCallback(
     (profile: PlayerProfile) => {
       setDraftProfile(profile);
-      stateRef.current = createMatchState('trial', buildFarewellDreamMatchConfig(profile, holdThresholdMs));
+      stateRef.current = createMatchState('trial', buildFarewellDreamMatchConfig(profile));
       setScreen('marapele_montage');
     },
-    [holdThresholdMs],
+    [],
   );
 
   const handleWakeUpFromDream = useCallback(() => {
@@ -709,11 +694,6 @@ export const App: React.FC = () => {
       window.removeEventListener('pagehide', onBeforeUnload);
     };
   }, [screen]);
-
-  const handleChangeThreshold = useCallback((ms: number) => {
-    setHoldThresholdMs(ms);
-    stateRef.current.config.passHoldThresholdMs = ms;
-  }, []);
 
   const enterFullscreenAndLandscape = useCallback(async () => {
     try {
@@ -1111,8 +1091,6 @@ export const App: React.FC = () => {
     return () => cancelAnimationFrame(rafId);
   }, [screen, paused, goalReplay, enterAcademy, commitCareer]);
 
-  const noopTier = useCallback(() => {}, []);
-
   return (
     <div className={`game-shell ${forceCssLandscape ? 'force-landscape' : ''}`}>
       <canvas ref={canvasRef} className="pitch-canvas" />
@@ -1127,20 +1105,11 @@ export const App: React.FC = () => {
             paused={paused}
             isFullscreen={isFullscreen}
             showTouchControls={showTouchControls}
-            holdThresholdMs={holdThresholdMs}
-            calibrationOpen={calibrationOpen}
             onToggleMute={handleToggleMute}
             onSkipReplay={handleSkipReplay}
             onTogglePause={handleTogglePause}
             onToggleFullscreen={handleToggleFullscreen}
-            onToggleCalibration={() => setCalibrationOpen((v) => !v)}
-            onToggleTouchControls={() => setShowTouchControls((v) => !v)}
-            onChangeHoldThreshold={handleChangeThreshold}
-            onSelectUserTier={noopTier}
-            onSelectHomeTier={noopTier}
-            onSelectTier={noopTier}
-            onRestart={noopTier}
-            onReturnTitle={noopTier}
+            onExitTraining={matchContextRef.current === 'academy' ? exitTraining : undefined}
             benchSpeed={benchSpeed}
             onToggleBenchSpeed={handleToggleBenchSpeed}
             onSkipToFulltime={handleSkipToFulltime}
@@ -1160,11 +1129,11 @@ export const App: React.FC = () => {
               onQuickBurst={handleQuickBurst}
             />
           )}
-          {hud.coach && hud.phase === 'playing' && !paused && !isReplaying && !calibrationOpen && (
+          {hud.coach && hud.phase === 'playing' && !paused && !isReplaying && (
             <CoachHud coach={hud.coach} touch={showTouchControls} stamina={hud.userStamina}
               onSkip={() => matchContextRef.current === 'academy' && hud.coach?.mode !== 'practice'
                 ? enterAcademy('menu') : changeLesson(skipLesson)}
-              onExit={exitPractice} onReview={enterAcademy}
+              onExit={exitTraining} onReview={enterAcademy}
               onDrill={(drill) => changeLesson(match => selectDrill(match, drill))} />
           )}
         </>
@@ -1220,6 +1189,7 @@ export const App: React.FC = () => {
 
       {screen === 'career' && career && (
         <CareerHub
+          initialTab={careerEntryTab}
           onPractice={() => enterAcademy('menu')}
           onDismissTip={tip => commitCareer({
             ...career, academy: { ...career.academy, tips: [...career.academy.tips, tip] },
@@ -1334,6 +1304,7 @@ export const App: React.FC = () => {
             playerProfile={career.profile}
             lastMatchReward={career.lastMatchReward}
             careerContinue={() => {
+              setCareerEntryTab('home');
               setScreen(career.academy.giftPending ? 'trick_gift' : 'career');
               if (career.pendingTransfers) {
                 setTransferOpen(true);

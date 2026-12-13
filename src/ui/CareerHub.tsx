@@ -30,6 +30,7 @@ import { PurchaseRevealModal } from './PurchaseRevealModal';
 
 interface CareerHubProps {
   career: CareerState;
+  initialTab?: HubTab;
   onPlayNextMatch: () => void;
   onOpenTransfers: () => void;
   onUpgrade: (key: UpgradeKey) => void;
@@ -88,6 +89,7 @@ const KIT_PREVIEW_SWATCHES = [
 
 export const CareerHub: React.FC<CareerHubProps> = ({
   career,
+  initialTab = 'home',
   onPlayNextMatch,
   onOpenTransfers,
   onUpgrade,
@@ -106,7 +108,7 @@ export const CareerHub: React.FC<CareerHubProps> = ({
   onInstallApp,
   onUpdateApp,
 }) => {
-  const [tab, setTab] = useState<HubTab>('home');
+  const [tab, setTab] = useState<HubTab>(initialTab);
   const [shopGroupId, setShopGroupId] = useState<string>('gear');
   const [shopView, setShopView] = useState<'store' | 'crib'>('store');
   const [hiddenTipTab, setHiddenTipTab] = useState<HubTab | null>(null);
