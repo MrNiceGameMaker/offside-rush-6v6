@@ -48,6 +48,7 @@ import {
   getAttributeUpgradeCost,
   getOverallRating,
   getUserOverallRating,
+  USER_ATTRIBUTE_KEYS,
 } from '../engine/attributes';
 import { MatchStats } from '../engine/types';
 
@@ -662,8 +663,17 @@ describe('Stage 2 — Career Mode', () => {
     expect(nextTip(player, 'home')).toBeUndefined();
     player = completeLeagueMatch(player, makeStats());
     expect(nextTip(player, 'home')).toBe('upgrade');
-    player = applyTrainingUpgrade(player, 'pace');
+    player.trainingPoints = 5;
+    for (const key of ['pace', 'stamina', 'dribbling', 'finishing'] as const) {
+      player = applyTrainingUpgrade(player, key);
+      expect(nextTip(player, 'training')).toBe('upgrade');
+      expect(nextTip(player, 'home')).toBe('upgrade');
+    }
+    expect(player.trainingPoints).toBe(1);
+    player = applyTrainingUpgrade(player, 'recovery');
+    expect(player.trainingPoints).toBe(0);
     expect(nextTip(player, 'training')).toBeUndefined();
+    expect(nextTip(player, 'home')).toBe('matchday');
     player = completeLeagueMatch(player, makeStats());
     expect(nextTip(player, 'home')).toBe('shopping');
     expect(getCareerEntryTab(player)).toBe('shop');
@@ -682,6 +692,23 @@ describe('Stage 2 — Career Mode', () => {
     expect(getCareerEntryTab(answered)).toBe('home');
     expect(replyToFeedPost(answered, question.id, 'score')).toBe(answered);
     expect(sponsorsAvailable(player)).toBe(false);
+  });
+
+  it('finishes coaching only when every remaining skill is capped or too expensive', () => {
+    const rookie = completeLeagueMatch(createNewCareer('Rookie'), makeStats());
+    rookie.trainingPoints = 3;
+    for (const key of USER_ATTRIBUTE_KEYS) {
+      rookie.attributes[key] = 7;
+    }
+    rookie.attributes.pace = 6;
+    rookie.attributes.stamina = 5;
+    expect(applyTrainingUpgrade(rookie, 'recovery')).toBe(rookie);
+    expect(nextTip(rookie, 'training')).toBe('upgrade');
+    const upgraded = applyTrainingUpgrade(rookie, 'pace');
+    expect(upgraded.trainingPoints).toBe(1);
+    expect(nextTip(upgraded, 'home')).toBe('matchday');
+    expect(applyTrainingUpgrade(upgraded, 'stamina')).toBe(upgraded);
+    expect(nextTip({ ...upgraded, trainingPoints: 8 }, 'training')).toBeUndefined();
   });
 
   it('completes the starting coach bonus on the third pass or an assist', () => {

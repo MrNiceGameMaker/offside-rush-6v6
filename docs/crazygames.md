@@ -26,7 +26,9 @@ A preview uses 15–20 seconds of representative gameplay and silent exports in 
 
 ## Art and audio
 
-The six new goal panels and the Arena Ignition score are original to Goal Giant. Arena Ignition is rendered at 164 BPM from synthesized instruments in `tools/compose_rock_theme.py`. The match effects are synthesized by the game.
+The six new goal panels and the Arena Ignition score are original to Goal Giant. The 164 BPM theme combines synthesized rhythm guitars, bass and drums with upright piano, horn, trumpet and violin samples from [Versilian Studios Chamber Orchestra Community Edition](https://github.com/sgossner/VSCO-2-CE/tree/440300901dfe9275fd84e0b7763af1f8443ae62e) under [CC0](https://github.com/sgossner/VSCO-2-CE/blob/440300901dfe9275fd84e0b7763af1f8443ae62e/LICENSE). The match effects are synthesized by the game.
+
+To render the score with Python and NumPy, run `python tools/compose_rock_theme.py theme.wav --samples <local-sample-folder> --fetch`. Omit `--fetch` on subsequent renders. Encode the result as stereo MP3 at 128 kbps. Only the finished track ships with the game.
 
 The match crowd uses existing CC0 field recordings. [Stadium Crowd by stomachache](https://freesound.org/people/stomachache/sounds/274516/) · [General Ambience by itmightgetloud](https://freesound.org/people/itmightgetloud/sounds/829454/) · [Goal reaction source by itmightgetloud](https://freesound.org/people/itmightgetloud/sounds/829455/)
 

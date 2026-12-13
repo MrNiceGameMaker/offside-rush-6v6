@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import interviewIllustration from '../assets/interview-thumbnail.webp?inline';
 import {
   FIRST_PRESS_QUESTION_ID,
+  canTrainSkill,
   formatCompactCount,
   getCareerSocials,
   getLifestylePerks,
@@ -41,7 +42,7 @@ interface CareerHubProps {
   initialTab?: HubTab;
   onPlayNextMatch: () => void;
   onOpenTransfers: () => void;
-  onUpgrade: (key: UpgradeKey) => boolean;
+  onUpgrade: (key: UpgradeKey) => CareerState | null;
   onPractice: () => void;
   onDismissTip: (tip: CareerTip) => void;
   onBuyOrEquip: (itemId: string) => void;
@@ -216,6 +217,7 @@ export const CareerHub: React.FC<CareerHubProps> = ({
       ? getClub(career.championsLeague.opponentClubId)
       : null;
   const canKickOff = !career.pendingTransfers && Boolean(activeCupOpp || activeClOpp || nextFix);
+  const guideToMatchday = tip === 'upgrade' && canKickOff && !career.internationalTournament;
   const upcomingOpponent = activeCupOpp ?? activeClOpp ?? nextFix?.opponent;
   const showKickoffHint = tab === 'home' && guidedKickoff && canKickOff;
 
@@ -289,11 +291,16 @@ export const CareerHub: React.FC<CareerHubProps> = ({
     return false;
   };
 
+  const showGuidedKickoff = () => {
+    setGuidedKickoff(true);
+    setTab('home');
+  };
+
   const handleTriggerUpgrade = (key: UpgradeKey) => {
-    if (!onUpgrade(key)) return;
-    if (tip === 'upgrade' && canKickOff && !career.internationalTournament) {
-      setGuidedKickoff(true);
-      setTab('home');
+    const updated = onUpgrade(key);
+    if (!updated) return;
+    if (guideToMatchday && updated.academy.tips.includes('upgrade')) {
+      showGuidedKickoff();
       return;
     }
     setJustUpgradedKey(key);
@@ -453,6 +460,7 @@ export const CareerHub: React.FC<CareerHubProps> = ({
       {/* Animated Tab Stage */}
       <div className="career-body aaa-hub-stage" key={tab}>
         {tip && !showKickoffHint && <CareerCoach career={career} tab={tab} tip={tip} navigate={showTab}
+          finishTraining={guideToMatchday ? () => { onDismissTip('upgrade'); showGuidedKickoff(); } : undefined}
           offers={onOpenTransfers} dismiss={() => { setHiddenTipTab(tab); onDismissTip(tip); }} />}
         {tab === 'feed' && firstInterview && <FeedPostCard post={firstInterview} onReply={onReplyPost} />}
         {tab === 'home' && (
@@ -686,7 +694,7 @@ export const CareerHub: React.FC<CareerHubProps> = ({
               )}
               {showKickoffHint && (
                 <p id="career-kickoff-note" className="career-kickoff-note" ref={kickoffNoteRef} tabIndex={-1}>
-                  <strong>Upgrade complete!</strong> Press Kick Off below to start your next match.
+                  <strong>Ready to play!</strong> Press Kick Off below to start your next match.
                 </p>
               )}
               {canKickOff && (
@@ -1390,7 +1398,7 @@ export const CareerHub: React.FC<CareerHubProps> = ({
                 const isMax = val >= 20;
                 const isAgeCapped = !isMax && val >= ageCap;
                 const cost = getAttributeUpgradeCost(val);
-                const canAfford = !isMax && !isAgeCapped && career.trainingPoints >= cost;
+                const canAfford = canTrainSkill(career, key);
                 const barColor =
                   val >= 16 ? '#facc15' : val >= 12 ? '#4ade80' : val >= 7 ? '#38bdf8' : '#fb923c';
                 const flashed = justUpgradedKey === key;

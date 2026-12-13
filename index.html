@@ -52,15 +52,23 @@
     <script>
       (() => {
         const launch = document.getElementById('game-launch');
-        const offerRetry = () => {
+        const retry = launch.querySelector('a');
+        const installedBuild = '%MODE%' === 'production';
+        if (installedBuild) retry.href = './play.html?retry=1';
+        const offerRetry = (failed = false) => {
           if (!launch.isConnected) return;
+          if (failed && installedBuild && navigator.onLine && !new URLSearchParams(location.search).has('retry')) {
+            location.replace(retry.href);
+            return;
+          }
           launch.querySelector('[role="status"]').textContent = 'Connect to the internet and try opening Goal Giant again.';
-          launch.querySelector('a').hidden = false;
+          retry.hidden = false;
         };
         window.addEventListener('error', (event) => {
-          if (event.target instanceof HTMLScriptElement && event.target.type === 'module') offerRetry();
+          if ((event.target instanceof HTMLScriptElement && event.target.type === 'module') ||
+            (event instanceof ErrorEvent && event.filename.includes('/assets/'))) offerRetry(true);
         }, true);
-        window.setTimeout(offerRetry, 12000);
+        window.setTimeout(() => offerRetry(matchMedia('(display-mode: standalone)').matches), 12000);
       })();
     </script>
   </body>

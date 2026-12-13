@@ -1,14 +1,13 @@
 import { canSignSponsor, SPONSOR_BRANDS, sponsorsAvailable } from '../career/sponsors';
-import { getPendingFirstPressQuestion } from '../career/careerEngine';
+import { getPendingFirstPressQuestion, hasTrainingUpgrade } from '../career/careerEngine';
 import type { CareerState, CareerTip } from '../career/types';
-import { getAgeAttributeCap, getAttributeUpgradeCost, USER_ATTRIBUTE_KEYS } from '../engine/attributes';
 
 export type HubTab = 'home' | 'squad' | 'training' | 'feed' | 'shop' | 'profile';
 
 const guide: Record<CareerTip, { tab: HubTab; title: string; action: string; hint: string; target?: string }> = {
   upgrade: {
     tab: 'training', title: 'Power up your player', action: 'Open Lab',
-    hint: 'Tap +1 to spend training points. Try Pace or Stamina. Your skill cap grows with age.',
+    hint: 'Spend training points (TP) on your skills. Try Pace for speed or Stamina for longer runs.',
     target: '.can-upgrade .aaa-upgrade-btn',
   },
   fans: {
@@ -57,9 +56,9 @@ export function nextTip(career: CareerState, tab: HubTab): CareerTip | undefined
   if ((tab === 'home' || tab === 'shop') && games >= 2 && unseen('shopping')) return 'shopping';
   if ((tab === 'home' || tab === 'feed') && games >= 3 && unseen('fans') &&
       career.feed.some(post => !post.selectedReply && post.replyOptions?.length)) return 'fans';
-  if ((tab === 'home' || tab === 'training') && games >= 1 && unseen('upgrade') &&
-      USER_ATTRIBUTE_KEYS.some(k => career.attributes[k] < getAgeAttributeCap(career.profile.age) &&
-        getAttributeUpgradeCost(career.attributes[k]) <= career.trainingPoints)) return 'upgrade';
+  if ((tab === 'home' || tab === 'training') && games >= 1 && unseen('upgrade') && hasTrainingUpgrade(career)) {
+    return 'upgrade';
+  }
   if (tab === 'home' && games >= 1 && unseen('matchday')) return 'matchday';
 }
 
@@ -71,18 +70,20 @@ export function getCareerEntryTab(career: CareerState): HubTab {
   return 'home';
 }
 
-export function CareerCoach({ career, tab, tip, navigate, dismiss, offers }: {
+export function CareerCoach({ career, tab, tip, navigate, dismiss, offers, finishTraining }: {
   career: CareerState;
   tab: HubTab;
   tip: CareerTip;
   navigate: (tab: HubTab) => void;
   dismiss: () => void;
   offers: () => void;
+  finishTraining?: () => void;
 }) {
   const info = guide[tip];
   const firstInterview = tip === 'fans' && getPendingFirstPressQuestion(career);
   const targetSelector = firstInterview ? '.first-press-question .aaa-reply-pill' : info.target;
   const inPlace = tab === info.tab;
+  const training = tip === 'upgrade' && inPlace;
   const show = () => {
     if (tip === 'transfers') return offers();
     navigate(info.tab);
@@ -100,16 +101,19 @@ export function CareerCoach({ career, tab, tip, navigate, dismiss, offers }: {
     });
   };
   return (
-    <aside className="career-coach" aria-label="Coach tip">
+    <aside className={training ? 'career-coach training-coach' : 'career-coach'} aria-label="Coach tip">
       <img src="./assets/academy-coach.webp" alt="" />
       <div>
-        <strong>{firstInterview ? 'Your first interview' : info.title}</strong>
-        <p>{tip === 'upgrade' ? `${career.trainingPoints} TP ready! ` : ''}
+        <strong aria-live="polite">{training ? `⚡ ${career.trainingPoints} TP left` : firstInterview ? 'Your first interview' : info.title}</strong>
+        <p>{tip === 'upgrade' && !training ? `${career.trainingPoints} TP ready! ` : ''}
           {tip === 'sponsor' && career.sponsorBreakthrough && career.season === 1 ? 'Your cup heroics got noticed! ' : ''}
-          {firstInterview ? 'A reporter has a question for you. Pick a reply to gain fans.' : info.hint}
+          {training ? 'Tap +1 to upgrade any skill. You can save points for later.'
+            : firstInterview ? 'A reporter has a question for you. Pick a reply to gain fans.' : info.hint}
         </p>
       </div>
-      {(info.target || tip === 'transfers') && (
+      {training && finishTraining ? (
+        <button type="button" className="coach-go" onClick={finishTraining}>Done for now ❯</button>
+      ) : (info.target || tip === 'transfers') && (
         <button className="coach-go" onClick={show}>{inPlace && info.target ? 'Show me' : info.action} ❯</button>
       )}
       <button className="coach-close" aria-label="Dismiss tip" onClick={dismiss}>×</button>

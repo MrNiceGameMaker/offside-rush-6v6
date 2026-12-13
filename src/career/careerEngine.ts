@@ -6,6 +6,7 @@ import {
   getAttributeUpgradeCost,
   getOverallRating,
   getUserOverallRating,
+  USER_ATTRIBUTE_KEYS,
 } from '../engine/attributes';
 import { FORMATION_6V6 } from '../engine/constants';
 import { MatchStats } from '../engine/types';
@@ -2881,17 +2882,21 @@ export function acceptTransferChoice(career: CareerState, offerId: string): Care
   return next;
 }
 
-export function applyTrainingUpgrade(career: CareerState, key: UpgradeKey): CareerState {
-  const currentVal = career.attributes[key];
-  const ageCap = getAgeAttributeCap(career.profile.age);
-  if (currentVal >= 20 || currentVal >= ageCap) return career;
-  const cost = getAttributeUpgradeCost(currentVal);
-  if (career.trainingPoints < cost) return career;
+export function canTrainSkill(career: CareerState, key: UpgradeKey): boolean {
+  const value = career.attributes[key];
+  return value < getAgeAttributeCap(career.profile.age) && getAttributeUpgradeCost(value) <= career.trainingPoints;
+}
 
+export function hasTrainingUpgrade(career: CareerState): boolean {
+  return USER_ATTRIBUTE_KEYS.some(key => canTrainSkill(career, key));
+}
+
+export function applyTrainingUpgrade(career: CareerState, key: UpgradeKey): CareerState {
+  if (!canTrainSkill(career, key)) return career;
   const next: CareerState = cloneCareer(career);
-  next.trainingPoints -= cost;
-  next.attributes[key] = currentVal + 1;
-  if (!next.academy.tips.includes('upgrade')) next.academy.tips.push('upgrade');
+  next.trainingPoints -= getAttributeUpgradeCost(career.attributes[key]);
+  next.attributes[key] += 1;
+  if (!next.academy.tips.includes('upgrade') && !hasTrainingUpgrade(next)) next.academy.tips.push('upgrade');
   return next;
 }
 

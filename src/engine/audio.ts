@@ -100,7 +100,7 @@ export class SoundEngine {
     if (!this.music) {
       this.music = new Audio();
       this.music.preload = 'none';
-      this.music.src = './assets/audio/arena-ignition.mp3';
+      this.music.src = './assets/audio/arena-ignition.mp3?v=2';
       this.music.loop = true;
       this.music.volume = 0.32;
     }

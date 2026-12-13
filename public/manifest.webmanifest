@@ -3,13 +3,10 @@
   "name": "Goal Giant",
   "short_name": "Goal Giant",
   "description": "6v6 Indoor Anime Football Career Game",
-  "start_url": "./",
+  "start_url": "./play.html",
   "scope": "./",
   "display": "standalone",
   "orientation": "landscape",
-  "launch_handler": {
-    "client_mode": "navigate-existing"
-  },
   "background_color": "#090d16",
   "theme_color": "#090d16",
   "icons": [

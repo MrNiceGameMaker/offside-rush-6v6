@@ -340,8 +340,16 @@
   padding: 11px 15px;
 }
 .career-coach .coach-close { font: bold 23px/1 system-ui; }
+.training-coach {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+}
+.training-coach strong { font-variant-numeric: tabular-nums; }
+.training-coach + .career-card .aaa-upgrade-btn { scroll-margin-top: 92px; }
 .career-kickoff-note {
   margin: 0 0 8px;
+  scroll-margin-bottom: 56px;
   padding: 8px 12px;
   border-left: 3px solid #ffdf29;
   border-radius: 4px;

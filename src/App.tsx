@@ -1388,9 +1388,9 @@ export const App: React.FC = () => {
             onOpenTransfers={() => setTransferOpen(true)}
             onUpgrade={(key: UpgradeKey) => {
               const next = applyTrainingUpgrade(career, key);
-              if (next === career) return false;
+              if (next === career) return null;
               commitCareer(next);
-              return true;
+              return next;
             }}
             onBuyOrEquip={(itemId) => commitCareer(buyOrEquipShopItem(career, itemId))}
             onReplyPost={(postId, replyId) => commitCareer(replyToFeedPost(career, postId, replyId))}

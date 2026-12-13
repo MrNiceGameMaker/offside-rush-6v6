@@ -40,6 +40,8 @@ function installedGameShell(): Plugin {
       const version = versionHash.digest('hex').slice(0, 16);
       const page = `app-shell-${version}.html`;
       const files = [page, ...buildFiles, ...startupAssets];
+      // A stable launch URL also works on the first visit, before the worker takes control.
+      this.emitFile({ type: 'asset', fileName: 'play.html', source: index.source });
       this.emitFile({ type: 'asset', fileName: page, source: index.source });
       this.emitFile({
         type: 'asset',
