@@ -63,22 +63,14 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
   </React.StrictMode>,
 );
 
-// Register PWA Service Worker & safely update on new versions (no cold-launch reload loop!)
-if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
-  window.addEventListener('load', () => {
-    let swReloaded = false;
-    const hadController = Boolean(navigator.serviceWorker.controller);
-    navigator.serviceWorker.addEventListener('controllerchange', () => {
-      if (hadController && !swReloaded) {
-        swReloaded = true;
-        window.location.reload();
-      }
-    });
-    navigator.serviceWorker
-      .register('./sw.js', { scope: './' })
-      .then((reg) => {
-        reg.update().catch(() => {});
-      })
-      .catch(() => {});
-  });
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  const workers = navigator.serviceWorker;
+  if (workers.controller) {
+    workers.addEventListener('controllerchange', () => {
+      if (workers.controller) window.location.reload();
+    }, { once: true });
+  }
+  void workers.register('./sw.js', { scope: './', updateViaCache: 'none' })
+    .then(registration => registration.update())
+    .catch(() => {});
 }

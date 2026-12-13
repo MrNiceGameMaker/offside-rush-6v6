@@ -890,22 +890,22 @@ export const App: React.FC = () => {
   }, [installPrompt]);
 
   const handleUpdateApp = useCallback(async () => {
-    setUpdateStatus('Updating to latest version...');
-    clearActiveMatch();
+    setUpdateStatus('Checking for an update…');
     try {
-      if ('serviceWorker' in navigator) {
-        const regs = await navigator.serviceWorker.getRegistrations();
-        await Promise.all(regs.map((r) => r.unregister()));
+      const registration = await navigator.serviceWorker?.getRegistration();
+      if (!registration) {
+        window.location.reload();
+        return;
       }
-      if ('caches' in window) {
-        const keys = await caches.keys();
-        await Promise.all(keys.map((k) => caches.delete(k)));
-      }
+      const updated = await registration.update();
+      const pending = updated.installing ?? updated.waiting;
+      setUpdateStatus(pending ? 'Downloading the update…' : 'Game is up to date.');
+      pending?.addEventListener('statechange', () => {
+        if (pending.state === 'redundant') setUpdateStatus('The update did not finish. Try again while online.');
+      });
     } catch {
-      // Ignore
+      setUpdateStatus('Could not check for updates. Try again while online.');
     }
-    const base = window.location.href.split('?')[0];
-    window.location.replace(`${base}?u=${Date.now()}`);
   }, []);
 
   useEffect(() => {
@@ -1254,6 +1254,7 @@ export const App: React.FC = () => {
           canInstallApp={Boolean(installPrompt)}
           onInstallApp={handleInstallApp}
           onUpdateApp={handleUpdateApp}
+          updateStatus={updateStatus}
           onResetCareer={() => {
             if (window.confirm('Reset your career save and create a new player?')) {
               clearSavedCareer();
@@ -1373,7 +1374,7 @@ export const App: React.FC = () => {
           onClose={() => setSaveImportOpen(false)} />
       )}
 
-      {isPortraitMobile && !dismissedRotate && !forceCssLandscape && (
+      {screen === 'match' && isPortraitMobile && !dismissedRotate && !forceCssLandscape && (
         <div className="rotate-overlay">
           <div className="rotate-card">
             <div className="rotate-icon">📱↻</div>

@@ -22,9 +22,49 @@
       rel="stylesheet"
     />
     <title>Goal Giant</title>
+    <style>
+      #game-launch {
+        position: fixed;
+        inset: 0;
+        display: grid;
+        place-content: center;
+        gap: 0.75rem;
+        padding: 1rem;
+        background: #090d16;
+        color: #f8fafc;
+        font: 700 1rem system-ui, sans-serif;
+        text-align: center;
+      }
+      #game-launch a {
+        justify-self: center;
+        padding: 0.7rem 1rem;
+        border-radius: 0.5rem;
+        background: #facc15;
+        color: #090d16;
+      }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <main id="game-launch">
+        <p role="status">Opening Goal Giant…</p>
+        <a href="./" hidden>Try again</a>
+      </main>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
+    <script>
+      (() => {
+        const launch = document.getElementById('game-launch');
+        const offerRetry = () => {
+          if (!launch.isConnected) return;
+          launch.querySelector('[role="status"]').textContent = 'Connect to the internet and try opening Goal Giant again.';
+          launch.querySelector('a').hidden = false;
+        };
+        window.addEventListener('error', (event) => {
+          if (event.target instanceof HTMLScriptElement && event.target.type === 'module') offerRetry();
+        }, true);
+        window.setTimeout(offerRetry, 12000);
+      })();
+    </script>
   </body>
 </html>

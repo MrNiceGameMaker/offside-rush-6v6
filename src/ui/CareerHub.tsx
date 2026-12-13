@@ -55,6 +55,7 @@ interface CareerHubProps {
   canInstallApp?: boolean;
   onInstallApp?: () => void;
   onUpdateApp?: () => void;
+  updateStatus?: string | null;
 }
 
 const TAB_BG_BY_ID: Record<HubTab, string> = {
@@ -147,6 +148,7 @@ export const CareerHub: React.FC<CareerHubProps> = ({
   canInstallApp,
   onInstallApp,
   onUpdateApp,
+  updateStatus,
 }) => {
   const [tab, setTab] = useState<HubTab>(initialTab);
   const [shopGroupId, setShopGroupId] = useState<string>('gear');
@@ -399,6 +401,7 @@ export const CareerHub: React.FC<CareerHubProps> = ({
               ↻ Update
             </button>
           )}
+          {updateStatus && <span className="hero-update-status" role="status">{updateStatus}</span>}
           <button type="button" className="ghost-btn compact-btn" onClick={onReturnTitle}>
             ⬅ Title
           </button>

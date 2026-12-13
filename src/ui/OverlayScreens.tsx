@@ -98,7 +98,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
               ↻ Update Game
             </button>
           )}
-          {updateStatus && <span className="hero-update-status">{updateStatus}</span>}
+          {updateStatus && <span className="hero-update-status" role="status">{updateStatus}</span>}
         </div>
 
         <div className="hero-controls-strip">
