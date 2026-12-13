@@ -2431,7 +2431,7 @@ body,
 
 .creator-palettes-row {
   display: grid;
-  grid-template-columns: 1fr 1.18fr 0.95fr 1.18fr;
+  grid-template-columns: 1fr 1.18fr 1fr;
   gap: 7px;
 }
 

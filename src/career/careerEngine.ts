@@ -17,6 +17,7 @@ import {
   LEAGUE_NAMES,
   LEAGUE_ORDER,
   SHOP_ITEMS,
+  STARTING_CLUB_ID,
 } from './clubs';
 import {
   CHAMPIONS_LEAGUE_CLUB_IDS,
@@ -902,7 +903,7 @@ export function createNewCareer(
   customName = 'Wonderkid #9',
   profilePatch?: Partial<PlayerProfile>,
 ): CareerState {
-  const startClub = getClub('harbor_fc');
+  const startClub = getClub(STARTING_CLUB_ID);
   const profile: PlayerProfile = {
     name: customName,
     age: 16,

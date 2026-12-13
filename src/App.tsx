@@ -26,6 +26,7 @@ import {
   getClubRosterAttributes,
   getClubRosterNames,
   resolveContrastingAwayKit,
+  STARTING_CLUB_ID,
 } from './career/clubs';
 import { nationalTeamToClubInfo, resolveNationalTeam } from './career/tournaments';
 import { CareerState, ClubInfo, PlayerProfile, UpgradeKey } from './career/types';
@@ -636,7 +637,7 @@ export const App: React.FC = () => {
     }
     const created = createNewCareer(prof.name, prof);
     created.trialCompleted = true;
-    created.trialSummary = `Dreamed of retiring as a 200 OVR World Cup legend — now starting at Harbor FC at age 16.`;
+    created.trialSummary = `Dreamed of retiring as a 200 OVR World Cup legend — now starting at ${getClub(created.clubId).name} at age 16.`;
     commitCareer(created);
     setScreen('debut_newspaper');
   }, [draftProfile, commitCareer]);
@@ -1185,7 +1186,7 @@ export const App: React.FC = () => {
         <MaraPelePressScreen
           profile={(draftProfile ?? career!.profile)!}
           stats={finalStats}
-          startingClubName={getClub('harbor_fc').name}
+          startingClubName={getClub(STARTING_CLUB_ID).name}
           onContinue={handleWakeUpFromDream}
         />
       )}

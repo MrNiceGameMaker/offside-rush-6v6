@@ -62,6 +62,8 @@ export function getLowerLeague(id: LeagueId): LeagueId | null {
   return idx > 0 ? LEAGUE_ORDER[idx - 1] : null;
 }
 
+export const STARTING_CLUB_ID = 'harbor_fc';
+
 export const CLUBS: Record<string, ClubInfo> = {
   // ───────── DIVISION 4 (Avg OVR 26–64 · Budget 155–385 · Harbor FC starts as the weakest!) ─────────
   harbor_fc: makeClub(
