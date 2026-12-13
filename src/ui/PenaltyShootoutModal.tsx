@@ -1,3 +1,4 @@
+import { FitPanel } from './PanelLayout';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 
 export interface PenaltyShootoutResult {
@@ -218,7 +219,7 @@ export const PenaltyShootoutModal: React.FC<PenaltyShootoutModalProps> = ({
       <div className="manga-intro-vignette" />
       <div className="manga-halftone-layer" />
 
-      <div className="shootout-shell">
+      <FitPanel><div className="shootout-shell">
         <div className="shootout-header">
           <span className="aaa-comic-tag hot">⚽ {tournamentLabel.toUpperCase()} · PENALTY SHOOTOUT!!</span>
           <div className="shootout-scoreboard">
@@ -364,7 +365,7 @@ export const PenaltyShootoutModal: React.FC<PenaltyShootoutModalProps> = ({
             </button>
           )}
         </div>
-      </div>
+      </div></FitPanel>
     </div>
   );
 };

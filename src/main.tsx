@@ -3,6 +3,7 @@ import ReactDOM from 'react-dom/client';
 import { App } from './App';
 import { CRAZYGAMES_BUILD } from './platformBuild';
 import './styles.css';
+import './ui/screenFit.css';
 
 class AppErrorBoundary extends React.Component<
   { children: React.ReactNode },

@@ -1,3 +1,4 @@
+import { PagedList, useRoomyLayout } from './PanelLayout';
 import { useEffect, useRef, useState } from 'react';
 import { REPLAY_ALBUM_LIMIT, REPLAY_LABELS, type CareerReplay } from '../career/replayAlbum';
 import { COMPETITION_NAMES } from '../career/rivalry';
@@ -86,6 +87,7 @@ export default function ReplayAlbum({ clips, lite, onClose, onRemove }: {
   onRemove: (id: string) => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const roomy = useRoomyLayout();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const selected = clips.find(clip => clip.id === selectedId);
   useEffect(() => {
@@ -110,8 +112,9 @@ export default function ReplayAlbum({ clips, lite, onClose, onRemove }: {
           <ClipPlayer key={selected.id} clip={selected} lite={lite} />
         </>
       ) : clips.length ? (
-        <div className="replay-grid">
-          {clips.map(clip => (
+        <PagedList label="Replays" items={clips} count={roomy ? 6 : 2}>
+          {page => <div className="replay-grid">
+          {page.map(clip => (
             <article className="replay-card" key={clip.id}>
               <span>{COMPETITION_NAMES[clip.competition]} · Season {clip.season}</span>
               <h3>{REPLAY_LABELS[clip.kind]}{clip.winner ? ' · Winner' : ''}</h3>
@@ -127,7 +130,8 @@ export default function ReplayAlbum({ clips, lite, onClose, onRemove }: {
               </div>
             </article>
           ))}
-        </div>
+        </div>}
+        </PagedList>
       ) : (
         <p className="replay-empty">Score with your team in a career match to start your album. Up to {REPLAY_ALBUM_LIMIT} highlights are saved after full time.</p>
       )}

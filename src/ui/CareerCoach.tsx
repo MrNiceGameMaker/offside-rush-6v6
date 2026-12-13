@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { canSignSponsor, SPONSOR_BRANDS, sponsorsAvailable } from '../career/sponsors';
 import { getPendingFirstPressQuestion, hasTrainingUpgrade } from '../career/careerEngine';
 import type { CareerState, CareerTip } from '../career/types';
@@ -7,7 +8,7 @@ export type HubTab = 'home' | 'squad' | 'training' | 'feed' | 'shop' | 'profile'
 const guide: Record<CareerTip, { tab: HubTab; title: string; action: string; hint: string; target?: string }> = {
   upgrade: {
     tab: 'training', title: 'Power up your player', action: 'Open Lab',
-    hint: 'Spend training points (TP) on your skills. Try Pace for speed or Stamina for longer runs.',
+    hint: 'Spend training points (TP) on Pace or Stamina.',
     target: '.can-upgrade .aaa-upgrade-btn',
   },
   fans: {
@@ -31,11 +32,11 @@ const guide: Record<CareerTip, { tab: HubTab; title: string; action: string; hin
   },
   profile: {
     tab: 'profile', title: 'Your football story', action: 'Dossier',
-    hint: 'Track your career, trophies and records here. You can also change your name and shirt number.',
+    hint: 'See trophies, edit your player or move your save.',
   },
   matchday: {
     tab: 'home', title: 'Ready for matchday?', action: 'Matchday',
-    hint: 'Press Kick Off to start your next match. Complete the coach’s goal for extra coins.',
+    hint: 'Press Kick Off to play. Meet the coach’s goal for coins.',
     target: '.play-next-btn',
   },
   transfers: {
@@ -122,16 +123,24 @@ export function CareerCoach({ career, tab, tip, navigate, dismiss, offers, finis
 }
 
 export function CareerPlaybook({ career, navigate }: { career: CareerState; navigate: (tab: HubTab) => void }) {
+  const [selected, select] = useState<CareerTip>('upgrade');
+  const entry = guide[selected];
+  const topics: Record<CareerTip, string> = {
+    upgrade: 'Training', fans: 'Fans', shopping: 'Shopping', sponsor: 'Sponsors',
+    squad: 'Team', profile: 'Profile', matchday: 'Matches', transfers: 'Transfers',
+  };
   return (
-    <details className="career-playbook">
-      <summary>⚡ Coach’s guide to your career</summary>
-      {(Object.keys(guide) as CareerTip[]).map(tip => (
-        <button key={tip} onClick={() => navigate(guide[tip].tab)}>
-          <b>{guide[tip].action} ❯</b>
-          <span>{tip === 'sponsor' && !sponsorsAvailable(career) ? sponsorLock : guide[tip].hint}</span>
-        </button>
-      ))}
-    </details>
+    <div className="career-playbook">
+      <div className="guide-topics">
+        {(Object.keys(guide) as CareerTip[]).map(tip => (
+          <button key={tip} type="button" aria-pressed={tip === selected} onClick={() => select(tip)}>
+            {topics[tip]}
+          </button>
+        ))}
+      </div>
+      <p>{selected === 'sponsor' && !sponsorsAvailable(career) ? sponsorLock : entry.hint}</p>
+      <button className="guide-open" type="button" onClick={() => navigate(entry.tab)}>{entry.action} ❯</button>
+    </div>
   );
 }
 

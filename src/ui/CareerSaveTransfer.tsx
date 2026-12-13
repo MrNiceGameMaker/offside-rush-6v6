@@ -132,7 +132,7 @@ export function CareerSaveImport({ hasCareer, onImport, onClose }: ImportProps) 
         <div className="save-code-actions">
           {!preview && typeof navigator.clipboard?.readText === 'function' && (
             <button type="button" className="secondary-btn compact-btn" disabled={reading} onClick={paste}>
-              Paste from Clipboard
+              Paste
             </button>
           )}
           {preview && (
@@ -143,7 +143,7 @@ export function CareerSaveImport({ hasCareer, onImport, onClose }: ImportProps) 
           )}
           <button type="button" className="ghost-btn compact-btn" onClick={onClose}>Cancel</button>
           <button type="submit" className="manga-cta-btn compact-btn" disabled={reading || !code.trim()}>
-            {preview ? (hasCareer ? 'Replace Career' : 'Load Career') : (reading ? 'Checking…' : 'Check Save Code')}
+            {preview ? (hasCareer ? 'Replace Career' : 'Load Career') : (reading ? 'Checking…' : 'Check code')}
           </button>
         </div>
       </form>

@@ -1,3 +1,4 @@
+import { FitPanel, PanelTabs } from './PanelLayout';
 import React from 'react';
 import { getClub } from '../career/clubs';
 import { CareerState, InternationalMatch } from '../career/types';
@@ -39,6 +40,7 @@ export const InternationalModal: React.FC<InternationalModalProps> = ({
   onPlayMatch,
   onDismiss,
 }) => {
+  const [page, setPage] = React.useState<'team' | 'bracket'>('team');
   const intl = career.internationalTournament;
   if (!intl) return null;
 
@@ -103,7 +105,7 @@ export const InternationalModal: React.FC<InternationalModalProps> = ({
       <div className="manga-halftone-layer" />
       <div className="manga-speedlines-layer" />
 
-      <div
+      <FitPanel><div
         className={`intl-manga-shell ${intl.calledUp ? 'is-called-up' : 'not-called-up'} ${intl.userWonTrophy ? 'is-champion' : isInFinal ? 'is-final' : ''}`}
       >
         {/* Left Hero Column */}
@@ -139,7 +141,9 @@ export const InternationalModal: React.FC<InternationalModalProps> = ({
         </div>
 
         {/* Right Tournament Column */}
-        <div className="intl-right-col">
+        <div className="intl-right-col" data-view={page}>
+          <PanelTabs label="International tournament" active={page} onChange={setPage}
+            options={[['team', 'National team'], ['bracket', 'Tournament']]} />
           <div className={`intl-corner-stamp ${cornerStampClass}`}>{cornerStampText}</div>
 
           {/* Dedicated Stage Manga Art Banner */}
@@ -180,11 +184,11 @@ export const InternationalModal: React.FC<InternationalModalProps> = ({
           {/* Compact 8-Nation Knockout Bracket (QF -> SF -> FINAL) */}
           <div className="cup-bracket-grid intl-bracket-grid">
             <div className="bracket-col">
-              <div className="bracket-col-title">Quarter-Finals (8)</div>
+              <div className="bracket-col-title">Quarter-finals</div>
               {intl.quarterFinals.map((m) => renderBracketMatch(m, intl.userTeam.id))}
             </div>
             <div className="bracket-col">
-              <div className="bracket-col-title">Semi-Finals (4)</div>
+              <div className="bracket-col-title">Semi-finals</div>
               {sfList.map((m) => renderBracketMatch(m, intl.userTeam.id))}
             </div>
             <div className="bracket-col">
@@ -235,7 +239,7 @@ export const InternationalModal: React.FC<InternationalModalProps> = ({
             )}
           </div>
         </div>
-      </div>
+      </div></FitPanel>
     </div>
   );
 };

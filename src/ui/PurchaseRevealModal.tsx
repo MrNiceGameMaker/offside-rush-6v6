@@ -1,3 +1,4 @@
+import { FitPanel } from './PanelLayout';
 import React from 'react';
 import { formatCompactCount, getShopItemBenefit } from '../career/careerEngine';
 import { getClub } from '../career/clubs';
@@ -57,6 +58,7 @@ export const PurchaseRevealModal: React.FC<PurchaseRevealModalProps> = ({
       <div className="manga-halftone-layer" />
       <div className="manga-speedlines-layer" />
 
+      <FitPanel>
       <div
         className={`purchase-reveal-card ${rarityCls}`}
         onClick={(e) => e.stopPropagation()}
@@ -101,7 +103,6 @@ export const PurchaseRevealModal: React.FC<PurchaseRevealModalProps> = ({
             <h2 className="purchase-reveal-title">{item.name}</h2>
             <p className="purchase-reveal-desc">{item.description}</p>
 
-            <div className="purchase-perks-title">WHAT THIS UNLOCKS RIGHT NOW:</div>
             <div className="purchase-perks-grid">
               {item.followerBonus && item.followerBonus > 0 ? (
                 <div className="purchase-perk-pill perk-cyan">
@@ -159,7 +160,7 @@ export const PurchaseRevealModal: React.FC<PurchaseRevealModalProps> = ({
                   className="manga-cta-btn"
                   onClick={onInspectCrib}
                 >
-                  🏠 SEE IT IN MY CRIB →
+                  🏠 MY CRIB →
                 </button>
               )}
               <button
@@ -167,12 +168,13 @@ export const PurchaseRevealModal: React.FC<PurchaseRevealModalProps> = ({
                 className={isAppearance ? 'manga-cta-btn' : 'secondary-btn'}
                 onClick={onClose}
               >
-                ✓ Awesome! Keep Exploring
+                ✓ Back to Shop
               </button>
             </div>
           </div>
         </div>
       </div>
+      </FitPanel>
     </div>
   );
 };

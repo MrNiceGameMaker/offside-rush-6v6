@@ -1,3 +1,4 @@
+import { FitPanel } from './PanelLayout';
 import type { PropsWithChildren, ReactNode } from 'react';
 import type { PlayerProfile } from '../career/types';
 import { MangaPlayerPortrait } from './MangaPlayerPortrait';
@@ -20,14 +21,14 @@ export function MangaStoryPage({
   return (
     <div className={`story-screen story-${kind}`}>
       <div className="story-scroll">
-        <article className="story-sheet">
+        <FitPanel><article className="story-sheet">
           <header className="story-masthead">
             <span className="story-edition">{edition}</span>
             <strong>{masthead}</strong>
             {detail && <span className="story-edition-detail">{detail}</span>}
           </header>
           {children}
-        </article>
+        </article></FitPanel>
       </div>
     </div>
   );

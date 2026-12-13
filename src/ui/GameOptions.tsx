@@ -1,4 +1,5 @@
-import { useEffect, useRef } from 'react';
+import { PanelTabs } from './PanelLayout';
+import { useEffect, useRef, useState } from 'react';
 import { MATCH_DIFFICULTIES } from '../engine/difficulty';
 import type { MatchDifficulty } from '../engine/types';
 import type { GameSettings } from '../gameSettings';
@@ -15,6 +16,7 @@ interface GameOptionsProps {
 }
 
 export function GameOptions({ settings, musicMuted, sfxMuted, onChange, onToggleMusic, onToggleSfx, onClose }: GameOptionsProps) {
+  const [page, setPage] = useState<'touch' | 'audio' | 'game'>('touch');
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const node = dialog.current;
@@ -26,11 +28,13 @@ export function GameOptions({ settings, musicMuted, sfxMuted, onChange, onToggle
     onChange({ [key]: value });
 
   return (
-    <dialog className="game-options" ref={dialog} aria-labelledby="options-title" onCancel={onClose}>
+    <dialog className="game-options settings-dialog" data-view={page} ref={dialog} aria-labelledby="options-title" onCancel={onClose}>
       <div className="game-options-head">
         <h2 id="options-title">Game Options</h2>
         <button className="ghost-btn compact-btn" type="button" onClick={onClose}>Done</button>
       </div>
+      <PanelTabs label="Game options" active={page} onChange={setPage}
+        options={[['touch', 'Touch'], ['audio', 'Audio'], ['game', 'Gameplay']]} />
       <fieldset>
         <legend>Touch controls</legend>
         <label>
@@ -60,7 +64,7 @@ export function GameOptions({ settings, musicMuted, sfxMuted, onChange, onToggle
           <input type="checkbox" checked={!musicMuted} onChange={onToggleMusic} />
         </label>
         <label>
-          Match and menu effects
+          Sound effects
           <input type="checkbox" checked={!sfxMuted} onChange={onToggleSfx} />
         </label>
       </fieldset>
@@ -81,7 +85,7 @@ export function GameOptions({ settings, musicMuted, sfxMuted, onChange, onToggle
               <option key={level} value={level}>{MATCH_DIFFICULTIES[level].label}</option>)}
           </select>
         </label>
-        <p>{MATCH_DIFFICULTIES[settings.difficulty].help} Applies from your next career match.</p>
+        <p>{MATCH_DIFFICULTIES[settings.difficulty].help} From the next match.</p>
       </fieldset>
     </dialog>
   );

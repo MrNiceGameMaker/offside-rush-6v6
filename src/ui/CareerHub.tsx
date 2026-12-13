@@ -1,3 +1,4 @@
+import { FitPanel, PagedList, PanelTabs } from './PanelLayout';
 import React, { useEffect, useRef, useState } from 'react';
 import interviewIllustration from '../assets/interview-thumbnail.webp?inline';
 import {
@@ -161,13 +162,35 @@ export const CareerHub: React.FC<CareerHubProps> = ({
   const [tab, setTab] = useState<HubTab>(initialTab);
   const [shopGroupId, setShopGroupId] = useState<string>('gear');
   const [shopView, setShopView] = useState<'store' | 'crib'>('store');
+  const [matchPage, setMatchPage] = useState<'match' | 'tables' | 'brief'>('match');
+  const [squadPage, setSquadPage] = useState<'lineup' | 'scorers'>('lineup');
+  const [profilePage, setProfilePage] = useState<'trophies' | 'seasons' | 'edit' | 'save' | 'guide'>('trophies');
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuButton = useRef<HTMLButtonElement>(null);
+  const closeMenu = () => {
+    setMenuOpen(false);
+    requestAnimationFrame(() => menuButton.current?.focus({ preventScroll: true }));
+  };
+  const scrollable = tab === 'training' || tab === 'shop' || tab === 'feed';
+  const Stage = scrollable ? React.Fragment : FitPanel;
+  const shopCategories = tab === 'shop' ? SHOP_CATEGORY_GROUPS.map(group => {
+    const items = SHOP_ITEMS.filter(item => group.categories.includes(item.category));
+    const owned = items.filter(item => career.ownedItemIds.includes(item.id)).length;
+    return { ...group, owned, total: items.length };
+  }) : [];
   const [hiddenTipTab, setHiddenTipTab] = useState<HubTab | null>(null);
-  const tip = hiddenTipTab === tab ? undefined : nextTip(career, tab);
+  const exploring = (tab === 'home' && matchPage !== 'match') ||
+    (tab === 'squad' && squadPage !== 'lineup') || (tab === 'profile' && profilePage !== 'trophies');
+  const tip = hiddenTipTab === tab || exploring ? undefined : nextTip(career, tab);
   const showTab = (destination: HubTab) => {
     if (destination === 'shop') {
       setShopView('store');
       setShopGroupId('gear');
     }
+    setMenuOpen(false);
+    setMatchPage('match');
+    setSquadPage('lineup');
+    setProfilePage('trophies');
     setTab(destination);
   };
   const [revealedItem, setRevealedItem] = useState<ShopItem | null>(null);
@@ -186,7 +209,6 @@ export const CareerHub: React.FC<CareerHubProps> = ({
   useEffect(() => {
     if (tab !== 'home' || !guidedKickoff) return;
     const note = kickoffNoteRef.current;
-    note?.scrollIntoView({ block: 'center', inline: 'nearest' });
     note?.focus({ preventScroll: true });
   }, [tab, guidedKickoff]);
 
@@ -293,7 +315,7 @@ export const CareerHub: React.FC<CareerHubProps> = ({
 
   const showGuidedKickoff = () => {
     setGuidedKickoff(true);
-    setTab('home');
+    showTab('home');
   };
 
   const handleTriggerUpgrade = (key: UpgradeKey) => {
@@ -317,7 +339,7 @@ export const CareerHub: React.FC<CareerHubProps> = ({
   };
 
   return (
-    <div className="career-shell aaa-manga-hub">
+    <div className="career-shell aaa-manga-hub" data-tab={tab}>
       {/* Dynamic Ambient Manga Backdrop */}
       <img key={ambientBgSrc} src={ambientBgSrc} alt="" className="hub-ambient-bg" decoding="async" fetchPriority="low" />
       <div className="hub-ambient-vignette" />
@@ -325,7 +347,7 @@ export const CareerHub: React.FC<CareerHubProps> = ({
       <div className="manga-speedlines-layer" />
 
       {/* AAA Shonen Command Topbar */}
-      <div className="career-topbar career-hero-header aaa-hub-topbar">
+      <div className="career-topbar career-hero-header aaa-hub-topbar" inert={menuOpen}>
         <img src="./assets/career-locker.jpg" alt="" className="career-header-bg" />
         <div className="career-header-scrim" />
 
@@ -397,6 +419,15 @@ export const CareerHub: React.FC<CareerHubProps> = ({
           >
             🔥 <strong>{formatCompactCount(career.followers)}</strong>
           </button>
+          <button type="button" ref={menuButton} className="ghost-btn compact-btn hub-menu-toggle" aria-haspopup="dialog" aria-expanded={menuOpen}
+            onClick={() => setMenuOpen(!menuOpen)}>☰ Menu</button>
+        </div>
+      </div>
+
+      {menuOpen && <div className="hub-menu-screen" role="dialog" aria-label="Career menu" aria-modal="true"
+        onKeyDown={e => { if (e.key === 'Escape') closeMenu(); }}>
+        <div className="hub-menu-shade" onClick={closeMenu} />
+        <div className="hub-menu-actions">
           <button
             type="button"
             className="ghost-btn compact-btn"
@@ -421,11 +452,12 @@ export const CareerHub: React.FC<CareerHubProps> = ({
           <button type="button" className="ghost-btn compact-btn" onClick={onReturnTitle}>
             ⬅ Title
           </button>
+          <button type="button" className="primary-btn compact-btn" autoFocus onClick={closeMenu}>Back</button>
         </div>
-      </div>
+      </div>}
 
       {/* Skewed Manga Slash Navigation Bar */}
-      <div className="career-tabs aaa-slash-tabs">
+      <div className="career-tabs aaa-slash-tabs" inert={menuOpen}>
         {(
           [
             ['home', '01', '⚡ Matchday'],
@@ -440,10 +472,11 @@ export const CareerHub: React.FC<CareerHubProps> = ({
             key={id}
             type="button"
             className={`career-tab-btn aaa-tab-btn ${tab === id ? 'active' : ''}`}
-            onClick={() => setTab(id)}
+            onClick={() => showTab(id)}
           >
             <small className="tab-idx">{code}</small>
-            <span>{label}</span>
+            <span className="tab-full">{label}</span>
+            <span className="tab-short">{{ home: 'Play', squad: 'Squad', training: 'Lab', feed: 'Social', shop: 'Shop', profile: 'Dossier' }[id]}</span>
             {id === 'home' && career.pendingTransfers && (
               <span className="tab-notify-dot hot">OFFERS!</span>
             )}
@@ -458,13 +491,19 @@ export const CareerHub: React.FC<CareerHubProps> = ({
       </div>
 
       {/* Animated Tab Stage */}
-      <div className="career-body aaa-hub-stage" key={tab}>
+      <div className={`career-body aaa-hub-stage ${scrollable ? 'hub-list' : 'hub-page'}`} key={tab} inert={menuOpen}>
+        <Stage>
         {tip && !showKickoffHint && <CareerCoach career={career} tab={tab} tip={tip} navigate={showTab}
           finishTraining={guideToMatchday ? () => { onDismissTip('upgrade'); showGuidedKickoff(); } : undefined}
           offers={onOpenTransfers} dismiss={() => { setHiddenTipTab(tab); onDismissTip(tip); }} />}
         {tab === 'feed' && firstInterview && <FeedPostCard post={firstInterview} onReply={onReplyPost} />}
         {tab === 'home' && (
-          <div className="aaa-matchday-layout">
+          <div className="matchday-pages" data-view={matchPage}>
+            <PanelTabs label="Matchday" active={matchPage} onChange={setMatchPage}
+              options={canKickOff || career.lastMatchReward
+                ? [['match', 'Next up'], ['tables', 'League & cups'], ['brief', 'Match brief']]
+                : [['match', 'Next up'], ['tables', 'League & cups']]} />
+            <div className="aaa-matchday-layout">
             {/* Left Showcase: Live Recolored Anime Striker Card + Active Flex Status */}
             <div className="aaa-matchday-hero-col">
               <div className="aaa-hub-portrait-box">
@@ -504,20 +543,20 @@ export const CareerHub: React.FC<CareerHubProps> = ({
 
             {/* Center Showcase: Explosive Manga VS Poster Card */}
             <div className="career-card next-match-card aaa-vs-poster-card">
+              <div className="fixture-details">
               {career.pendingTransfers ? (
                 <div className="aaa-transfer-ready-box">
                   <span className="aaa-comic-tag hot">★ SEASON {career.season} COMPLETE ★</span>
                   <h2 className="aaa-poster-title">TRANSFER WINDOW OPEN!!</h2>
                   <p className="career-muted">
-                    Review your full End-of-Season Trophy Report, age-up progression, and sign your
-                    contract for Season {career.season + 1}!
+                    See your season stats and choose a club for Season {career.season + 1}.
                   </p>
                   <button
                     type="button"
                     className="manga-cta-btn play-next-btn"
                     onClick={onOpenTransfers}
                   >
-                    ✍ OPEN SEASON RECAP &amp; TRANSFERS! ⚡
+                    ✍ RECAP &amp; OFFERS ⚡
                   </button>
                 </div>
               ) : activeCupOpp ? (
@@ -627,8 +666,7 @@ export const CareerHub: React.FC<CareerHubProps> = ({
                   <div className="aaa-mission-banner ucl-mission">
                     <span className="mission-tag">⭐ ARENA CHAMPIONS LEAGUE NIGHT</span>
                     <p>
-                      Global spotlight! Win to advance in the <strong>16-Club Champions League</strong>{' '}
-                      for massive Coins, TP &amp; viral international fame!
+                      {uclInFinal ? 'Win the trophy' : 'Win to advance'} and earn coins, TP and fans!
                     </p>
                   </div>
                 </>
@@ -673,28 +711,24 @@ export const CareerHub: React.FC<CareerHubProps> = ({
                   </div>
 
                   <div className="aaa-mission-banner">
-                    <span className="mission-tag">🎯 COACH MISSION (+{getCoachGoalBonus(career.leagueId)} COINS)</span>
-                    <p>To earn it, {coachGoal.targets.map(target => target.instruction).join(' or ')}.</p>
+                    <span className="mission-tag">🎯 Bonus +{getCoachGoalBonus(career.leagueId)} coins</span>
+                    <p>{coachGoal.targets.map(target => target.instruction).join(' or ')}.</p>
                     {career.benchedNextMatch ? (
                       <div className="mission-sub-alert warn">
-                        🪑 Benched for 1 match after poor form — enter in the 2nd half &amp; turn it around!
+                        You’ll join in the second half.
                       </div>
                     ) : career.squadRole === 'sub' ? (
                       <div className="mission-sub-alert">
-                        ⚡ Role: <strong>Impact Sub</strong> (2nd Half entry · Reach 70% Trust to claim Starting XI!)
+                        <strong>Second-half sub</strong> · Trust {trustPct}% (70% to start)
                       </div>
                     ) : null}
                   </div>
                 </>
               ) : null}
 
-              {canKickOff && upcomingOpponent && (
-                <MatchdayScout career={career} opponent={upcomingOpponent}
-                  competition={activeCupOpp ? 'cup' : activeClOpp ? 'champions' : 'league'} />
-              )}
               {showKickoffHint && (
                 <p id="career-kickoff-note" className="career-kickoff-note" ref={kickoffNoteRef} tabIndex={-1}>
-                  <strong>Ready to play!</strong> Press Kick Off below to start your next match.
+                  Press <strong>Kick Off</strong> to start the next match.
                 </p>
               )}
               {canKickOff && (
@@ -705,13 +739,19 @@ export const CareerHub: React.FC<CareerHubProps> = ({
                   onClick={handleKickoff}
                 >
                   {activeCupOpp
-                    ? '🏆 KICK OFF ARENA CUP CLASH! ⚡'
+                    ? '🏆 KICK OFF CUP MATCH'
                     : activeClOpp
-                      ? '⭐ KICK OFF CHAMPIONS LEAGUE! ⚡'
-                      : '⚡ KICK OFF MATCHDAY! 🔥'}
+                      ? '⭐ KICK OFF CHAMPIONS LEAGUE'
+                      : '⚡ KICK OFF'}
                 </button>
               )}
 
+              </div>
+              <div className="match-brief">
+              {canKickOff && upcomingOpponent && (
+                <MatchdayScout career={career} opponent={upcomingOpponent}
+                  competition={activeCupOpp ? 'cup' : activeClOpp ? 'champions' : 'league'} />
+              )}
               {career.lastMatchReward && (
                 <div className="last-reward-bar aaa-last-recap">
                   <div className="aaa-last-scoreline">
@@ -744,6 +784,7 @@ export const CareerHub: React.FC<CareerHubProps> = ({
                   )}
                 </div>
               )}
+              </div>
             </div>
 
             {/* Right Showcase: League Table | Full 28-Club Cup | 16-Club Champions League */}
@@ -1262,10 +1303,14 @@ export const CareerHub: React.FC<CareerHubProps> = ({
                 </>
               )}
             </div>
+            </div>
           </div>
         )}
 
         {tab === 'squad' && (
+          <div className="squad-pages" data-view={squadPage}>
+            <PanelTabs label="Squad" active={squadPage} onChange={setSquadPage}
+              options={[['lineup', 'Lineup'], ['scorers', 'Top scorers']]} />
           <div className="career-grid">
             <div className="career-card">
               <div className="section-head">
@@ -1336,7 +1381,7 @@ export const CareerHub: React.FC<CareerHubProps> = ({
                   <p className="career-muted">Play Round 1 to take the lead in the Golden Boot race.</p>
                 </div>
               ) : (
-                <table className="standings-table aaa-table">
+                <table className="standings-table aaa-table scorers-table">
                   <thead>
                     <tr>
                       <th>Rank</th>
@@ -1357,7 +1402,7 @@ export const CareerHub: React.FC<CareerHubProps> = ({
                         <td>{getClub(s.clubId).short}</td>
                         <td>
                           <strong style={{ color: '#fde047', fontSize: '0.96rem' }}>
-                            {s.goals}
+                            <span className="score-icon" aria-hidden="true">&#9917; </span>{s.goals}
                           </strong>
                         </td>
                       </tr>
@@ -1366,6 +1411,7 @@ export const CareerHub: React.FC<CareerHubProps> = ({
                 </table>
               )}
             </div>
+          </div>
           </div>
         )}
 
@@ -1753,12 +1799,14 @@ export const CareerHub: React.FC<CareerHubProps> = ({
               />
             ) : (
               <>
+                <select className="shop-category-select" aria-label="Shop category" value={shopGroupId}
+                  onChange={event => setShopGroupId(event.target.value)}>
+                  {shopCategories.map(grp => (
+                    <option key={grp.id} value={grp.id}>{grp.icon} {grp.label} ({grp.owned}/{grp.total})</option>
+                  ))}
+                </select>
                 <div className="shop-category-bar">
-                  {SHOP_CATEGORY_GROUPS.map((grp) => {
-                    const groupItems = SHOP_ITEMS.filter((i) => grp.categories.includes(i.category));
-                    const ownedInGroup = groupItems.filter((i) =>
-                      career.ownedItemIds.includes(i.id),
-                    ).length;
+                  {shopCategories.map((grp) => {
                     return (
                       <button
                         key={grp.id}
@@ -1769,7 +1817,7 @@ export const CareerHub: React.FC<CareerHubProps> = ({
                         <span>{grp.icon}</span>
                         <span>{grp.label}</span>
                         <small>
-                          {ownedInGroup}/{groupItems.length}
+                          {grp.owned}/{grp.total}
                         </small>
                       </button>
                     );
@@ -1875,7 +1923,6 @@ export const CareerHub: React.FC<CareerHubProps> = ({
         {tab === 'profile' && (
           <div className="aaa-dossier-layout">
             <div className="aaa-dossier-left">
-              <CareerPlaybook career={career} navigate={showTab} />
               <div className="aaa-hub-portrait-box">
                 <MangaPlayerPortrait
                   name={nameInput || career.profile.name}
@@ -1893,12 +1940,14 @@ export const CareerHub: React.FC<CareerHubProps> = ({
             </div>
 
             <div className="aaa-dossier-right">
-              <button type="button" className="secondary-btn" onClick={onOpenReplayAlbum}>
-                ▶ Replay Album{career.replays?.length ? ` · ${career.replays.length}` : ''}
-              </button>
-              <div className="career-card">
-                <span className="eyebrow">TROPHY CABINET &amp; CAREER STATS</span>
-                <h3>🏆 {career.profile.name} — Striker Dossier</h3>
+              <div className="dossier-choices">
+                <PanelTabs label="Dossier" active={profilePage} onChange={setProfilePage}
+                  options={[['trophies', 'Trophies'], ['seasons', 'Seasons'], ['edit', 'Player'], ['save', 'Save code'], ['guide', 'Guide']]} />
+                <button type="button" className="replays-link" onClick={onOpenReplayAlbum}>▶ Replays</button>
+              </div>
+              {profilePage === 'guide' && <CareerPlaybook career={career} navigate={showTab} />}
+              {profilePage === 'trophies' && <div className="career-card dossier-trophies">
+                <h3>🏆 {career.profile.name}</h3>
                 <div className="aaa-trophy-grid">
                   <div className="aaa-trophy-box gold">
                     <span>Rating</span>
@@ -1927,34 +1976,35 @@ export const CareerHub: React.FC<CareerHubProps> = ({
                     <span>Golden Boots</span>
                     <strong>👟 {career.goldenBootAwards ?? 0}</strong>
                   </div>
+                  <div className="aaa-trophy-box">
+                    <span>Coach Trust</span>
+                    <strong>{trustPct}%</strong>
+                  </div>
                   <div className="aaa-trophy-box gold">
                     <span>Net Worth</span>
                     <strong>🪙 {formatCompactCount(totalNetWorth)}</strong>
                   </div>
                 </div>
 
+              </div>}
+              {profilePage === 'seasons' && <div className="career-card season-archive">
                 {career.clubHistory.length === 0 ? (
-                  <p className="career-muted" style={{ marginTop: 10 }}>
-                    Season 1 at <strong>{club.name}</strong> in progress — completed seasons &amp;
-                    club transfers are archived here.
-                  </p>
+                  <p>Finish your first season at <strong>{club.name}</strong> to see your stats here.</p>
                 ) : (
-                  <ul className="history-list">
-                    {career.clubHistory.map((h, i) => (
-                      <li key={i}>
-                        Season {h.season}: <strong>{getClub(h.clubId).name}</strong> (
-                        {career.leagues[h.leagueId].shortName}) — {h.goals}G · {h.avgRating} avg
-                      </li>
-                    ))}
-                  </ul>
+                  <PagedList label="Season history" items={[...career.clubHistory].reverse()} count={6}>
+                    {seasons => <ul className="history-list">
+                      {seasons.map(h => (
+                        <li key={h.season}>
+                          <b>S{h.season}</b> {getClub(h.clubId).name} · {career.leagues[h.leagueId].shortName}
+                          <strong>{h.goals} goals · ★ {h.avgRating}</strong>
+                        </li>
+                      ))}
+                    </ul>}
+                  </PagedList>
                 )}
-              </div>
-
-              <CareerSaveExport career={career} onImport={onImportSave} />
-
-              <div className="career-card">
-                <span className="eyebrow">CUSTOMIZE JERSEY IDENTITY</span>
-                <h3>⚙ Edit Name &amp; Shirt Number</h3>
+              </div>}
+              {profilePage === 'save' && <CareerSaveExport career={career} onImport={onImportSave} />}
+              {profilePage === 'edit' && <div className="career-card">
                 <div className="profile-form aaa-profile-form">
                   <div className="creator-row-2">
                     <label>
@@ -1983,14 +2033,14 @@ export const CareerHub: React.FC<CareerHubProps> = ({
                       className="primary-btn compact-btn"
                       onClick={() => onUpdateProfile({ name: nameInput, number: numInput })}
                     >
-                      ✓ Save Jersey Identity
+                      ✓ Save changes
                     </button>
                     <button
                       type="button"
                       className="secondary-btn compact-btn"
                       onClick={onResetCareer}
                     >
-                      🗑 Reset Career Save
+                      Reset career
                     </button>
                     {career.profile.age >= 34 && (
                       <button
@@ -1998,15 +2048,16 @@ export const CareerHub: React.FC<CareerHubProps> = ({
                         className="manga-cta-btn compact-btn"
                         onClick={onRetireCareer}
                       >
-                        🏛️ Retire → Hall of Fame!
+                        Retire
                       </button>
                     )}
                   </div>
                 </div>
-              </div>
+              </div>}
             </div>
           </div>
         )}
+        </Stage>
       </div>
 
       {revealedItem && (

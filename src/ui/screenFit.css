@@ -1,0 +1,720 @@
+/* Measure the actual play area. It can be rotated even with the phone upright. */
+.game-shell {
+  container: game / size;
+  --safe-t: env(safe-area-inset-top, 0px);
+  --safe-r: env(safe-area-inset-right, 0px);
+  --safe-b: env(safe-area-inset-bottom, 0px);
+  --safe-l: env(safe-area-inset-left, 0px);
+}
+.game-shell.force-landscape {
+  --safe-t: env(safe-area-inset-right, 0px);
+  --safe-r: env(safe-area-inset-bottom, 0px);
+  --safe-b: env(safe-area-inset-left, 0px);
+  --safe-l: env(safe-area-inset-top, 0px);
+}
+.panel-space {
+  --gap: clamp(10px, 2.4cqh, 24px);
+  position: absolute;
+  inset: max(var(--gap), var(--safe-t)) max(var(--gap), var(--safe-r))
+         max(var(--gap), var(--safe-b)) max(var(--gap), var(--safe-l));
+  z-index: 2;
+}
+.panel-content {
+  position: absolute;
+  top: 50%;
+  width: 100%;
+  transform: translateY(-50%) scale(var(--page-scale, 1));
+  display: flow-root;
+}
+.panel-content > :only-child { margin-inline: auto; max-width: 100%; }
+.title-hero-screen, .story-scroll, .manga-intro-backdrop:has(> .panel-space),
+.hub-page, .panel-content .ft-scroll-body, .panel-content :is(.dojo-menu, .dojo-gift section) {
+  overflow: clip;
+}
+.panel-content :is(.ft-manga-card, .ft-scroll-body, .mvp-ceremony-card, .intl-manga-shell,
+  .intl-right-col, .dilemma-manga-shell, .dojo-menu, .shootout-shell),
+.dojo-gift .panel-content section { max-height: none; }
+.panel-content .ft-scroll-body, .panel-content .dojo-menu, .dojo-gift .panel-content section { overflow: visible; }
+.panel-content .ft-manga-shell { width: min(100%, 1090px); }
+.panel-content .ft-manga-card { gap: clamp(5px, 1cqh, 10px); }
+.panel-tabs, .page-steps, .dossier-choices {
+  display: flex;
+  gap: 6px;
+  align-items: stretch;
+  justify-content: center;
+}
+.panel-tabs { flex: 1; }
+.panel-tabs button, .page-steps button, .replays-link, .ft-team-toggle {
+  font: 700 clamp(13px, 1.45cqw, 16px)/1.1 'Chakra Petch', system-ui, sans-serif;
+  border: 1px solid #446285;
+  border-radius: 7px;
+  background: #101e36;
+  color: #dcf2ff;
+  flex: 1;
+  min-width: 0;
+  padding: 5px;
+  min-height: clamp(32px, 5.5cqh, 44px);
+  cursor: pointer;
+}
+.panel-tabs [aria-pressed=true], .guide-topics [aria-pressed=true] {
+  color: #081228;
+  border-color: #fff5ae;
+  background: linear-gradient(115deg, #ffee66, #ffad19);
+}
+.replays-link { flex: 0 0 auto; color: #7ddcff; padding-inline: 12px; }
+.page-steps { margin-top: 7px; align-items: center; gap: 15px; font-weight: 800; }
+.page-steps button { flex: 0 0 48px; }
+.page-steps button:disabled { opacity: .45; cursor: default; }
+
+/* Title and character creation */
+.title-hero-screen .panel-space { left: max(3cqw, var(--safe-l)); }
+.title-hero-screen .panel-content { width: clamp(310px, 39cqw, 540px); }
+.title-hero-screen .title-hero-content { width: 100%; padding: 0; }
+.title-hero-screen .hero-logo-main { font-size: clamp(36px, min(5.6cqw, 13cqh), 76px); }
+.title-hero-screen .hero-utility-row {
+  display: grid;
+  width: 100%;
+  grid-template-columns: repeat(3,minmax(0,1fr));
+  gap: 7px;
+}
+.hero-utility-row .compact-btn { font-size: clamp(12px, 1.05cqw, 15px); padding: 5px; white-space: normal; min-height: 37px; }
+.hero-utility-row .hero-update-status { grid-column: 1/-1; }
+@container game (height < 300px) {
+  .title-hero-screen .title-hero-content { gap: 4px; }
+  .title-hero-screen .hero-utility-row { gap: 4px; }
+  .title-hero-screen .hero-utility-row .compact-btn { min-height: 32px; line-height: 1.1; padding: 3px !important; }
+  .title-hero-screen .hero-cta-panel .hero-play-btn { min-height: 33px !important; padding: 4px !important; }
+}
+@container game (width < 1000px) or (height < 640px) {
+  .title-hero-screen :is(.hero-controls-strip, .title-hero-badges) { display: none; }
+  .title-hero-screen .hero-cta-panel { padding: 7px 10px; gap: 6px; }
+  .title-hero-screen .hero-cta-info span:last-child { font-size: 12px; }
+  .title-hero-screen .hero-play-btn { padding: 8px !important; font-size: 16px !important; }
+  .title-hero-screen .hero-utility-row .compact-btn { min-height: 36px; font-size: 12px; padding: 4px 3px; }
+  .title-hero-screen .panel-content { width: min(49cqw, 425px); }
+}
+@container game (orientation: portrait) {
+  .game-shell:not(.force-landscape) .title-hero-art { width: min(100cqw, 54cqh); }
+  .title-hero-screen .panel-space { top: min(68cqw, 37cqh); left: max(14px, var(--safe-l)); }
+  .title-hero-screen .panel-content { width: 100%; }
+  .title-hero-screen .panel-content > .title-hero-content { width: min(100%, 510px); }
+  .title-hero-screen .hero-utility-row { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
+.panel-content .creator-manga-shell {
+  width: min(100%,1020px);
+  height: auto;
+  min-height: min(87cqh, 520px);
+  grid-template-columns: minmax(0, 29%) minmax(0, 1fr);
+  gap: clamp(8px, 1.5cqw, 20px);
+  padding: clamp(8px, 1.8cqh, 18px);
+  overflow: visible;
+}
+.creator-manga-shell .creator-controls-col { height: auto; gap: clamp(7px, 1.6cqh, 14px); }
+.creator-manga-shell .creator-showcase-col { height: auto; min-width: 0; }
+.creator-palettes-row .palette-card { min-width: 0; }
+.creator-palettes-row .swatch-row { justify-content: space-around; }
+.creator-palettes-row .manga-dot-btn { flex-shrink: 1; height: auto; aspect-ratio: 1; padding: 0; }
+@container game (width < 960px) or (height < 540px) {
+  .creator-manga-shell .creator-manga-title { font-size: clamp(17px, 3cqw, 25px); }
+  .creator-manga-shell .boots-showcase-card { width: min(28%,145px); height: clamp(38px,12cqh,65px); }
+  .creator-manga-shell .manga-style-btn { padding: 5px 1px; font-size: 11px; }
+  .creator-manga-shell .manga-style-btn span, .creator-manga-shell .boots-showcase-tag { display: none; }
+  .creator-manga-shell .palette-card { padding: 4px; gap: 5px; }
+  .creator-manga-shell .swatch-row { gap: 4px; }
+  .creator-manga-shell .creator-identity-row { gap: 6px; grid-template-columns: 1fr 58px 1fr; }
+  .creator-manga-shell :is(.manga-input,.manga-select) { font-size: 14px; min-width: 0; padding: 5px; }
+  .creator-manga-shell .manga-field > span { font-size: 10px; letter-spacing: .03em; }
+  .creator-manga-shell .creator-launch-btn { padding: 7px !important; min-height: 34px; }
+}
+@container game (width < 680px) and (orientation: landscape) {
+  .panel-content .creator-manga-shell { grid-template-columns: 22% 1fr; }
+}
+@container game (orientation: portrait) {
+  .panel-content .creator-manga-shell { grid-template-columns: 44% minmax(0,1fr); min-height: 0; max-width: 560px; }
+  .creator-manga-shell .creator-showcase-col { height: min(30cqh, 52cqw, 290px); }
+  .creator-showcase-col .living-card-footer { display: none; }
+  .creator-showcase-col .living-num-badge { padding: 2px 4px; font-size: 13px; }
+  .creator-manga-shell .creator-controls-col { display: contents; }
+  .creator-controls-col > :not(.creator-top-bar) { grid-column: 1/-1; }
+  .creator-controls-col .creator-top-bar { flex-direction: column; text-align: center; justify-content: center; }
+  .creator-top-bar .creator-manga-title { font-size: clamp(22px, 6.9cqw, 36px); }
+  .creator-top-bar .boots-showcase-card { width: 85%; height: min(12cqh, 22cqw, 100px); }
+  .creator-manga-shell .creator-identity-row { grid-template-columns: 1fr 80px; }
+  .creator-manga-shell .manga-field:last-child { grid-column: 1/-1; }
+  .creator-manga-shell .creator-palettes-row { grid-template-columns: 1fr; }
+  .creator-manga-shell .palette-card { flex-direction: row; align-items: center; justify-content: space-between; }
+  .creator-manga-shell .manga-dot-btn { width: clamp(21px,6cqw,29px); }
+  .creator-manga-shell .swatch-row { gap: 7px; }
+  .creator-manga-shell .manga-style-row { gap: 4px; grid-template-columns: 1fr 1.5fr 1.1fr 1fr 1fr; }
+  .creator-manga-shell .manga-style-btn { white-space: normal; font-size: clamp(10px,2.7cqw,13px); }
+}
+
+/* Lists keep a single vertical scroller. Matchday, squad and dossier each get
+   the entire area left by the header and the six always-visible destinations. */
+.career-shell.aaa-manga-hub {
+  padding: var(--safe-t) var(--safe-r) var(--safe-b) var(--safe-l);
+  --card-gap: clamp(6px, 1.3cqh, 14px);
+}
+/* Browser gestures can use the other physical axis in forced landscape. */
+.career-shell .hub-list { overflow-y: auto; touch-action: manipulation; overscroll-behavior: contain; }
+.hub-list .shop-category-bar { flex-wrap: wrap; overflow: visible; padding-bottom: 0; }
+.hub-list .shop-category-select, .scorers-table .score-icon { display: none; }
+@container game (width < 1000px) or (height < 500px) {
+  .hub-list .shop-category-bar { display: none; }
+  .hub-list .shop-category-select {
+    display: block;
+    background-color: #112445;
+    color: #fff2a6;
+    border: 2px solid #ffc824;
+    border-radius: 8px;
+    font: 700 15px 'Chakra Petch', system-ui, sans-serif;
+    width: 100%;
+    min-height: 36px;
+    margin: 6px 0 10px;
+    padding: 4px 8px;
+  }
+}
+@container game (width < 550px) {
+  .hub-list .career-grid { grid-template-columns: minmax(0, 1fr); }
+  .hub-list .feed-post-head { flex-wrap: wrap; }
+  .hub-list .aaa-reply-pill { max-width: 100%; white-space: normal; }
+}
+.career-shell .hub-page { padding: 0 !important; min-height: 0; }
+.hub-page .panel-space { inset: var(--card-gap) clamp(9px, 1.4cqw, 24px) calc(var(--card-gap) + 4px); }
+.hub-page .panel-content { width: min(100%, 1520px); left: 50%; translate: -50% 0; }
+.career-shell .career-tabs { overflow: visible; justify-content: center; z-index: 3; }
+.career-shell .career-tab-btn { flex: 1; min-width: 0; max-width: 230px; justify-content: center; }
+.tab-short { display: none; }
+.aaa-hub-topbar .career-header-left { min-width: 0; }
+.aaa-hub-topbar .career-resources { flex-wrap: nowrap; flex: none; }
+.hub-menu-screen {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  display: grid;
+  place-items: center;
+}
+.hub-menu-shade { position: absolute; inset: 0; width: 100%; border: 0; background: #020817bb; }
+.hub-menu-actions {
+  z-index: 1;
+  display: grid;
+  width: min(92%, 440px);
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  gap: 10px;
+  padding: 16px;
+  background: #101c31;
+  border: 2px solid #facc15;
+  border-radius: 14px;
+}
+.hub-menu-actions button { min-height: 40px; }
+.hub-menu-actions .hero-update-status { grid-column: 1/-1; }
+.fixture-details, .match-brief { display: grid; gap: var(--card-gap); min-width: 0; }
+.match-brief:empty { display: none; }
+.fixture-details .play-next-btn, .match-brief > *, .match-brief .scout-plan, .career-kickoff-note { margin: 0; }
+.match-brief .scout-plan, .match-brief .rival-match-card { font-size: clamp(13px, 1.6cqh, 16px); }
+.match-brief .scout-plan p { font-size: inherit; }
+.hub-page .aaa-vs-poster-card { justify-content: center; }
+.matchday-pages > .panel-tabs, .squad-pages > .panel-tabs { display: none; }
+.aaa-dossier-layout .aaa-dossier-right { gap: var(--card-gap); min-width: 0; }
+.aaa-dossier-layout .aaa-trophy-grid { grid-template-columns: repeat(4,minmax(0,1fr)) !important; }
+.aaa-dossier-layout .aaa-trophy-box { display: grid; align-content: center; gap: 4px; }
+.aaa-dossier-layout .aaa-trophy-box span { color: #bcd5f6; font-size: clamp(11px,1.15cqw,16px); }
+.aaa-dossier-layout .aaa-trophy-box strong { font-size: clamp(16px,2cqw,28px); }
+.aaa-dossier-layout .history-list, .guide-topics {
+  display: grid;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  gap: 6px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.aaa-dossier-layout .history-list li { background: #081329; padding: 8px; border-radius: 6px; }
+.history-list b { color: #ffda33; }
+.history-list strong { display: block; color: #82e8ff; }
+.career-playbook .guide-topics { grid-template-columns: repeat(4,minmax(0,1fr)); }
+.career-playbook .guide-topics button {
+  display: block;
+  text-align: center;
+  border-radius: 6px;
+  border: 1px solid #6192bb;
+  min-height: 34px;
+  padding: 4px;
+}
+.career-playbook p { margin: 9px 0; }
+.career-playbook .guide-open { color: #ffd632; font-size: 15px; text-align: center; }
+.aaa-dossier-layout .profile-form :is(label, input) { min-width: 0; max-width: 100%; }
+.aaa-dossier-layout .aaa-hub-portrait-box { max-height: 46cqh; }
+.aaa-dossier-layout .career-save-card textarea { max-height: 65px; }
+@container game (width < 1140px) or (height < 760px) {
+  .career-shell .aaa-hub-topbar { padding: 4px 10px !important; min-height: 0; gap: 5px !important; }
+  .career-shell .aaa-ovr-shield { width: 38px !important; height: 38px !important; }
+  .aaa-hub-topbar :is(.fifa-mini-pos, .fifa-mini-num, .career-club-dot) { display: none; }
+  .aaa-hub-topbar .career-club-name { font-size: 14px !important; }
+  .aaa-hub-topbar .career-club-sub { font-size: 12px !important; }
+  .aaa-hub-topbar .career-resources { gap: 5px; }
+  .aaa-hub-topbar .career-resources button { padding: 4px 8px !important; font-size: 12px !important; min-height: 32px; }
+  .career-shell .aaa-slash-tabs { padding: 4px 9px !important; gap: 5px !important; }
+  .career-shell .aaa-tab-btn { padding: 4px 1px !important; font-size: 13px !important; min-height: 32px; }
+  .career-shell .aaa-tab-btn :is(.tab-idx,.tab-full) { display: none; }
+  .tab-short { display: block; }
+  .aaa-tab-btn .tab-notify-dot { font-size: 10px; padding: 1px 4px; }
+  .career-shell .hub-page .career-card { padding: 8px 10px !important; }
+  .career-shell .aaa-matchday-layout { grid-template-columns: minmax(0,1fr) minmax(0,1fr) !important; }
+  .matchday-pages .aaa-matchday-hero-col { display: none; }
+  .hub-page :is(.aaa-vs-poster-card,.aaa-standings-panel) { gap: 6px !important; }
+  .hub-page .aaa-vs-arena { padding: 6px !important; }
+  .hub-page .aaa-club-crest { width: 42px !important; height: 42px !important; font-size: 14px !important; }
+  .hub-page .aaa-vs-flash { width: 42px !important; height: 42px !important; }
+  .hub-page .aaa-vs-flash span { font-size: 20px !important; }
+  .hub-page .aaa-vs-club strong { font-size: 15px !important; }
+  .hub-page .aaa-squad-slot { padding: 5px 9px !important; }
+  .hub-page .aaa-squad-cards { gap: 5px !important; }
+  .hub-page .aaa-table :is(td,th) { padding: 4px 3px !important; }
+}
+@container game (width < 930px) or (height < 610px) {
+  .hub-page :is(.matchday-pages, .squad-pages) > .panel-tabs { display: flex; margin-bottom: 6px; }
+  .hub-page :is(.aaa-matchday-layout, .squad-pages > .career-grid) { display: block; }
+  .matchday-pages:not([data-view=tables]) .aaa-standings-panel,
+  .matchday-pages[data-view=tables] .aaa-vs-poster-card,
+  .matchday-pages[data-view=brief] .fixture-details,
+  .matchday-pages[data-view=match] .match-brief,
+  .squad-pages[data-view=lineup] .career-card:nth-child(2),
+  .squad-pages[data-view=scorers] .career-card:first-child { display: none; }
+  .hub-page :is(.matchday-pages,.squad-pages,.career-coach) { max-width: 850px; margin-inline: auto; }
+  .hub-page .aaa-vs-club { min-width: 0; }
+  .hub-page .aaa-vs-club strong { overflow-wrap: anywhere; }
+  .hub-page .aaa-squad-cards { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .hub-page .aaa-dossier-layout { grid-template-columns: minmax(110px, 19%) minmax(0, 1fr) !important; gap: 10px; }
+  .hub-page .aaa-dossier-left .boots-showcase-card { height: 46px !important; }
+  .hub-page .aaa-dossier-left { gap: 6px; }
+  .hub-page .aaa-dossier-right .career-card h3 { font-size: 16px; margin: 0 0 5px; }
+  .hub-page .aaa-trophy-grid { gap: 5px; }
+  .hub-page .aaa-trophy-grid .aaa-trophy-box { padding: 6px 2px !important; }
+  .hub-page .panel-tabs button, .hub-page .replays-link { padding: 5px 3px; }
+  .hub-page .aaa-table { font-size: 13px !important; }
+  .hub-page .standings-head, .hub-page .section-head { margin: 0 0 5px; }
+}
+@container game (width < 680px) or (height < 500px) {
+  .career-shell .aaa-hub-topbar { padding-block: 2px !important; }
+  .career-shell .career-header-left { gap: 5px; }
+  .career-shell .aaa-hub-topbar .aaa-ovr-shield { width: 32px !important; height: 32px !important; }
+  .career-shell .aaa-hub-topbar :is(.hub-trust-meter,.career-pill,.career-club-sub) { display: none !important; }
+  .career-shell .career-club-name { font-size: 13px !important; }
+  .career-shell .aaa-hub-topbar .career-resources button { padding: 3px 6px !important; min-height: 29px; }
+  .career-shell .aaa-slash-tabs { padding-block: 2px 4px !important; }
+  .career-shell .aaa-tab-btn { min-height: 29px; }
+  .career-shell .aaa-tab-btn .tab-notify-dot { margin: 0; line-height: 1; }
+  .hub-page .career-coach { padding: 3px 6px; gap: 8px; margin-bottom: 6px; }
+  .hub-page .career-coach img { width: 36px; }
+  .hub-page .career-coach strong { font-size: 13px; }
+  .hub-page .career-coach p { font-size: 12px; margin-top: 1px; }
+  .hub-page .career-coach .coach-go { font-size: 13px; padding: 7px; }
+  .hub-page .career-coach .coach-close { padding: 4px; }
+  .hub-page .aaa-trophy-box span { letter-spacing: 0; }
+  .hub-page .aaa-table :is(th,td) { padding: 2px 3px !important; line-height: 1.1; }
+  .hub-page .aaa-table { font-size: 12px !important; }
+  .hub-page .aaa-squad-slot { gap: 6px; }
+  .hub-page .squad-num-badge { width: 27px !important; height: 27px !important; font-size: 13px !important; }
+  .hub-page .aaa-dossier-layout .history-list li { font-size: 12px; padding: 4px; }
+}
+@container game (height < 500px) and (orientation: landscape) {
+  .hub-page .panel-space { inset: 4px 9px 7px; }
+  .hub-page .fixture-details {
+    display: grid;
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+    align-items: center;
+    gap: 5px 12px;
+  }
+  .hub-page .fixture-details > * { grid-column: 2; }
+  .hub-page .fixture-details :is(.next-match-head, .poster-stage-banner, .aaa-vs-arena) { grid-column: 1; }
+  .hub-page .fixture-details :is(.next-match-head,.poster-stage-banner) { grid-row: 1; }
+  .hub-page .fixture-details .aaa-vs-arena { grid-row: 2 / span 2; padding: 4px !important; gap: 4px; }
+  .hub-page .fixture-details .aaa-transfer-ready-box { grid-column: 1/-1; }
+  .hub-page .fixture-details .aaa-mission-banner { grid-row: 1; }
+  .hub-page .fixture-details .career-kickoff-note { grid-row: 2; padding: 4px; font-size: 12px; }
+  .hub-page .fixture-details .play-next-btn { grid-row: 3; min-height: 34px !important; padding: 6px !important; font-size: 14px !important; }
+  .hub-page .fixture-details .aaa-comic-tag { font-size: 11px; }
+  .hub-page .fixture-details .style-tag { display: none; }
+  .hub-page .aaa-mission-banner { padding: 5px; }
+  .hub-page .aaa-mission-banner p { font-size: 13px !important; }
+  .hub-page .aaa-vs-club small { font-size: 11px; }
+  .hub-page .aaa-vs-club strong { font-size: 13px !important; }
+  .hub-page .aaa-vs-club .aaa-club-crest { width: 32px !important; height: 32px !important; font-size: 12px !important; }
+  .hub-page .aaa-vs-flash { width: 29px !important; height: 29px !important; }
+  .hub-page .match-brief { grid-template-columns: repeat(2,minmax(0,1fr)); align-items: center; }
+  .hub-page .match-brief > :only-child { grid-column: 1/-1; }
+  .hub-page .match-brief .aaa-last-recap:nth-child(3) { grid-column: 1/-1; }
+  .hub-page .match-brief .reward-chips { margin: 0; }
+  .hub-page .match-brief .aaa-last-scoreline { font-size: 13px; }
+  .hub-page .match-brief .rival-match-card img { max-height: 76px; }
+  .hub-page .panel-tabs button, .hub-page .replays-link { min-height: 28px; }
+  .hub-page .aaa-dossier-layout .aaa-hub-portrait-box { max-height: 41cqh; }
+  .hub-page .aaa-trophy-grid .aaa-trophy-box { padding: 4px !important; }
+  .hub-page .aaa-trophy-box strong { font-size: 16px !important; }
+  .hub-page .aaa-dossier-right { gap: 6px; }
+  .hub-page .aaa-dossier-right .dossier-trophies h3, .squad-pages .eyebrow { display: none; }
+  .hub-page .aaa-squad-cards { grid-template-columns: repeat(3, minmax(0,1fr)); }
+  .hub-page .aaa-squad-slot { padding: 4px 6px !important; }
+  .hub-page .squad-slot-top { font-size: 12px; flex-wrap: wrap; }
+  .hub-page .squad-slot-top strong { font-size: 12px; }
+  .hub-page .squad-ovr-num small { display: none; }
+  .hub-page .aaa-standings-panel { position: relative; }
+  .hub-page .tourney-panel-switcher { width: 47%; margin: 0; }
+  .hub-page .aaa-standings-panel :is(.standings-head,.tourney-mini-banner) {
+    position: absolute; top: 6px; right: 9px; width: 49%; height: 32px; min-height: 0; margin: 0;
+  }
+  .hub-page .aaa-standings-panel .standings-head h3, .hub-page .tourney-mini-banner-row > div:first-child { display: none; }
+  .hub-page .aaa-standings-panel .league-toggle { margin-left: auto; }
+  .hub-page .aaa-standings-panel .mini-tab { min-height: 26px; }
+  .hub-page .aaa-standings-panel .tourney-switch-btn { padding: 4px; min-height: 28px; font-size: 12px; }
+  .hub-page .aaa-standings-panel .standings-legend { margin-top: 2px; }
+  .hub-page .aaa-standings-panel .cup-mini-ties-grid { grid-template-columns: repeat(4,minmax(0,1fr)); }
+  .hub-page .aaa-standings-panel .bracket-match { padding: 2px 6px; font-size: 12px; }
+  .hub-page .aaa-standings-panel .bracket-col { gap: 3px; }
+}
+@container game (width < 610px) and (orientation: portrait) {
+  .career-shell .career-header-left { display: none; }
+  .career-shell .aaa-hub-topbar .career-resources { width: 100%; justify-content: space-between; }
+  .career-shell .aaa-slash-tabs { display: grid; grid-template-columns: repeat(3,1fr); row-gap: 5px !important; }
+  .career-shell .aaa-tab-btn { max-width: none; min-height: 34px; }
+  .hub-page .aaa-dossier-layout { display: block; }
+  .hub-page .aaa-dossier-left { display: none; }
+  .hub-page .aaa-trophy-grid { grid-template-columns: repeat(2,minmax(0,1fr)) !important; }
+  .dossier-choices { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); }
+  .dossier-choices .panel-tabs { display: contents; }
+  .career-playbook .guide-topics { grid-template-columns: 1fr 1fr; }
+  .hub-page .aaa-squad-cards { grid-template-columns: 1fr; }
+  .hub-page .aaa-dossier-layout .history-list li { overflow-wrap: anywhere; }
+  .hub-page .standings-head, .hub-page .tourney-mini-banner-row { flex-wrap: wrap; }
+  .hub-page .aaa-table .club-cell { white-space: normal; }
+  .hub-page .aaa-table { font-size: 11px !important; }
+  .hub-page .aaa-table .tiny-dot { display: none; }
+  .hub-page .aaa-standings-panel .cup-mini-ties-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .hub-page .aaa-standings-panel .bracket-match { padding: 3px; }
+  .hub-page .aaa-standings-panel .tourney-mini-banner-row h3 { font-size: 12px; }
+  .hub-page .aaa-standings-panel .standings-table { table-layout: auto; }
+  .hub-page .aaa-standings-panel .standings-table :is(td,th) { padding-inline: 1px !important; }
+  .hub-page .aaa-dossier-right .profile-form .creator-row-2 { grid-template-columns: 1fr 104px; }
+  .aaa-dossier-right .profile-form .compact-btn { font-size: 12px; padding: 7px; }
+}
+
+@container game (height < 600px) and (orientation: portrait) {
+  .hub-page .career-coach { display: flex; }
+  .hub-page .career-coach :is(strong, img), .hub-page .squad-slot-top .squad-ovr-bar { display: none; }
+  .hub-page .career-coach .coach-close { margin-left: auto; }
+  .hub-page .squad-pages .aaa-squad-slot { min-height: 30px; padding: 2px 6px !important; }
+  .hub-page .squad-pages :is(.eyebrow, .squad-ovr-bar, .style-tag) { display: none; }
+  .hub-page .squad-pages .section-head h3 { margin: 0; font-size: 13px; }
+  .hub-page .aaa-dossier-right :is(.history-list li, .aaa-trophy-grid .aaa-trophy-box) { padding: 3px !important; gap: 1px; }
+  .creator-manga-shell .creator-showcase-col { height: 25cqh; }
+}
+@container game (height < 370px) and (orientation: landscape) {
+  .hub-page .career-coach { display: flex; gap: 5px; padding: 2px 5px; }
+  .hub-page .career-coach :is(img, strong), .hub-page .squad-pages .section-head .style-tag { display: none; }
+  .hub-page .career-coach p { margin: 0; font-size: 12px; }
+  .hub-page .career-coach .coach-go { margin-left: auto; padding: 5px 9px; }
+  .hub-page .career-coach .coach-close { padding: 0 6px; margin-left: auto; min-height: 26px; }
+  .hub-page .career-coach .coach-go + .coach-close { margin-left: 0; }
+  .hub-page .aaa-trophy-grid { margin: 0; }
+  .hub-page .aaa-dossier-left .boots-showcase-card { display: none; }
+  .hub-page .aaa-squad-slot .squad-ovr-bar, .hub-page .aaa-squad-slot .squad-num-badge { display: none; }
+  .hub-page .squad-pages .aaa-squad-slot { min-height: 36px; }
+  .hub-page .squad-pages .squad-ovr-num strong { font-size: 16px; }
+  .hub-page .squad-pages .section-head h3, .hub-page .squad-pages .standings-head h3 { margin: 0; font-size: 13px; }
+  .hub-page .squad-pages .aaa-table :is(td,th) { padding-block: 1px !important; }
+  .hub-page .squad-pages .aaa-table { font-size: 12px !important; }
+  .hub-page .scorers-table { display: block; }
+  .hub-page .scorers-table thead { position: absolute; clip-path: inset(50%); }
+  .hub-page .scorers-table tbody {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: repeat(5, auto);
+    grid-auto-flow: column;
+    column-gap: 12px;
+  }
+  .hub-page .scorers-table tr { display: grid; grid-template-columns: 38px 1fr 38px 52px; align-items: center; }
+  .hub-page .scorers-table td { min-width: 0; }
+  .hub-page .scorers-table td strong { font-size: 13px !important; overflow-wrap: anywhere; }
+  .hub-page .scorers-table .score-icon { display: inline; font-size: 11px; }
+  .hub-page .aaa-vs-arena { grid-row: 2 / span 2; }
+  .hub-page .aaa-vs-arena .aaa-vs-club small { display: none; }
+  .hub-page .fixture-details .aaa-comic-tag { letter-spacing: 0; }
+  .hub-page .fixture-details .poster-stage-banner { height: 34px; min-height: 0; }
+  .hub-page .aaa-mission-banner p { margin: 0; font-size: 12px !important; }
+  .hub-page .aaa-mission-banner .mission-tag { font-size: 11px; }
+  .hub-page .aaa-mission-banner { padding: 2px 6px; }
+  .hub-page .career-card { padding: 5px 8px !important; }
+  .hub-page .dossier-choices .panel-tabs { gap: 3px; }
+  .hub-page .dossier-choices button { font-size: 12px; }
+  .hub-page .aaa-dossier-layout { display: block; }
+  .hub-page .aaa-dossier-left { display: none; }
+  .hub-page .history-list li strong { display: inline; margin-left: 8px; }
+  .hub-page .guide-topics button { min-height: 26px; }
+  .hub-page .career-playbook { margin: 0; padding: 5px; }
+  .hub-page .career-playbook :is(p,.guide-open) { font-size: 13px; margin: 4px 0; padding: 0; }
+  .hub-page .aaa-profile-form { gap: 4px; }
+  .hub-page .aaa-profile-form .compact-btn { padding: 5px !important; min-height: 30px; }
+}
+@container game (width < 630px) and (orientation: landscape) {
+  .career-shell .career-club-badge, .aaa-tab-btn .tab-notify-dot { display: none; }
+  .career-shell .aaa-tab-btn { font-size: 12px !important; }
+  .hub-page .aaa-squad-cards { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .hub-page .squad-slot-top { gap: 4px; }
+  .hub-page .aaa-dossier-layout { display: block; }
+  .hub-page .aaa-dossier-left { display: none; }
+  .hub-page .aaa-standings-panel .tourney-switch-btn { padding-inline: 2px; }
+}
+
+@container game (height < 300px) and (orientation: landscape) {
+  .career-shell .hub-page .career-card { padding: 3px 6px !important; }
+  .hub-page .aaa-standings-panel .aaa-table :is(td,th) { padding-block: 1px !important; line-height: 1; }
+  .hub-page .aaa-standings-panel .standings-legend { font-size: 11px; margin-top: 1px; }
+  .hub-page .aaa-standings-panel .standings-head { top: 2px; }
+  .hub-page .aaa-mission-banner .mission-tag { display: inline; margin-right: 4px; }
+  .hub-page .aaa-mission-banner .mission-sub-alert { margin-top: 2px; padding-top: 1px; }
+  .hub-page .aaa-mission-banner p { display: inline; }
+  .hub-menu-actions { gap: 6px; padding: 8px; }
+  .hub-menu-actions button { min-height: 32px; padding: 4px 8px !important; }
+}
+
+/* A purchase confirmation sits above the scrolling catalog. */
+.purchase-reveal-backdrop .panel-space { top: max(22px, var(--safe-t)); }
+.panel-content .purchase-reveal-card { width: min(100%, 820px); }
+.purchase-reveal-card .purchase-reveal-actions button { white-space: normal; min-width: 0; }
+@container game (height < 490px) or (width < 600px) {
+  .panel-content .purchase-reveal-card { padding: 10px; }
+  .purchase-reveal-card .purchase-reveal-layout {
+    grid-template-columns: min(22cqw, 46cqh) minmax(0,1fr);
+    gap: 10px;
+  }
+  .purchase-reveal-card .purchase-reveal-body { gap: 5px; }
+  .purchase-reveal-card .purchase-reveal-title { font-size: 18px; }
+  .purchase-reveal-card .purchase-perks-grid { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 5px; }
+  .purchase-reveal-card .purchase-perk-pill { padding: 4px; gap: 4px; }
+  .purchase-reveal-card .purchase-reveal-actions button { font-size: 13px !important; padding: 6px !important; min-height: 35px !important; }
+  .purchase-reveal-card .purchase-perk-pill small, .purchase-reveal-body .eyebrow { display: none; }
+}
+@container game (width < 600px) and (orientation: portrait) {
+  .purchase-reveal-card .purchase-reveal-layout { grid-template-columns: 1fr; }
+  .purchase-reveal-card .purchase-reveal-visual { width: min(32cqw, 19cqh); margin-inline: auto; }
+  .purchase-reveal-card .purchase-perks-grid { grid-template-columns: 1fr; }
+}
+
+/* Native dialogs are sized against the physical viewport even in sideways mode. */
+.settings-dialog > .panel-tabs { display: none; }
+.game-options[open], .save-code-dialog[open] {
+  max-height: calc(100dvh - 16px);
+  margin: auto;
+}
+.replay-album[open] { width: min(900px, 95vw); }
+.replay-album .replay-grid { grid-template-columns: repeat(2, minmax(0,1fr)); }
+.replay-album .replay-card p { margin: 0; }
+.replay-album .replay-card { align-content: space-between; }
+.replay-album .replay-player canvas { height: min(57dvh, 48vw); object-fit: contain; }
+.save-code-dialog .save-code-input { resize: none; }
+@media (min-width: 990px) and (min-height: 630px) {
+  .replay-album .replay-grid { grid-template-columns: repeat(3,minmax(0,1fr)); }
+}
+@media (max-width: 540px) {
+  .replay-album .replay-grid { grid-template-columns: 1fr; }
+  .game-options[open], .save-code-dialog[open] { width: calc(100% - 24px); padding: 12px; }
+  .game-options .game-options-head h2 { font-size: 20px; }
+  .save-code-actions .compact-btn { font-size: 12px; padding: 6px !important; min-width: 0; }
+}
+@media (max-height: 700px) {
+  .settings-dialog > .panel-tabs { display: flex; margin-top: 6px; }
+  .settings-dialog:not([data-view=touch]) fieldset:first-of-type,
+  .settings-dialog:not([data-view=audio]) fieldset:nth-of-type(2),
+  .settings-dialog:not([data-view=game]) fieldset:last-of-type,
+  .settings-dialog legend { display: none; }
+  .settings-dialog fieldset { padding: 5px; border: 0; gap: 6px; margin-top: 5px; min-width: 0; }
+  .settings-dialog label { font-size: 15px; }
+  .replay-album .replay-card { gap: 4px; padding: 8px; font-size: 14px; }
+  .game-options .compact-btn { padding: 5px 9px; min-height: 30px; font-size: 13px; }
+}
+@media (max-height: 480px) {
+  .game-options[open], .save-code-dialog[open] { padding: 8px 12px; }
+  .game-options-head h2, .save-code-dialog h2 { font-size: 18px; }
+  .settings-dialog[open] { width: min(620px,96vw); }
+  .settings-dialog fieldset:last-child { grid-template-columns: .9fr 1.1fr; align-items: center; }
+  .settings-dialog fieldset:last-child p { font-size: 12px; }
+  .settings-dialog select, .settings-dialog input { min-height: 30px; }
+  .replay-album .replay-grid { margin-top: 6px; gap: 6px; }
+  .replay-album .replay-card { padding: 5px 8px; gap: 2px; font-size: 12px; }
+  .replay-album .replay-card h3 { font-size: 14px; }
+  .replay-album .replay-clip-head { margin: 4px 0; font-size: 13px; }
+  .replay-album .replay-player canvas { height: calc(100dvh - 158px); }
+  .replay-album .replay-player .replay-controls { margin-top: 4px; }
+  .save-code-dialog form { gap: 5px; font-size: 14px; }
+  .save-code-dialog .save-code-input { height: clamp(42px,23dvh,95px); }
+  .save-code-dialog .compact-btn { padding: 5px 8px !important; min-height: 32px !important; font-size: 13px !important; }
+  .game-options .page-steps button { min-height: 29px; }
+  .game-options .page-steps { margin-top: 5px; }
+}
+
+/* Keep the score and the next action visible on every report page. */
+.ft-team-toggle, .ft-personal-rating { display: none; }
+.ft-manga-card .ft-top-meta { gap: 9px; padding-right: min(17cqw, 150px); }
+.ft-manga-card .ft-other-mvp-bar { margin: 0; padding: 2px 7px; }
+.ft-manga-card .ft-result-stamp { top: -8px; right: 12px; }
+.ft-manga-card .ft-tab-btn { min-width: 0; }
+.ft-manga-card .ft-players-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); }
+.ft-players-grid .standings-table :is(td,th) { padding: 5px 3px; font-size: 12px; }
+.ft-players-grid .standings-table td:nth-child(2) { white-space: normal; overflow-wrap: anywhere; }
+.ft-scroll-body[data-view=map] :is(.ft-stat-tiles,.ft-rewards-strip,.ft-scout-alert) { display: none; }
+.ft-scroll-body[data-view=map] .ft-heat-svg { max-width: min(54cqh, 430px) !important; }
+.ft-scroll-body[data-view=map] .ft-overview-split { grid-template-columns: 1fr 2fr; }
+.ft-scroll-body[data-view=map] .ft-stats-col:empty { display: none; }
+.ft-scroll-body[data-view=map] .ft-heat-col:only-child,
+.ft-scroll-body[data-view=map] .ft-stats-col:empty + .ft-heat-col { grid-column: 1/-1; }
+.ft-scroll-body[data-view=map] .ft-highlights-strip { display: block !important; }
+.transfer-manga-card .ft-tab-row { padding: 0; }
+.transfer-manga-card .offer-reason { display: block; overflow: visible; }
+.transfer-manga-card .aaa-offers-grid:has(> :only-child) { grid-template-columns: minmax(0,1fr) !important; }
+.transfer-manga-card .offer-card:only-child { width: min(100%,600px); margin-inline: auto; }
+.transfer-manga-card .aaa-offers-grid { grid-template-columns: repeat(3,minmax(0,1fr)); }
+.transfer-manga-card .promo-releg-line { display: grid; gap: 12px; }
+.transfer-manga-card .offer-head { min-width: 0; }
+.transfer-manga-card .offer-details { flex-wrap: wrap; }
+.transfer-manga-card .offer-card button { white-space: normal; }
+.intl-right-col > .panel-tabs { display: none; }
+@container game (width < 1180px) or (height < 645px) {
+  .panel-content .ft-manga-shell { grid-template-columns: 1fr !important; max-width: 960px; }
+  .panel-content .ft-manga-portrait-col { display: none; }
+  .ft-personal-rating { display: inline; color: #ffda3b; font-size: 14px; font-weight: 800; }
+  .panel-content .ft-scoreboard-strip { padding: 5px 10px !important; }
+  .ft-manga-card .ft-score-digits { font-size: clamp(20px, 5.6cqh, 32px) !important; }
+  .ft-manga-card .ft-club-name { font-size: clamp(13px, 2cqw, 19px); }
+  .panel-content .ft-manga-card { padding: 9px 12px !important; }
+  .ft-manga-card .ft-tab-btn { font-size: 14px; padding: 5px; }
+  .ft-scroll-body .ft-stat-tile span { font-size: 12px; }
+  .ft-scroll-body .ft-scout-alert { padding: 4px 8px; }
+  .transfer-manga-card .aaa-offer-dossier { gap: 6px !important; padding: 10px !important; }
+  .transfer-manga-card .offer-reason { font-size: 13px !important; margin: 0; }
+}
+@container game (width < 850px) or (height < 530px) {
+  .ft-manga-card .ft-players-grid { grid-template-columns: minmax(0,1fr); position: relative; }
+  .ft-players-grid .ft-team-toggle { display: block; position: absolute; right: 0; top: 0; min-height: 27px; padding: 4px 10px; }
+  .ft-players-grid[data-away=false] .ft-box-card:last-child,
+  .ft-players-grid[data-away=true] .ft-box-card:first-of-type { display: none; }
+  .ft-players-grid .ft-box-card h4 { padding: 0 110px 4px 0; }
+  .ft-scroll-body .ft-players-grid .standings-table :is(td,th) { padding: 2px; }
+  .ft-scroll-body[data-view=summary] .ft-heat-col { display: none; }
+  .ft-scroll-body[data-view=summary] .ft-overview-split { grid-template-columns: 1fr; }
+  .ft-manga-card .ft-top-meta { padding-right: 85px; }
+  .ft-manga-card .ft-result-stamp { font-size: 12px; padding: 5px 8px; }
+  .ft-scroll-body .mvp-reward-tile small, .ft-scroll-body .mvp-reward-icon { display: none; }
+  .ft-scroll-body .mvp-reward-tile strong { font-size: clamp(12px,1.9cqw,16px) !important; }
+  .ft-scroll-body .mvp-reward-tile { padding: 5px !important; justify-content: center; text-align: center; }
+  .ft-manga-card .ft-tab-row { gap: 4px; }
+  .ft-manga-card .ft-tab-btn { padding: 5px 2px; font-size: 13px; white-space: normal; }
+  .panel-content .ft-continue-btn, .panel-content .play-next-btn { min-height: 34px !important; padding: 6px !important; font-size: 14px !important; }
+}
+@container game (height < 530px) {
+  .panel-content .ft-manga-card { gap: 5px; padding: 6px 10px !important; }
+  .ft-manga-card .ft-kicker { font-size: 11px; }
+  .ft-manga-card .ft-other-mvp-bar { font-size: 11px; }
+  .ft-manga-card .ft-scroll-body { gap: 5px; }
+  .ft-manga-card .ft-stat-tiles { grid-template-columns: repeat(6,minmax(0,1fr)); gap: 4px; }
+  .ft-scroll-body .ft-stat-tile { padding: 3px !important; }
+  .ft-scroll-body .ft-stat-tile span { font-size: 11px; letter-spacing: 0; }
+  .ft-scroll-body .ft-stat-tile strong { font-size: 16px !important; }
+  .ft-scroll-body[data-view=summary] .ft-highlights-strip { display: none; }
+  .ft-manga-card .ft-scoreboard-strip { margin: 0; padding: 3px 6px !important; }
+  .ft-scroll-body[data-view=map] .ft-heat-svg { max-width: min(50cqh, 300px) !important; }
+  .ft-scroll-body[data-view=map] .ft-heat-col { padding: 4px; display: flex; align-items: center; gap: 5px; }
+  .ft-heat-col .ft-mini-label { display: none; }
+  .ft-scroll-body .ft-heat-legend { flex-direction: column; text-align: left; min-width: 86px; }
+  .ft-scroll-body .ft-box-card { padding: 4px 7px; }
+  .ft-scroll-body .ft-box-card h4 { margin: 0 0 4px; }
+  .ft-scroll-body .ft-players-grid .standings-table :is(td,th) { padding: 1px 3px; line-height: 1.1; }
+  .ft-manga-card:has(.ft-players-grid) :is(.ft-top-meta,.ft-scoreboard-strip,.ft-result-stamp) { display: none; }
+  .transfer-manga-card .recap-stats-grid { grid-template-columns: repeat(4,minmax(0,1fr)); gap: 4px !important; margin-block: 4px !important; }
+  .transfer-manga-card .recap-stat-box { padding: 3px !important; }
+  .transfer-manga-card .recap-stat-box strong { font-size: 15px !important; }
+  .transfer-manga-card :is(.season-summary-banner,.age-up-banner,.season-awards-gala-strip,.promo-releg-line) {
+    margin-block: 4px !important; padding: 4px 7px !important; font-size: 12px; gap: 5px;
+  }
+  .transfer-manga-card .age-up-banner > div { display: flex; align-items: center; gap: 10px; }
+  .transfer-manga-card .age-up-banner > span { display: none; }
+  .transfer-manga-card .age-up-banner strong { font-size: 13px; }
+  .transfer-manga-card .award-trophy-pill { font-size: 11px; padding: 2px 5px; }
+  .transfer-manga-card .awards-gala-head { margin-bottom: 3px; }
+  .transfer-manga-card .ft-continue-btn { margin-top: 3px !important; }
+  .transfer-manga-card .aaa-offer-dossier:only-child { display: grid; grid-template-columns: 1.1fr 1fr; align-items: center; max-width: none; }
+  .transfer-manga-card .aaa-offer-dossier .offer-head { gap: 5px; }
+  .transfer-manga-card .aaa-offer-dossier .offer-details { flex-direction: column; gap: 3px; font-size: 13px; }
+  .transfer-manga-card .aaa-offer-dossier .offer-reason { font-size: 12px !important; }
+  .transfer-manga-card .aaa-offer-dossier button { font-size: 13px !important; min-height: 36px !important; }
+  .transfer-manga-card .page-steps { margin-top: 4px; }
+}
+@container game (width >= 560px) and (height < 370px) {
+  .transfer-manga-card .recap-stats-grid { grid-template-columns: repeat(8,minmax(0,1fr)) !important; }
+  .transfer-manga-card .recap-stat-box span { font-size: 10px; letter-spacing: 0; }
+  .transfer-manga-card .recap-stat-box strong { font-size: 14px !important; }
+}
+@container game (width < 590px) and (orientation: portrait) {
+  .ft-scroll-body[data-view=map] .ft-overview-split { grid-template-columns: 1fr; }
+  .ft-manga-card .ft-other-mvp-bar { font-size: 12px; }
+  .ft-manga-card .ft-kicker { display: none; }
+  .ft-manga-card .ft-top-meta { flex-wrap: wrap; }
+  .ft-manga-card .ft-club-name { white-space: normal; overflow-wrap: anywhere; }
+  .ft-scroll-body .ft-stat-tiles { grid-template-columns: repeat(2,1fr); }
+  .ft-manga-card .ft-tab-btn { font-size: 12px; }
+  .ft-players-grid .standings-table { table-layout: fixed; }
+  .ft-players-grid .standings-table :is(td,th) { font-size: 10px !important; padding: 5px 1px !important; }
+  .ft-players-grid .standings-table :is(td,th):nth-child(2) { width: 28%; }
+  .ft-players-grid .standings-table :is(td,th):nth-child(7) { width: 14%; }
+  .transfer-manga-card .recap-stats-grid { grid-template-columns: repeat(2,minmax(0,1fr)) !important; }
+  .transfer-manga-card .recap-stat-box { padding: 5px; }
+  .transfer-manga-card .age-up-banner { padding: 6px; }
+  .transfer-manga-card .season-summary-banner { margin-block: 5px; padding: 6px; font-size: 13px; }
+  .transfer-manga-card .award-trophy-pill { padding: 3px 4px; font-size: 11px; }
+  .transfer-manga-card .season-awards-gala-strip { margin: 5px 0; padding: 6px; }
+  .transfer-manga-card .aaa-offer-dossier .offer-details { flex-direction: column; gap: 5px; }
+}
+@container game (height < 670px) or (width < 750px) {
+  .panel-content .intl-manga-shell { grid-template-columns: minmax(0,1fr) !important; width: min(100%,860px); }
+  .intl-manga-shell .intl-left-col, .intl-manga-shell .intl-corner-stamp { display: none; }
+  .intl-manga-shell .intl-right-col { gap: 7px !important; padding: 10px !important; }
+  .intl-right-col > .panel-tabs { display: flex; }
+  .intl-right-col[data-view=team] .intl-bracket-grid,
+  .intl-right-col[data-view=bracket] > :not(.panel-tabs, .intl-bracket-grid, .intl-cta-row) { display: none; }
+  .intl-right-col .scout-plan { margin: 0; padding: 6px; font-size: 14px; }
+  .intl-right-col .intl-art-banner { height: clamp(46px, 15cqh, 120px); min-height: 0; }
+  .intl-right-col .intl-verdict-box { font-size: 14px; padding: 5px 8px !important; }
+  .intl-right-col .intl-verdict-box p { font-size: 13px !important; margin: 2px 0; }
+  .intl-right-col .intl-title { margin: 0; font-size: 18px !important; }
+  .intl-right-col .intl-bracket-grid { margin: 0; gap: 5px; }
+  .intl-right-col .intl-bracket-grid .bracket-match { padding: 3px 6px; font-size: 12px; }
+  .intl-cta-row .play-next-btn { margin: 0; white-space: normal; }
+}
+@container game (height < 300px) {
+  .intl-right-col .intl-bracket-grid .bracket-match { gap: 0; line-height: 1; }
+}
+@container game (height < 440px) {
+  .intl-right-col .intl-verdict-badge, .intl-right-col .intl-cycle-pill { display: none; }
+  .intl-right-col .intl-art-banner-content { flex-direction: row; align-items: center; }
+  .intl-right-col .intl-bracket-grid .bracket-col { gap: 3px; }
+  .intl-right-col .intl-bracket-grid .bracket-match { padding: 1px 5px; }
+  .intl-right-col .scout-plan p { display: inline; margin-left: 5px; }
+  .intl-right-col .intl-bracket-grid .bracket-col-title { font-size: 11px; }
+  .intl-right-col .intl-art-banner .aaa-comic-tag { padding: 2px 7px; }
+}
+@container game (height < 440px) or (width < 580px) {
+  .panel-content .milestone-ceremony-shell { width: min(100%,880px); grid-template-columns: 1fr !important; }
+  .milestone-ceremony-shell :is(.mvp-ceremony-portrait,.mvp-ceremony-kicker) { display: none; }
+  .milestone-ceremony-shell .milestone-art-frame { height: 27cqh; min-height: 0; }
+  .milestone-ceremony-shell .milestone-ceremony-card { padding: 9px !important; gap: 5px; }
+  .milestone-ceremony-shell .mvp-ceremony-headline { font-size: clamp(18px, 6cqh, 28px); }
+  .milestone-ceremony-shell .mvp-ceremony-actions { flex-direction: row !important; }
+  .milestone-ceremony-shell .mvp-ceremony-actions button { min-width: 0; white-space: normal; min-height: 34px !important; padding: 6px !important; font-size: 13px !important; }
+  .milestone-ceremony-shell .milestone-payout-strip { padding: 4px; }
+}
+@container game (height < 440px) {
+  .panel-content .shootout-shell { width: min(100%,720px); padding: 6px 10px; gap: 5px; }
+  .shootout-header .aaa-comic-tag { display: none; }
+  .shootout-shell .shootout-goal-frame { height: clamp(92px,38cqh,145px); }
+  .shootout-shell .shootout-scoreboard { padding: 4px; }
+  .shootout-shell .shootout-banner { padding: 3px; font-size: 14px; }
+}

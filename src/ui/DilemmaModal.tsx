@@ -1,3 +1,4 @@
+import { FitPanel } from './PanelLayout';
 import React from 'react';
 import { getClub } from '../career/clubs';
 import { MANGA_DILEMMAS } from '../career/dilemmas';
@@ -21,7 +22,7 @@ export const DilemmaModal: React.FC<DilemmaModalProps> = ({ career, onChoose }) 
       <div className="manga-halftone-layer" />
       <div className="manga-speedlines-layer" />
 
-      <div className="dilemma-manga-shell">
+      <FitPanel><div className="dilemma-manga-shell">
         <div className="dilemma-portrait-col">
           <MangaPlayerPortrait
             name={career.profile.name}
@@ -58,7 +59,7 @@ export const DilemmaModal: React.FC<DilemmaModalProps> = ({ career, onChoose }) 
             ))}
           </div>
         </div>
-      </div>
+      </div></FitPanel>
     </div>
   );
 };

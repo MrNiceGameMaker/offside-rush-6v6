@@ -1,3 +1,4 @@
+import { FitPanel } from './PanelLayout';
 import React from 'react';
 import { coachGoalReached, type CoachGoal, type CoachGoalStats } from '../career/coachGoals';
 import { getOpponentTierProfile, HOME_CLUB } from '../engine/constants';
@@ -184,13 +185,13 @@ export const MatchHud: React.FC<MatchHudProps> = ({
         <div className="manga-intro-backdrop" style={{ zIndex: 45, pointerEvents: 'auto', background: 'rgba(5, 8, 20, 0.84)' }}>
           <div className="manga-halftone-layer" />
           <div className="manga-speedlines-layer" />
-          <div className="ft-manga-card aaa-pause-card">
+          <FitPanel><div className="ft-manga-card aaa-pause-card">
             {onExitToMenu ? (
               <span className="eyebrow">{activity.toUpperCase()} PAUSED</span>
             ) : (
               <>
                 <div className="ft-result-stamp stamp-draw">⏸ TIMEOUT</div>
-                <span className="eyebrow">TACTICAL PAUSE · MATCH SAVED</span>
+                <span className="eyebrow">MATCH PAUSED</span>
                 <div className="ft-scoreboard-strip" style={{ margin: '4px 0' }}>
                   <span className="ft-club-name">{homeShort}</span>
                   <strong className="ft-score-digits">
@@ -230,7 +231,7 @@ export const MatchHud: React.FC<MatchHudProps> = ({
                 )}
               </div>
             </div>
-          </div>
+          </div></FitPanel>
         </div>
       )}
 

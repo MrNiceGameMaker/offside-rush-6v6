@@ -1,3 +1,4 @@
+import { FitPanel } from './PanelLayout';
 import type { CSSProperties } from 'react';
 import { DRILLS, DREAM } from '../engine/academy';
 import type { CoachState, Drill, Lesson } from '../engine/types';
@@ -97,7 +98,7 @@ export function CoachHud({ coach, touch, stamina, onSkip, onExit, onDrill, onRev
   const practice = mode === 'practice';
   if (practice && !lesson) return (
     <div className="dojo-screen">
-      <section className="dojo-menu">
+      <FitPanel><section className="dojo-menu">
         <div className="dojo-heading">
           <img src={portrait} alt="" />
           <div>
@@ -118,7 +119,7 @@ export function CoachHud({ coach, touch, stamina, onSkip, onExit, onDrill, onRev
           <button onClick={() => onReview('league')}>↻ Pass &amp; bicycle</button>
         </div>
         <button className="dojo-cta" onClick={onExit}>Back to career ❯❯</button>
-      </section>
+      </section></FitPanel>
     </div>
   );
   if (!lesson) return null;
@@ -158,7 +159,7 @@ export function CoachHud({ coach, touch, stamina, onSkip, onExit, onDrill, onRev
 export function TrickGift({ onTrain, onLater }: { onTrain: () => void; onLater: () => void }) {
   return (
     <div className="dojo-screen dojo-gift" style={{ '--dojo-bg': "url('./assets/menu-training.jpg')" } as CSSProperties}>
-      <section>
+      <FitPanel><section>
         <div className="gift-art"><img src={boots} alt="Electric turquoise boots bursting out of a shoe box" /></div>
         <div className="gift-copy">
           <small>★　DEBUT REWARD　★</small>
@@ -167,7 +168,7 @@ export function TrickGift({ onTrain, onLater }: { onTrain: () => void; onLater: 
           <button className="dojo-cta" onClick={onTrain}>Train in my boots ❯❯</button>
           <button className="dojo-later" onClick={onLater}>Later · Find training in the Lab</button>
         </div>
-      </section>
+      </section></FitPanel>
     </div>
   );
 }

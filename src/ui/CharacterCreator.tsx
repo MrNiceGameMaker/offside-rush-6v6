@@ -1,3 +1,4 @@
+import { FitPanel } from './PanelLayout';
 import React, { useState } from 'react';
 import { getClub, STARTING_CLUB_ID } from '../career/clubs';
 import { WORLD_COUNTRIES } from '../career/countries';
@@ -78,7 +79,7 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({ onComplete }
       <div className="creator-stage-vignette" />
       <div className="manga-halftone-layer" />
 
-      <form className="creator-manga-shell" onSubmit={handleSubmit}>
+      <FitPanel><form className="creator-manga-shell" onSubmit={handleSubmit}>
         {/* Left Full-Height Column: Living Anime Striker Portrait */}
         <div className="creator-showcase-col">
           <MangaPlayerPortrait
@@ -97,11 +98,7 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({ onComplete }
         <div className="creator-controls-col">
           <div className="creator-top-bar">
             <div className="creator-title-group">
-              <div className="badge-row" style={{ marginBottom: 4 }}>
-                <span className="pill-badge hot-badge">⚡ CREATE YOUR STRIKER</span>
-                <span className="pill-badge cyan-badge">★ BLUE LOCK EDITION</span>
-              </div>
-              <h1 className="creator-manga-title">BUILD YOUR LEGEND</h1>
+              <h1 className="creator-manga-title">CREATE PLAYER</h1>
             </div>
 
             {/* Live-recoloring Signature Boots card tucked neatly in the top-right corner! */}
@@ -121,7 +118,7 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({ onComplete }
                 }}
                 placeholder="Type your name..."
                 className={`manga-input ${nameError ? 'input-error' : ''}`}
-                autoFocus
+                autoFocus={typeof window !== 'undefined' && window.matchMedia?.('(pointer: fine)').matches}
               />
             </label>
 
@@ -138,7 +135,7 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({ onComplete }
             </label>
 
             <label className="manga-field">
-              <span>COUNTRY / NATIONAL TEAM</span>
+              <span>COUNTRY</span>
               <select
                 value={nationality}
                 onChange={(e) => setNationality(e.target.value)}
@@ -223,10 +220,10 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({ onComplete }
           </div>
 
           <button type="submit" className="primary-btn creator-launch-btn">
-            ⚡ START MY LEGEND — PLAY FAREWELL DREAM →
+            ⚡ START MY CAREER →
           </button>
         </div>
-      </form>
+      </form></FitPanel>
     </div>
   );
 };

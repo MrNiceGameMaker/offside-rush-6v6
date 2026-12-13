@@ -1,3 +1,4 @@
+import { FitPanel } from './PanelLayout';
 import React, { useEffect, useState } from 'react';
 import { LastMatchReward, PlayerProfile } from '../career/types';
 import { getOpponentTierProfile, HALF_LENGTH, HALF_WIDTH, HOME_CLUB } from '../engine/constants';
@@ -51,7 +52,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
         />
       </picture>
 
-      <div className="title-hero-content">
+      <FitPanel><div className="title-hero-content">
         <div className="title-hero-badges">
           <span className="pill-badge hot-badge">⚡ 6v6 INDOOR ARENA</span>
           <span className="pill-badge subtle">🔥 4 DIVISIONS</span>
@@ -61,10 +62,6 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
         <h1 className="hero-logo-main">
           Goal <span>Giant</span>
         </h1>
-
-        <p className="hero-tagline">
-          Wall rebounds · Overhead bicycle kicks · Skill tricks · Climb from Age 16 Rookie to 200 OVR Legend
-        </p>
 
         {portalFirstPlay && onKickoffRush ? (
           <div className="hero-cta-panel kickoff-rush-launch">
@@ -76,17 +73,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
             </button>
           </div>
         ) : <div className="hero-cta-panel">
-          <div className="hero-cta-info">
-            <span className="hero-cta-kicker">
-              {hasCareerSave ? '★ ACTIVE CAREER SAVE' : '⚡ START YOUR LEGEND'}
-            </span>
-            <strong>{hasCareerSave ? 'Ready for Matchday!' : 'From Div 4 Rookie to World GOAT'}</strong>
-            <span>
-              {hasCareerSave && careerLabel
-                ? careerLabel
-                : 'Create your striker, live your 200 OVR World Cup farewell dream, then climb from Age 16 in Division 4 to Legend.'}
-            </span>
-          </div>
+          {hasCareerSave && careerLabel && <div className="hero-cta-info"><span>{careerLabel}</span></div>}
           <button type="button" className="manga-cta-btn hero-play-btn" onClick={onCareer}>
             {hasCareerSave ? '⚡ CONTINUE CAREER!' : '⚡ START YOUR LEGEND!'}
           </button>
@@ -163,7 +150,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
             </div>
           </div>
         </div>
-      </div>
+      </div></FitPanel>
     </div>
   );
 };
@@ -181,7 +168,7 @@ export function KickoffRushResult({ stats, onAgain, onCareer, onExit, hasCareer 
     <div className="manga-intro-backdrop kickoff-rush-result">
       <img src={won ? './assets/goals/winner.webp' : './assets/goal-giant-celebration.webp'} alt="" className="manga-intro-bg" />
       <div className="manga-intro-vignette" />
-      <section className="ft-manga-card kickoff-rush-card" aria-label="45-second match result">
+      <FitPanel><section className="ft-manga-card kickoff-rush-card" aria-label="45-second match result">
         <h2>{title}</h2>
         <strong className="ft-score-digits">{stats.homeScore}–{stats.awayScore}</strong>
         <p>{stats.userGoals} {stats.userGoals === 1 ? 'goal' : 'goals'} · {stats.userAssists} {stats.userAssists === 1 ? 'assist' : 'assists'}</p>
@@ -190,7 +177,7 @@ export function KickoffRushResult({ stats, onAgain, onCareer, onExit, hasCareer 
           <button type="button" className="secondary-btn" onClick={onCareer}>{hasCareer ? 'Continue Career' : 'Start Career'}</button>
           <button type="button" className="ghost-btn" onClick={onExit}>Title</button>
         </div>
-      </section>
+      </section></FitPanel>
     </div>
   );
 }
@@ -224,7 +211,8 @@ export const FulltimeScreen: React.FC<FulltimeScreenProps> = ({
   onOpenReplayAlbum,
   careerRewardLine,
 }) => {
-  const [ftTab, setFtTab] = useState<'summary' | 'players'>('summary');
+  const [ftTab, setFtTab] = useState<'summary' | 'map' | 'players'>('summary');
+  const [awayTeam, setAwayTeam] = useState(false);
   const awayProfile = getOpponentTierProfile(opponentTier);
   const resultLabel =
     stats.homeScore > stats.awayScore
@@ -271,7 +259,7 @@ export const FulltimeScreen: React.FC<FulltimeScreenProps> = ({
         <div className="manga-halftone-layer" />
         <div className="manga-speedlines-layer" />
 
-        <div className="mvp-ceremony-shell milestone-ceremony-shell">
+        <FitPanel><div className="mvp-ceremony-shell milestone-ceremony-shell">
           {playerProfile && (
             <div className="mvp-ceremony-portrait">
               <MangaPlayerPortrait
@@ -335,14 +323,14 @@ export const FulltimeScreen: React.FC<FulltimeScreenProps> = ({
               >
                 {isUserMvp
                   ? '🏆 See MVP →'
-                  : '📊 View Full Match Report & Heat Map →'}
+                  : '📊 Match Report →'}
               </button>
               <button type="button" className="secondary-btn" onClick={careerContinue}>
                 ⚡ Continue Career
               </button>
             </div>
           </div>
-        </div>
+        </div></FitPanel>
       </div>
     );
   }
@@ -387,7 +375,7 @@ export const FulltimeScreen: React.FC<FulltimeScreenProps> = ({
       <div className="manga-halftone-layer" />
       <div className="manga-speedlines-layer" />
 
-      <div className="ft-manga-shell">
+      <FitPanel><div className="ft-manga-shell">
         {/* Left Column: Live Custom Anime Portrait + Match Rating Plaque */}
         {playerProfile && (
           <div className="ft-manga-portrait-col">
@@ -426,6 +414,8 @@ export const FulltimeScreen: React.FC<FulltimeScreenProps> = ({
               {mode === 'trial' ? 'TRIAL COMPLETE' : 'FULL TIME REPORT'}
               {stats.userSubbedOff ? ' · SUBBED OFF' : ''}
             </span>
+            <span className="ft-personal-rating">★ {stats.userRating.toFixed(1)}</span>
+            {!isUserMvp && motmRow && <span className="ft-other-mvp-bar">MVP · {motmRow.name} ({motmRow.rating.toFixed(1)})</span>}
             {isUserMvp && (
               <button
                 type="button"
@@ -446,36 +436,34 @@ export const FulltimeScreen: React.FC<FulltimeScreenProps> = ({
             <span className="ft-club-name">{awayName ?? awayProfile.clubName}</span>
           </div>
 
-          {!isUserMvp && motmRow && (
-            <div className="ft-other-mvp-bar">
-              ★ Match MVP: <strong>{motmRow.name}</strong> ({motmRow.rating.toFixed(1)} RTG)
-            </div>
-          )}
-
           {/* Tab Switcher */}
-          {allPlayers.length > 0 && (
-            <div className="ft-tab-row">
+          <div className="ft-tab-row">
               <button
                 type="button"
                 className={`ft-tab-btn ${ftTab === 'summary' ? 'active' : ''}`}
                 onClick={() => setFtTab('summary')}
               >
-                📊 Overview &amp; Heat Map
+                Overview
               </button>
-              <button
+              <button type="button" className={`ft-tab-btn ft-map-tab ${ftTab === 'map' ? 'active' : ''}`}
+                onClick={() => setFtTab('map')}>Heat map</button>
+              {allPlayers.length > 0 && <button
                 type="button"
                 className={`ft-tab-btn ${ftTab === 'players' ? 'active' : ''}`}
                 onClick={() => setFtTab('players')}
               >
-                👥 All Players ({allPlayers.length})
-              </button>
+                Players
+              </button>}
+              {onOpenReplayAlbum && <button type="button" className="ft-tab-btn" onClick={onOpenReplayAlbum}>▶ Replays</button>}
             </div>
-          )}
 
           {/* Body Content */}
-          <div className="ft-scroll-body">
+          <div className="ft-scroll-body" data-view={ftTab}>
             {ftTab === 'players' ? (
-              <div className="ft-players-grid">
+              <div className="ft-players-grid" data-away={awayTeam}>
+                <button className="ft-team-toggle" type="button" onClick={() => setAwayTeam(!awayTeam)}>
+                  {awayTeam ? '❮ Home team' : 'Away team ❯'}
+                </button>
                 {(
                   [
                     [homeName ?? HOME_CLUB.name, homeRows],
@@ -569,7 +557,7 @@ export const FulltimeScreen: React.FC<FulltimeScreenProps> = ({
 
                   {/* Right: Heat Zone & Shot Map */}
                   <div className="ft-heat-col">
-                    <span className="ft-mini-label">🔥 HEAT ZONE &amp; SHOT MAP</span>
+                    <span className="ft-mini-label">HEAT &amp; SHOTS</span>
                     {(() => {
                       const grid = stats.userHeatGrid ?? [];
                       const maxHeat = Math.max(0.01, ...grid);
@@ -709,7 +697,7 @@ export const FulltimeScreen: React.FC<FulltimeScreenProps> = ({
                     <div className="mvp-reward-tile reward-tp">
                       <span className="mvp-reward-icon">⚡</span>
                       <div>
-                        <strong>+{lastMatchReward.tpEarned} Training Pts</strong>
+                        <strong>+{lastMatchReward.tpEarned} TP</strong>
                         <small>Upgrade Player Skills</small>
                       </div>
                     </div>
@@ -725,12 +713,11 @@ export const FulltimeScreen: React.FC<FulltimeScreenProps> = ({
             )}
           </div>
 
-          {onOpenReplayAlbum && <button type="button" className="secondary-btn compact-btn" onClick={onOpenReplayAlbum}>▶ Replay Album</button>}
           <button type="button" className="manga-cta-btn ft-continue-btn" onClick={careerContinue}>
             ⚡ CONTINUE CAREER →
           </button>
         </div>
-      </div>
+      </div></FitPanel>
     </div>
   );
 };
