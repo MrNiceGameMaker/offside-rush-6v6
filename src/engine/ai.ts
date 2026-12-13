@@ -139,6 +139,7 @@ function updateGoalkeeperAI(
       ball.lastTouchId = gk.id;
       ball.lastTouchTeam = gk.team;
       ball.passTargetId = null;
+      state.lastCompletedPass = undefined;
       ball.isPowerShot = false;
       ball.wallBouncedSinceTouch = false;
       ball.pickupCooldown = 0.28;

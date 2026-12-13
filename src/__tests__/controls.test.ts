@@ -120,6 +120,26 @@ describe('Section 7 — 180ms Single-Button Control System', () => {
     expect(state.stats.userPassesCompleted).toBe(1);
   });
 
+  it.each([false, true])('credits a scoring pass to the correct player when subbed off is %s', subbedOff => {
+    const { state, user, nearRight } = setupPossessionScenario();
+    state.phase = 'playing';
+    state.stats.userSubbedOff = subbedOff;
+    user.isUser = !subbedOff;
+    executePass(state, user, nearRight);
+    Object.assign(state.ball, { pos: { ...nearRight.pos }, vel: { x: 0, y: 0 }, z: 0, vz: 0 });
+    updateBallPhysics(state, FIXED_DT);
+    expect(state.lastCompletedPass).toEqual({ passerId: user.id, receiverId: nearRight.id });
+
+    Object.assign(state.ball, {
+      ownerId: null, pos: { x: HALF_LENGTH - 0.05, y: 0 }, vel: { x: 24, y: 0 },
+    });
+    stepMatch(state, idle, FIXED_DT);
+    expect(state.stats.homeScore).toBe(1);
+    expect(user.matchAssists).toBe(1);
+    expect(state.stats.userAssists).toBe(subbedOff ? 0 : 1);
+    expect(state.lastCompletedPass).toBeUndefined();
+  });
+
   it('cancels an active hold immediately if the player loses possession while holding', () => {
     const { state } = setupPossessionScenario();
     const opponent = state.players.find((p) => p.team === 'away')!;

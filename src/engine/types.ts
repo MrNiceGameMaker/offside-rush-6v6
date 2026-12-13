@@ -497,7 +497,7 @@ export interface MatchState {
     | 'clutch_winner'
     | 'clutch_equalizer';
   lastGoalCount?: number;
-  lastPasserId: string | null;
+  lastCompletedPass?: { passerId: string; receiverId: string };
   events: GameEvent[];
   particles: Particle[];
   popups: ComicPopup[];

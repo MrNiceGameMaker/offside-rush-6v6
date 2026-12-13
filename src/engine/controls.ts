@@ -167,7 +167,7 @@ export function executePass(
   passer.kickAnimTimer = 0.28;
   passer.matchPasses += 1;
   passer.matchRating = clamp(passer.matchRating + 0.05, 4.0, 10.0);
-  state.lastPasserId = passer.id;
+  state.lastCompletedPass = undefined;
 
   if (passer.isUser) {
     state.stats.userPassesAttempted += 1;
@@ -209,6 +209,7 @@ export function executeThroughBall(
   state.ball.lastTouchTeam = passer.team;
   state.ball.pickupCooldown = 0.24;
   state.ball.passTargetId = runner.id;
+  state.lastCompletedPass = undefined;
   state.ball.wallBouncedSinceTouch = false;
   state.ball.isPowerShot = false;
   state.ball.lastShotKind = 'normal';
@@ -649,6 +650,7 @@ export function executeAerialFinish(
       state.ball.lastTouchTeam = user.team;
       state.ball.pickupCooldown = 0.26;
       state.ball.passTargetId = null;
+      state.lastCompletedPass = undefined;
       state.ball.vel = scale(clearDir, 23.0);
       state.ball.vz = 4.5;
     }
@@ -697,6 +699,10 @@ export function executeAerialFinish(
   user.kickAnimTimer = 0.36;
   user.vel = scale(strikeDir, kind === 'header' ? 6.8 : 2.4);
 
+  if (state.ball.passTargetId) {
+    const crosser = state.players.find(p => p.id === state.ball.lastTouchId && p.team === user.team && p.id !== user.id);
+    if (crosser) state.lastCompletedPass = { passerId: crosser.id, receiverId: user.id };
+  }
   state.ball.ownerId = null;
   state.ball.lastTouchId = user.id;
   state.ball.lastTouchTeam = user.team;

@@ -152,6 +152,7 @@ function positionForKickoff(state: MatchState, kickoffTeam: TeamSide): void {
   state.ball.ownerId = taker ? taker.id : null;
   state.ball.lastTouchId = taker ? taker.id : null;
   state.ball.lastTouchTeam = kickoffTeam;
+  state.lastCompletedPass = undefined;
   state.ball.passTargetId = null;
   state.ball.wallBouncedSinceTouch = false;
   state.ball.pickupCooldown = 0;
@@ -277,7 +278,6 @@ export function createMatchState(
           },
     lastScorerName: null,
     lastScorerTeam: null,
-    lastPasserId: null,
     events: [],
     particles: [],
     popups: [],
@@ -735,12 +735,14 @@ export function stepMatch(state: MatchState, input: InputState, dt: number): voi
       scorer.matchGoals += 1;
       scorer.matchRating = clamp(scorer.matchRating + 1.0, 4.0, 10.0);
     }
-    if (state.lastPasserId && state.lastPasserId !== scorer?.id) {
-      const assister = state.players.find((p) => p.id === state.lastPasserId);
-      if (assister && assister.team === scoredBy) {
-        assister.matchAssists += 1;
-        assister.matchRating = clamp(assister.matchRating + 0.65, 4.0, 10.0);
-      }
+    const completedPass = state.lastCompletedPass;
+    const assister = completedPass && scorer?.team === scoredBy && completedPass.receiverId === scorer.id
+      ? state.players.find(p => p.id === completedPass.passerId && p.team === scoredBy)
+      : undefined;
+    state.lastCompletedPass = undefined;
+    if (assister) {
+      assister.matchAssists += 1;
+      assister.matchRating = clamp(assister.matchRating + 0.65, 4.0, 10.0);
     }
 
     const userScored = Boolean(scorer?.isUser && scoredBy === 'home');
@@ -793,12 +795,7 @@ export function stepMatch(state: MatchState, input: InputState, dt: number): voi
       }
     } else {
       state.lastGoalKind = 'normal';
-      if (
-        scoredBy === 'home' &&
-        scorer &&
-        !scorer.isUser &&
-        state.lastPasserId === user.id
-      ) {
+      if (assister?.isUser) {
         state.stats.userAssists += 1;
         state.userSelfishness = 0;
         state.stats.userRating = clamp(state.stats.userRating + 0.7, 4.0, 10.0);

@@ -216,6 +216,7 @@ export function updatePlayerTimersAndTackles(state: MatchState, dt: number): voi
 
       const tackleReach = p.role === 'GK' ? TACKLE_REACH + 0.45 : TACKLE_REACH;
       if (dBall <= tackleReach && (canStealFromOpp || canClaimLoose)) {
+        state.lastCompletedPass = undefined;
         if (ballOwner) {
           ballOwner.recoveryTimer = Math.max(ballOwner.recoveryTimer, p.role === 'GK' ? 0.5 : 0.36);
         }
@@ -670,6 +671,7 @@ export function updateBallPhysics(state: MatchState, dt: number): TeamSide | nul
         ball.pickupCooldown = 0.24;
         ball.passTargetId = null;
         ball.isPowerShot = false;
+        state.lastCompletedPass = undefined;
         p.kickAnimTimer = 0.2;
         state.popups.push({
           text: 'BLOCK!',
@@ -768,26 +770,23 @@ export function updateBallPhysics(state: MatchState, dt: number): TeamSide | nul
           ball.pickupCooldown = 0.3;
           ball.passTargetId = null;
           ball.isPowerShot = false;
+          state.lastCompletedPass = undefined;
           collector.recoveryTimer = 0.24;
           return null;
         }
       }
 
-      if (ball.lastTouchId) {
-        const prevTouch = state.players.find((p) => p.id === ball.lastTouchId);
-        if (prevTouch?.isUser && collector.team === prevTouch.team && !collector.isUser) {
-          if (ball.passTargetId) {
-            state.stats.userPassesCompleted += 1;
-            state.stats.userRating = clamp(state.stats.userRating + 0.06, 4.0, 10.0);
-          }
-          if (ball.wallBouncedSinceTouch) {
-            state.stats.userWallPasses += 1;
-            state.stats.userRating = clamp(state.stats.userRating + 0.14, 4.0, 10.0);
-          }
-        } else if (prevTouch?.isUser && collector.isUser && ball.wallBouncedSinceTouch) {
-          state.stats.userWallPasses += 1;
-          state.stats.userRating = clamp(state.stats.userRating + 0.15, 4.0, 10.0);
-        }
+      const prevTouch = state.players.find(p => p.id === ball.lastTouchId);
+      const passer = ball.passTargetId && prevTouch?.team === collector.team && prevTouch.id !== collector.id
+        ? prevTouch : undefined;
+      state.lastCompletedPass = passer ? { passerId: passer.id, receiverId: collector.id } : undefined;
+      if (passer?.isUser) {
+        state.stats.userPassesCompleted += 1;
+        state.stats.userRating = clamp(state.stats.userRating + 0.06, 4.0, 10.0);
+      }
+      if (prevTouch?.isUser && collector.team === prevTouch.team && ball.wallBouncedSinceTouch) {
+        state.stats.userWallPasses += 1;
+        state.stats.userRating = clamp(state.stats.userRating + (collector.isUser ? 0.15 : 0.14), 4.0, 10.0);
       }
 
       const isExpectedPass = ball.passTargetId === collector.id;

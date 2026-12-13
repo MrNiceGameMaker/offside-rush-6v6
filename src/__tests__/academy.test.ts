@@ -62,6 +62,7 @@ describe('striker academy', () => {
     expect(saved.coach?.learned).toEqual(['pass', 'bicycle']);
     expect(saved.stats.userPassesCompleted).toBe(1);
     expect(saved.lastGoalKind).toBe('bicycle');
+    expect(saved.players.find(p => p.team === 'home' && p.role === 'W')?.matchAssists).toBe(1);
   });
 
   it('coaches low stamina, a steal and the first attacking header only once', () => {
