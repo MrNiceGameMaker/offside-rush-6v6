@@ -2,7 +2,7 @@ import type { GoalFlavor, MatchState } from './types';
 
 const MOMENTS: Record<Exclude<GoalFlavor, 'normal'>, { art: string; title: string; color: string }> = {
   power: { art: 'goals/rocket.webp', title: 'ROCKET SHOT!', color: '#fb923c' },
-  header: { art: 'goals/header.webp', title: 'TOWERING HEADER!', color: '#5eead4' },
+  header: { art: 'goals/header.webp?v=2', title: 'TOWERING HEADER!', color: '#5eead4' },
   bicycle: { art: 'manga-bicycle.jpg', title: 'BICYCLE KICK!', color: '#38bdf8' },
   hattrick: { art: 'manga-hattrick.jpg', title: 'HAT-TRICK!', color: '#facc15' },
   clutch_winner: { art: 'goals/winner.webp', title: 'LAST-SECOND WINNER!', color: '#facc15' },
