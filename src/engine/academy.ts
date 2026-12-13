@@ -274,7 +274,7 @@ function shootingLesson(state: MatchState, coach: CoachState, input: InputState,
   const user = getUserPlayer(state);
   // A release anywhere inside the displayed green band counts, even before the center stop.
   if (coach.phase === 'trying' && !input.actionDown && meter.active) {
-    const timing = aerial ? aerialTiming(user) :
+    const timing = aerial ? aerialTiming(user, state.config.difficulty) :
       chargedTiming(user, state.players, ctrl.shotMeter.sweetSpotWidth, ctrl.shotMeter.power);
     if (Math.abs(meter.cursor - 0.5) <= timing.perfect) phase(coach, 'release');
   }

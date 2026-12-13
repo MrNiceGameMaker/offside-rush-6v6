@@ -1,0 +1,64 @@
+.game-options {
+  width: min(29rem, calc(100vw - 2rem));
+  max-height: calc(100dvh - 2rem);
+  overflow: auto;
+  padding: clamp(0.8rem, 3vw, 1.4rem);
+  border: 3px solid #facc15;
+  border-radius: 0.9rem;
+  background: #111a2e;
+  color: #f8fafc;
+  box-shadow: 0.45rem 0.45rem #050812;
+  font: 700 1rem 'Chakra Petch', system-ui, sans-serif;
+}
+
+.game-options::backdrop {
+  background: #050812cd;
+}
+
+.game-options-head,
+.game-options label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.7rem;
+}
+
+.game-options-head h2 {
+  margin: 0;
+  color: #facc15;
+  font: italic 1.45rem 'Russo One', system-ui, sans-serif;
+}
+
+.game-options fieldset {
+  display: grid;
+  gap: 0.55rem;
+  margin: 0.9rem 0 0;
+  padding: 0.75rem;
+  border: 1px solid #465676;
+  border-radius: 0.55rem;
+}
+
+.game-options legend,
+.game-options p {
+  color: #bdcae1;
+  font-size: 0.85rem;
+}
+
+.game-options p {
+  margin: 0;
+}
+
+.game-options select,
+.game-options input {
+  min-height: 34px;
+  accent-color: #facc15;
+}
+
+.game-options select {
+  padding: 0.25rem 0.45rem;
+  border: 1px solid #667898;
+  border-radius: 0.4rem;
+  background: #090d16;
+  color: inherit;
+  font: inherit;
+}

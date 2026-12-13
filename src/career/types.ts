@@ -1,5 +1,6 @@
 import { UserAttributeKey } from '../engine/attributes';
 import { Drill, Lesson, OpponentTier, Player, UserAttributes } from '../engine/types';
+import type { CareerReplay } from './replayAlbum';
 
 export type ClubStyle = 'short_pass' | 'direct_wall';
 
@@ -340,9 +341,31 @@ export interface SocialNetworksState {
 
 export type CareerTip = 'upgrade' | 'fans' | 'shopping' | 'sponsor' | 'squad' | 'profile' | 'matchday' | 'transfers';
 
+export type CareerCompetition = 'league' | 'cup' | 'champions' | 'international';
+
+export interface RivalMeeting {
+  season: number;
+  competition: CareerCompetition;
+  opponent: string;
+  home: number;
+  away: number;
+}
+
+export interface CareerRivalry {
+  clubId?: string;
+  clubSeason?: number;
+  meetings: number;
+  wins: number;
+  draws: number;
+  losses: number;
+  last: RivalMeeting;
+}
+
 export interface CareerState {
   academy: { learned: Lesson[]; medals: Drill[]; giftPending: boolean; tips: CareerTip[] };
   sponsorBreakthrough?: boolean;
+  rivalry?: CareerRivalry;
+  replays?: CareerReplay[];
   saveVersion: number;
   trialCompleted: boolean;
   trialSummary: string | null;

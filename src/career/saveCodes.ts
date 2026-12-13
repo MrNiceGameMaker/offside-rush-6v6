@@ -1,7 +1,9 @@
 import { USER_ATTRIBUTE_KEYS } from '../engine/attributes';
+import { MAX_REPLAY_FRAMES, REPLAY_FRAME_SIZE, REPLAY_PLAYERS } from '../engine/replayArchive';
 import { CAREER_SAVE_VERSION, migrateCareerSave } from './careerEngine';
 import { CLUBS, LEAGUE_ORDER } from './clubs';
 import type { CareerState } from './types';
+import { REPLAY_ALBUM_LIMIT } from './replayAlbum';
 
 const CODE_PREFIX = 'OR6V6-1.';
 const MAX_SAVE_BYTES = 2 * 1024 * 1024;
@@ -104,6 +106,27 @@ const lastMatchReward = shape({
   })),
   isTrial: optional(flag), isCup: optional(flag), isChampionsLeague: optional(flag), isInternational: optional(flag),
 });
+const replayClub = shape({
+  name: text, short: text, primary: text, stripe: text, shorts: text, socks: text, gkColor: text,
+  leagueId: optional(leagueId), venueName: optional(text), venueSeed: optional(count),
+});
+const replayPlayer = shape({
+  name: text, number: count, skinTone: text, hairStyle: oneOf(['spiky', 'swept', 'band', 'buzz', 'floppy']),
+  hairColor: text, bootColor: text, isUser: flag, isRival: optional(flag),
+});
+const replayFrames: Validator = value =>
+  Array.isArray(value) && value.length >= 2 && value.length <= MAX_REPLAY_FRAMES &&
+  value.every((frame, index) =>
+    Array.isArray(frame) && frame.length === REPLAY_FRAME_SIZE &&
+    frame.every(range(-2_000_000, 2_000_000)) &&
+    (index === 0 ? frame[0] === 0 : frame[0] > value[index - 1][0] && frame[0] <= 6_000) &&
+    frame[6] > 0 && frame[6] <= 400,
+  );
+const replayClip = shape({
+  id: text, season: count, competition: oneOf(['league', 'cup', 'champions', 'international']), winner: flag,
+  kind: oneOf(['goal', 'team_goal', 'bicycle', 'header']), half: range(1, 2), score: list(count, 2), scorer: text,
+  homeClub: optional(replayClub), awayClub: optional(replayClub), players: list(replayPlayer, REPLAY_PLAYERS), frames: replayFrames,
+});
 
 const careerPayload = shape({
   saveVersion: value => value === CAREER_SAVE_VERSION,
@@ -126,6 +149,14 @@ const careerPayload = shape({
   internationalTournament: optional(international),
   activeSponsor: optional(shape({ brandId: text, matchesRemaining: count, totalEarned: count })),
   activeDilemmaId: optional(text), retired: optional(flag), sponsorBreakthrough: optional(flag),
+  rivalry: optional(shape({
+    clubId: optional(clubId), clubSeason: optional(count), meetings: count, wins: count, draws: count, losses: count,
+    last: shape({
+      season: count, competition: oneOf(['league', 'cup', 'champions', 'international']),
+      opponent: text, home: count, away: count,
+    }),
+  })),
+  replays: optional(value => Array.isArray(value) && value.length <= REPLAY_ALBUM_LIMIT && value.every(replayClip)),
   poorFormStreak: optional(count), benchedNextMatch: optional(flag),
   ...Object.fromEntries(['cupTrophies', 'championsLeagueTrophies', 'internationalTrophies', 'worldCupTrophies',
     'internationalCaps', 'internationalGoals', 'leagueTitles', 'goldenBootAwards', 'poyAwards', 'ballonDorAwards',

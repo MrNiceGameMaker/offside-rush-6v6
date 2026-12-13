@@ -17,6 +17,7 @@ import {
 } from '../career/careerEngine';
 import { getClub, LEAGUE_ORDER, SHOP_ITEMS } from '../career/clubs';
 import { getCoachGoal, getCoachGoalBonus } from '../career/coachGoals';
+import { RIVAL_ART } from '../career/rivalry';
 import { TRICK_BOOTS_ID } from '../engine/constants';
 import { SHOP_CATEGORY_GROUPS } from '../career/lifestyleShop';
 import { canSignSponsor, getSponsorBrand, sponsorsAvailable, SPONSOR_BRANDS } from '../career/sponsors';
@@ -32,6 +33,7 @@ import {
 } from '../engine/attributes';
 import { BootsShowcaseCard, MangaPlayerPortrait } from './MangaPlayerPortrait';
 import { MyCribShowcase } from './MyCribShowcase';
+import { MatchdayScout } from './MatchdayScout';
 import { PurchaseRevealModal } from './PurchaseRevealModal';
 
 interface CareerHubProps {
@@ -55,6 +57,8 @@ interface CareerHubProps {
   canInstallApp?: boolean;
   onInstallApp?: () => void;
   onUpdateApp?: () => void;
+  onOpenSettings: () => void;
+  onOpenReplayAlbum: () => void;
   updateStatus?: string | null;
 }
 
@@ -75,6 +79,7 @@ function getShopRarityClass(price: number): string {
 }
 
 function getPressIllustration(postId: string): string {
+  if (postId.startsWith('rival-')) return RIVAL_ART;
   if (postId === LEGEND_FAREWELL_POST_ID) return 'story-farewell.webp';
   if (postId === 'wonderkid_callout' || postId.startsWith('sponsor_')) return 'story-debut.webp';
   if (postId.startsWith('cup_')) return 'cup-banner.jpg';
@@ -148,6 +153,8 @@ export const CareerHub: React.FC<CareerHubProps> = ({
   canInstallApp,
   onInstallApp,
   onUpdateApp,
+  onOpenSettings,
+  onOpenReplayAlbum,
   updateStatus,
 }) => {
   const [tab, setTab] = useState<HubTab>(initialTab);
@@ -209,6 +216,7 @@ export const CareerHub: React.FC<CareerHubProps> = ({
       ? getClub(career.championsLeague.opponentClubId)
       : null;
   const canKickOff = !career.pendingTransfers && Boolean(activeCupOpp || activeClOpp || nextFix);
+  const upcomingOpponent = activeCupOpp ?? activeClOpp ?? nextFix?.opponent;
   const showKickoffHint = tab === 'home' && guidedKickoff && canKickOff;
 
   const cupWonThisSeason = career.cupMatch?.championClubId === career.clubId;
@@ -304,7 +312,7 @@ export const CareerHub: React.FC<CareerHubProps> = ({
   return (
     <div className="career-shell aaa-manga-hub">
       {/* Dynamic Ambient Manga Backdrop */}
-      <img key={ambientBgSrc} src={ambientBgSrc} alt="" className="hub-ambient-bg" />
+      <img key={ambientBgSrc} src={ambientBgSrc} alt="" className="hub-ambient-bg" decoding="async" fetchPriority="low" />
       <div className="hub-ambient-vignette" />
       <div className="manga-halftone-layer" />
       <div className="manga-speedlines-layer" />
@@ -402,6 +410,7 @@ export const CareerHub: React.FC<CareerHubProps> = ({
             </button>
           )}
           {updateStatus && <span className="hero-update-status" role="status">{updateStatus}</span>}
+          <button type="button" className="ghost-btn compact-btn" onClick={onOpenSettings}>Options</button>
           <button type="button" className="ghost-btn compact-btn" onClick={onReturnTitle}>
             ⬅ Title
           </button>
@@ -671,6 +680,10 @@ export const CareerHub: React.FC<CareerHubProps> = ({
                 </>
               ) : null}
 
+              {canKickOff && upcomingOpponent && (
+                <MatchdayScout career={career} opponent={upcomingOpponent}
+                  competition={activeCupOpp ? 'cup' : activeClOpp ? 'champions' : 'league'} />
+              )}
               {showKickoffHint && (
                 <p id="career-kickoff-note" className="career-kickoff-note" ref={kickoffNoteRef} tabIndex={-1}>
                   <strong>Upgrade complete!</strong> Press Kick Off below to start your next match.
@@ -754,7 +767,7 @@ export const CareerHub: React.FC<CareerHubProps> = ({
               {rightPanel === 'cup' ? (
                 <div className="cup-bracket-card">
                   <div className="tourney-mini-banner cup-banner-strip">
-                    <img src={cupArtPath} alt="" className="tourney-mini-banner-img" />
+                    <img src={cupArtPath} alt="" className="tourney-mini-banner-img" loading="lazy" decoding="async" />
                     <div className="tourney-mini-banner-scrim" />
                     <div className="tourney-mini-banner-row">
                       <div>
@@ -986,7 +999,7 @@ export const CareerHub: React.FC<CareerHubProps> = ({
               ) : rightPanel === 'ucl' ? (
                 <div className="cup-bracket-card ucl-bracket-card">
                   <div className="tourney-mini-banner ucl-banner-strip">
-                    <img src={uclArtPath} alt="" className="tourney-mini-banner-img" />
+                    <img src={uclArtPath} alt="" className="tourney-mini-banner-img" loading="lazy" decoding="async" />
                     <div className="tourney-mini-banner-scrim" />
                     <div className="tourney-mini-banner-row">
                       <div>
@@ -1781,7 +1794,7 @@ export const CareerHub: React.FC<CareerHubProps> = ({
                         {equipped && <span className="aaa-equip-ribbon">ACTIVE ★</span>}
                         <div className="shop-item-head">
                           {item.id === TRICK_BOOTS_ID ? (
-                            <img src="./assets/trick-master.webp" className="shop-swatch" alt="" />
+                            <img src="./assets/trick-master.webp" className="shop-swatch" alt="" loading="lazy" decoding="async" />
                           ) : (
                             <span
                               aria-hidden="true"
@@ -1872,6 +1885,9 @@ export const CareerHub: React.FC<CareerHubProps> = ({
             </div>
 
             <div className="aaa-dossier-right">
+              <button type="button" className="secondary-btn" onClick={onOpenReplayAlbum}>
+                ▶ Replay Album{career.replays?.length ? ` · ${career.replays.length}` : ''}
+              </button>
               <div className="career-card">
                 <span className="eyebrow">TROPHY CABINET &amp; CAREER STATS</span>
                 <h3>🏆 {career.profile.name} — Striker Dossier</h3>

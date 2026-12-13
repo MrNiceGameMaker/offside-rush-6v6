@@ -17,8 +17,8 @@ interface CrowdLoop {
 
 interface CrowdAudio {
   output: GainNode;
-  terrace: CrowdLoop;
-  stadium: CrowdLoop;
+  terrace?: CrowdLoop;
+  stadium?: CrowdLoop;
 }
 
 async function loadCrowdClip(ctx: AudioContext, name: string): Promise<AudioBuffer> {
@@ -44,7 +44,7 @@ function startCrowdLoop(ctx: AudioContext, buffer: AudioBuffer, output: GainNode
 export class SoundEngine {
   private ctx: AudioContext | null = null;
   private crowd: CrowdAudio | null = null;
-  private crowdClips: CrowdClips | null = null;
+  private crowdClips: Partial<CrowdClips> = {};
   private loadingCrowd = false;
   private crowdRetryAfter = 0;
   private crowdSize = 0.35;
@@ -116,16 +116,18 @@ export class SoundEngine {
     this.loadingCrowd = true;
     try {
       // CC0 field recordings: Freesound 274516 (stomachache) and 829454/829455 (itmightgetloud).
-      const [terrace, stadium, goal] = await Promise.all([
-        loadCrowdClip(ctx, 'terrace'),
-        loadCrowdClip(ctx, 'stadium'),
-        loadCrowdClip(ctx, 'goal'),
-      ]);
-      this.crowdClips = { terrace, stadium, goal };
-      this.syncCrowd();
-    } catch {
-      // Give a temporary network failure time to recover before the next activation.
-      this.crowdRetryAfter = Date.now() + 15_000;
+      const priority = this.crowdSize >= 0.43 ? 'stadium' : 'terrace';
+      const other = priority === 'stadium' ? 'terrace' : 'stadium';
+      for (const name of [priority, 'goal', other] as const) {
+        if (this.scene !== 'arena' || this.muted) break;
+        if (this.crowdClips[name]) continue;
+        try {
+          this.crowdClips[name] = await loadCrowdClip(ctx, name);
+          this.syncCrowd();
+        } catch {
+          this.crowdRetryAfter = Date.now() + 15_000;
+        }
+      }
     } finally {
       this.loadingCrowd = false;
     }
@@ -141,28 +143,26 @@ export class SoundEngine {
       if (!crowd) return;
       this.crowd = null;
       crowd.output.gain.setTargetAtTime(0, ctx.currentTime, 0.075);
-      crowd.stadium.source.addEventListener('ended', () => crowd.output.disconnect(), { once: true });
-      crowd.terrace.source.stop(ctx.currentTime + 0.35);
-      crowd.stadium.source.stop(ctx.currentTime + 0.35);
+      const lastLoop = crowd.stadium ?? crowd.terrace;
+      lastLoop?.source.addEventListener('ended', () => crowd.output.disconnect(), { once: true });
+      crowd.terrace?.source.stop(ctx.currentTime + 0.35);
+      crowd.stadium?.source.stop(ctx.currentTime + 0.35);
       return;
     }
 
-    if (!this.crowdClips) {
-      void this.loadCrowd(ctx);
-      return;
-    }
+    const { terrace, stadium, goal } = this.crowdClips;
+    if (!terrace || !stadium || !goal) void this.loadCrowd(ctx);
+    if (!terrace && !stadium) return;
 
     if (!this.crowd) {
       const output = ctx.createGain();
       output.gain.value = 0;
       output.connect(ctx.destination);
-      this.crowd = {
-        output,
-        terrace: startCrowdLoop(ctx, this.crowdClips.terrace, output),
-        stadium: startCrowdLoop(ctx, this.crowdClips.stadium, output),
-      };
+      this.crowd = { output };
       output.gain.setTargetAtTime(1, ctx.currentTime, 0.16);
     }
+    if (terrace && !this.crowd.terrace) this.crowd.terrace = startCrowdLoop(ctx, terrace, this.crowd.output);
+    if (stadium && !this.crowd.stadium) this.crowd.stadium = startCrowdLoop(ctx, stadium, this.crowd.output);
     this.updateCrowdMix();
   }
 
@@ -173,7 +173,8 @@ export class SoundEngine {
       Math.max(0, Math.abs(ball.y) - PENALTY_AREA_WIDTH / 2),
     );
     this.crowdPressure = playing ? clamp(1 - distanceToBox / 14, 0, 1) : 0;
-    if (!this.crowd) {
+    if (!this.crowd || (!this.loadingCrowd && Date.now() >= this.crowdRetryAfter &&
+      (!this.crowdClips.terrace || !this.crowdClips.stadium || !this.crowdClips.goal))) {
       this.syncCrowd();
       return;
     }
@@ -185,12 +186,12 @@ export class SoundEngine {
     const now = this.ctx.currentTime;
     const terrace = (0.24 - 0.10 * this.crowdSize) * (1 + 0.42 * this.crowdPressure);
     const stadium = (0.02 + 0.42 * this.crowdSize ** 1.45) * (1 + 0.72 * this.crowdPressure);
-    this.crowd.terrace.level.gain.setTargetAtTime(terrace, now, 0.24);
-    this.crowd.stadium.level.gain.setTargetAtTime(stadium, now, 0.24);
+    this.crowd.terrace?.level.gain.setTargetAtTime(terrace, now, 0.24);
+    this.crowd.stadium?.level.gain.setTargetAtTime(stadium, now, 0.24);
   }
 
   private cheerForGoal(): void {
-    if (!this.crowd || !this.crowdClips || !this.ctx || this.scene !== 'arena' || this.muted) return;
+    if (!this.crowd || !this.crowdClips.goal || !this.ctx || this.scene !== 'arena' || this.muted) return;
     const reaction = this.ctx.createBufferSource();
     const level = this.ctx.createGain();
     reaction.buffer = this.crowdClips.goal;

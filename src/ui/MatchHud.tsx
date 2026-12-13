@@ -56,6 +56,9 @@ interface MatchHudProps {
   onTogglePause?: () => void;
   onToggleFullscreen?: () => void;
   onExitTraining?: () => void;
+  onOpenSettings?: () => void;
+  opponentPlan?: { label: string; advice: string };
+  rivalName?: string;
   benchSpeed?: 1 | 3;
   onToggleBenchSpeed?: () => void;
   onSkipToFulltime?: () => void;
@@ -81,6 +84,9 @@ export const MatchHud: React.FC<MatchHudProps> = ({
   onTogglePause,
   onToggleFullscreen,
   onExitTraining,
+  onOpenSettings,
+  opponentPlan,
+  rivalName,
   benchSpeed = 3,
   onToggleBenchSpeed,
   onSkipToFulltime,
@@ -212,6 +218,7 @@ export const MatchHud: React.FC<MatchHudProps> = ({
                 </button>
               )}
               <div style={{ display: 'flex', gap: 8, justifyContent: 'center', flexWrap: 'wrap' }}>
+                {onOpenSettings && <button type="button" className="secondary-btn compact-btn" onClick={onOpenSettings}>Options</button>}
                 <button type="button" className="secondary-btn compact-btn" onClick={onToggleMute}>
                   {muted ? '🔇 Unmute SFX' : '🔊 Sound ON'}
                 </button>
@@ -254,6 +261,8 @@ export const MatchHud: React.FC<MatchHudProps> = ({
 
       {hud.phase === 'countdown' && (
         <div className="countdown-overlay">
+          {rivalName && <strong className="countdown-rival">Rival Match · {rivalName} #9</strong>}
+          {opponentPlan && <span className="countdown-tactic">{opponentPlan.label} · {opponentPlan.advice}</span>}
           {hud.venueName && <div className="match-venue">{hud.venueName}</div>}
           <div className="countdown-number" key={Math.ceil(hud.phaseTimer)}>{Math.max(1, Math.ceil(hud.phaseTimer))}</div>
           <div className="countdown-attack-banner">

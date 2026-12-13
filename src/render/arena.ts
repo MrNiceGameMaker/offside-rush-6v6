@@ -138,7 +138,7 @@ function flag(
   ctx.restore();
 }
 
-function drawStands(ctx: CanvasRenderingContext2D, p: Projection, state: MatchState, venue: Venue) {
+function drawStands(ctx: CanvasRenderingContext2D, p: Projection, state: MatchState, venue: Venue, lite: boolean) {
   const { ppm: u, width, height } = p;
   const time = state.simTimeMs * 0.003;
   const far = project(p, 0, -HALF_WIDTH);
@@ -152,7 +152,7 @@ function drawStands(ctx: CanvasRenderingContext2D, p: Projection, state: MatchSt
 
   // The far stand and end sections share one illustrated terrace. Mirror
   // adjacent blocks so their aisles meet without a hard vertical seam.
-  const crowd = getGrandstand();
+  const crowd = lite ? undefined : getGrandstand();
   const blockW = u * (venue.tier === 0 ? 59 : 50);
   const blockH = blockW / 3;
   const offset = p.cx - p.camX * u * 0.77 - blockW * 0.5;
@@ -202,7 +202,7 @@ function drawStands(ctx: CanvasRenderingContext2D, p: Projection, state: MatchSt
       ctx.fillRect(x - u * 2.7, roofY - 0.6 * u, u * 5.4, 0.12 * u);
     }
   }
-  const interval = venue.tier === 0 ? 14 : 9;
+  const interval = lite ? 26 : venue.tier === 0 ? 14 : 9;
   for (let i = -35; i < 37; i += interval) {
     const x = far.x + i * u * far.scale;
     if (x < -3 * u || x > width + 3 * u) continue;
@@ -224,7 +224,7 @@ function drawStands(ctx: CanvasRenderingContext2D, p: Projection, state: MatchSt
     }
   }
   // Small camera glints punctuate the darker stands, never on the turf.
-  for (let i = 0; i < 24 + venue.tier * 12; i++) {
+  for (let i = 0; i < (lite ? 0 : 24 + venue.tier * 12); i++) {
     const light = Math.max(0, Math.sin(time * 0.77 + i * 17.11)) ** 18;
     if (light < 0.1) continue;
     const x = far.x + Math.sin(91.2 * i) * 45 * u;
@@ -627,10 +627,11 @@ export function drawArena(
   p: Projection,
   state: MatchState,
   crowdSize?: number,
+  lite = false,
 ) {
   const venue = venueFor(state, crowdSize);
   ctx.save();
-  drawStands(ctx, p, state, venue);
+  drawStands(ctx, p, state, venue, lite);
   paintPitch(ctx, p, venue);
   drawBoards(ctx, p, venue, state.simTimeMs);
   const scored =

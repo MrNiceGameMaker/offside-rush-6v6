@@ -9,6 +9,7 @@ interface TitleScreenProps {
   careerLabel: string | null;
   onCareer: () => void;
   onImportSave: () => void;
+  onOpenSettings: () => void;
   musicMuted: boolean;
   onToggleMusic: () => void;
   canInstallApp?: boolean;
@@ -22,6 +23,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   careerLabel,
   onCareer,
   onImportSave,
+  onOpenSettings,
   musicMuted,
   onToggleMusic,
   canInstallApp,
@@ -78,6 +80,9 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
         <div className="hero-utility-row">
           <button type="button" className="secondary-btn compact-btn" onClick={onImportSave}>
             Import Save Code
+          </button>
+          <button type="button" className="ghost-btn compact-btn" onClick={onOpenSettings}>
+            Options
           </button>
           <button
             type="button"
@@ -155,6 +160,7 @@ interface FulltimeScreenProps {
   playerProfile?: PlayerProfile;
   lastMatchReward?: LastMatchReward | null;
   careerContinue: () => void;
+  onOpenReplayAlbum?: () => void;
   careerRewardLine?: string | null;
 }
 
@@ -168,6 +174,7 @@ export const FulltimeScreen: React.FC<FulltimeScreenProps> = ({
   playerProfile,
   lastMatchReward,
   careerContinue,
+  onOpenReplayAlbum,
   careerRewardLine,
 }) => {
   const [ftTab, setFtTab] = useState<'summary' | 'players'>('summary');
@@ -671,6 +678,7 @@ export const FulltimeScreen: React.FC<FulltimeScreenProps> = ({
             )}
           </div>
 
+          {onOpenReplayAlbum && <button type="button" className="secondary-btn compact-btn" onClick={onOpenReplayAlbum}>▶ Replay Album</button>}
           <button type="button" className="manga-cta-btn ft-continue-btn" onClick={careerContinue}>
             ⚡ CONTINUE CAREER →
           </button>

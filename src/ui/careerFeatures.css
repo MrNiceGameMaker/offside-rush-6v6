@@ -1,0 +1,138 @@
+.scout-plan {
+  margin: 0.7rem 0;
+  padding: 0.6rem 0.8rem;
+  border-inline-start: 4px solid #38bdf8;
+  border-radius: 0.45rem;
+  background: #102738;
+  color: #d7ebf8;
+}
+
+.scout-plan strong {
+  color: #7dd3fc;
+}
+
+.scout-plan p,
+.rival-match-copy p {
+  margin: 0.3rem 0 0;
+}
+
+.rival-match-card {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  min-height: 9rem;
+  display: flex;
+  align-items: center;
+  margin: 0.65rem 0 0.9rem;
+  border: 3px solid #fbbf24;
+  border-radius: 0.55rem;
+  background: #0b1526;
+  box-shadow: 0.22rem 0.27rem #050812;
+}
+
+.rival-match-card img,
+.rival-match-card::after {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: -1;
+}
+
+.rival-match-card img {
+  object-fit: cover;
+  object-position: 70% 35%;
+}
+
+.rival-match-card::after {
+  content: '';
+  background: linear-gradient(90deg, #091322 4%, #091322ec 27%, #09132230 77%);
+}
+
+.rival-match-copy {
+  max-width: 67%;
+  padding: 0.8rem 1rem;
+  color: #f8fafc;
+  font-weight: 700;
+}
+
+.rival-match-copy small,
+.countdown-rival {
+  color: #facc15;
+  text-transform: uppercase;
+}
+
+.rival-match-copy h3 {
+  margin: 0.1rem 0;
+  color: #fff4bb;
+  text-shadow: 2px 2px #080d16;
+  font: italic clamp(1.2rem, 3vw, 1.8rem) 'Russo One', system-ui, sans-serif;
+}
+
+.countdown-tactic,
+.countdown-rival {
+  max-width: min(28rem, 85vw);
+  padding: 0.3rem 0.65rem;
+  border-radius: 0.35rem;
+  background: #0b1428f5;
+  font-size: clamp(0.68rem, 2.2vw, 0.95rem);
+  text-align: center;
+}
+
+.game-options.replay-album {
+  width: min(48rem, calc(100vw - 2rem));
+}
+
+.replay-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  gap: 0.65rem;
+  margin-top: 0.9rem;
+}
+
+.replay-card {
+  display: grid;
+  gap: 0.35rem;
+  padding: 0.7rem;
+  border: 1px solid #396081;
+  border-radius: 0.55rem;
+  background: linear-gradient(145deg, #1d304e, #0b1326);
+}
+
+.replay-card h3 {
+  margin: 0;
+  color: #facc15;
+  font-size: 1.06rem;
+}
+
+.replay-controls,
+.replay-clip-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.replay-clip-head {
+  margin: 0.7rem 0;
+  justify-content: space-between;
+}
+
+.replay-player canvas {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  max-height: 63dvh;
+  border: 2px solid #38bdf8;
+  border-radius: 0.55rem;
+  background: #071425;
+}
+
+.replay-player .replay-controls {
+  margin-top: 0.65rem;
+  justify-content: center;
+}
+
+.replay-empty {
+  padding: 0.8rem 0 0.2rem;
+}

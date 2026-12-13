@@ -1,10 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ControlState, Vec2 } from '../engine/types';
+import { JOYSTICK_TRAVEL, type GameSettings } from '../gameSettings';
 
 export type TouchAction = 'press' | 'release' | 'cancel';
 
 interface MobileControlsProps {
   rotated90: boolean;
+  moveSide: GameSettings['moveSide'];
+  sensitivity: GameSettings['sensitivity'];
   actionLabel: ControlState['actionLabel'];
   isShooting: boolean;
   coachingHold?: boolean;
@@ -20,7 +23,6 @@ interface JoystickPointer {
   runDirection: Vec2 | null;
 }
 
-const JOYSTICK_RADIUS = 48;
 const NEUTRAL_MOVE: Vec2 = { x: 0, y: 0 };
 
 function gamePoint(x: number, y: number, rotated90: boolean): Vec2 {
@@ -38,6 +40,8 @@ function capturePointer(event: React.PointerEvent<HTMLElement>): void {
 
 export const MobileControls: React.FC<MobileControlsProps> = ({
   rotated90,
+  moveSide,
+  sensitivity,
   actionLabel,
   isShooting,
   coachingHold,
@@ -51,6 +55,7 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
   const lastLift = useRef<{ time: number; position: Vec2; direction: Vec2 } | null>(null);
   const [stick, setStick] = useState<{ origin: Vec2; direction: Vec2 } | null>(null);
   const [actionPressed, setActionPressed] = useState(false);
+  const travel = JOYSTICK_TRAVEL[sensitivity];
 
   useEffect(() => {
     const resetInput = () => {
@@ -93,8 +98,8 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
     }
 
     const origin = {
-      x: touch.x - direction.x * JOYSTICK_RADIUS,
-      y: touch.y - direction.y * JOYSTICK_RADIUS,
+      x: touch.x - direction.x * travel,
+      y: touch.y - direction.y * travel,
     };
     const rect = event.currentTarget.getBoundingClientRect();
     const zoneOrigin = gamePoint(rotated90 ? rect.right : rect.left, rect.top, rotated90);
@@ -114,7 +119,7 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
     const touch = gamePoint(event.clientX, event.clientY, rotated90);
     const dx = touch.x - pointer.origin.x;
     const dy = touch.y - pointer.origin.y;
-    const radius = Math.max(JOYSTICK_RADIUS, Math.hypot(dx, dy));
+    const radius = Math.max(travel, Math.hypot(dx, dy));
     const direction = { x: dx / radius, y: dy / radius };
 
     if (Math.hypot(direction.x, direction.y) >= 0.35) pointer.runDirection = direction;
@@ -143,7 +148,6 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
     actionPointer.current = event.pointerId;
     setActionPressed(true);
     onActionChange('press');
-    navigator.vibrate?.(10);
   };
 
   const handleActionEnd = (event: React.PointerEvent<HTMLButtonElement>) => {
@@ -159,7 +163,7 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
   const ringOffset = ringCircumference * (1 - Math.min(1, Math.max(0, shotPower)));
 
   return (
-    <div className="mobile-controls">
+    <div className={`mobile-controls ${moveSide === 'right' ? 'move-on-right' : ''}`}>
       <div
         className="joystick-touch-zone"
         onPointerDown={handleMoveDown}

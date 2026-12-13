@@ -18,9 +18,10 @@ import {
   TACKLE_DURATION,
 } from './constants';
 import { clamp, dist, dot, length, normalize, rotate, scale, sub } from './math';
+import { MATCH_DIFFICULTIES } from './difficulty';
 import { computeShotWindow, findPassTarget } from './targeting';
 import { executeFakeShot } from './tricks';
-import { ControlState, InputState, MatchState, Player, Vec2 } from './types';
+import { ControlState, InputState, MatchDifficulty, MatchState, Player, Vec2 } from './types';
 
 export function createInitialControlState(): ControlState {
   return {
@@ -198,10 +199,11 @@ export function executeThroughBall(
   passer: Player,
   runner: Player,
   spacePoint: Vec2,
+  kind: 'through_ball' | 'wall_pass' = 'through_ball',
 ): void {
   const dir = normalize(sub(spacePoint, passer.pos));
   const d = dist(passer.pos, spacePoint);
-  const lofted = d > 17;
+  const lofted = kind === 'through_ball' && d > 17;
   const speed = clamp(14.5 + d * 0.55, 19.0, 32.0);
 
   state.ball.ownerId = null;
@@ -219,7 +221,7 @@ export function executeThroughBall(
   passer.kickAnimTimer = 0.3;
 
   state.popups.push({
-    text: 'THROUGH!',
+    text: kind === 'wall_pass' ? 'OFF THE WALL!' : 'THROUGH!',
     x: passer.pos.x,
     y: passer.pos.y,
     z: 2.2,
@@ -234,7 +236,7 @@ export function executeThroughBall(
     actorId: passer.id,
     targetId: runner.id,
     team: passer.team,
-    text: 'through_ball',
+    text: kind,
     time: state.simTimeMs,
   });
 }
@@ -402,8 +404,9 @@ export function chargedTiming(shooter: Player, players: Player[], sweetSpotWidth
   return { pressure, clampedPower, isOverpoweredUnderPressure, perfect, good };
 }
 
-export function aerialTiming(player: Player) {
-  const perfect = player.userAttrs ? 0.11 + (player.userAttrs.finishing / 20) * 0.08 : 0.14;
+export function aerialTiming(player: Player, difficulty: MatchDifficulty = 'standard') {
+  const base = player.userAttrs ? 0.11 + (player.userAttrs.finishing / 20) * 0.08 : 0.14;
+  const perfect = base * MATCH_DIFFICULTIES[difficulty].shotWindow;
   return { perfect, good: perfect + 0.14 };
 }
 
@@ -817,6 +820,7 @@ export function updateControls(
 
   const pressedThisTick = input.actionDown && !ctrl.prevActionDown;
   const releasedThisTick = !input.actionDown && ctrl.prevActionDown;
+  const timingProfile = MATCH_DIFFICULTIES[state.config.difficulty ?? 'standard'];
 
   // 0. Active Slow-Motion Aerial QTE (Diving Header / Overhead Bicycle Kick aiming & timing bar!)
   if (ctrl.aerialQte.active) {
@@ -835,7 +839,7 @@ export function updateControls(
     }
 
     // Advance timing bar cursor
-    qte.cursor += qte.cursorDir * 1.45 * realDt;
+    qte.cursor += qte.cursorDir * 1.45 * timingProfile.meterSpeed * realDt;
     if (qte.cursor >= 1) {
       qte.cursor = 1;
       qte.cursorDir = -1;
@@ -850,7 +854,7 @@ export function updateControls(
       const toGoal = normalize({ x: attackSign * HALF_LENGTH - user.pos.x, y: -user.pos.y });
       const aimedDir = normalize(rotate(toGoal, qte.aimAngleOffset));
       const err = Math.abs(qte.cursor - 0.5);
-      const timing = aerialTiming(user);
+      const timing = aerialTiming(user, state.config.difficulty);
       const quality: 'perfect' | 'good' | 'wide' =
         err <= timing.perfect ? 'perfect' : err <= timing.good ? 'good' : 'wide';
       const kind = qte.kind;
@@ -945,8 +949,8 @@ export function updateControls(
       ctrl.aerialQte = {
         active: true,
         kind: aerialOption,
-        timer: 1.45,
-        maxDuration: 1.45,
+        timer: 1.45 / timingProfile.meterSpeed,
+        maxDuration: 1.45 / timingProfile.meterSpeed,
         cursor: 0.08,
         cursorDir: 1,
         aimAngleOffset: 0,
@@ -999,7 +1003,7 @@ export function updateControls(
       state.config.userUpgrades?.finishing ?? 0,
     );
     ctrl.shotMeter.difficulty = difficulty;
-    ctrl.shotMeter.sweetSpotWidth = sweetSpotWidth;
+    ctrl.shotMeter.sweetSpotWidth = sweetSpotWidth * timingProfile.shotWindow;
 
     if (ctrl.holdElapsedMs >= state.config.passHoldThresholdMs) {
       ctrl.shotMeter.active = true;
@@ -1007,7 +1011,7 @@ export function updateControls(
       ctrl.shotMeter.power = clamp(chargeMs / 520, 0.12, 1);
 
       // Oscillate cursor smoothly across [0..1]
-      const meterSpeed = 1.45 + difficulty * 0.35; // cycles/sec half-sweep
+      const meterSpeed = (1.45 + difficulty * 0.35) * timingProfile.meterSpeed;
       ctrl.shotMeter.cursor += ctrl.shotMeter.cursorDir * meterSpeed * (dtMs / 1000);
       if (ctrl.shotMeter.cursor >= 1) {
         ctrl.shotMeter.cursor = 1;
@@ -1054,7 +1058,7 @@ export function updateControls(
           releaseDir,
           ctrl.shotMeter.cursor,
           ctrl.shotMeter.sweetSpotCenter,
-          sweetSpotWidth,
+          sweetSpotWidth * timingProfile.shotWindow,
           ctrl.shotMeter.power,
         );
       }

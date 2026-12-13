@@ -14,7 +14,7 @@ function timingMeter(
   const { shotMeter: meter, aerialQte: qte } = state.controls;
   const user = getUserPlayer(state);
   const timing = qte.active
-    ? aerialTiming(user)
+    ? aerialTiming(user, state.config.difficulty)
     : chargedTiming(user, state.players, meter.sweetSpotWidth, meter.power);
   const center = qte.active ? 0.5 : meter.sweetSpotCenter;
   const cursor = qte.active ? qte.cursor : meter.cursor;

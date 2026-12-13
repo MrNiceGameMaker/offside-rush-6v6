@@ -175,9 +175,13 @@ function drawGround(
       INK,
       0.1,
     );
-  } else if (!replay && owner) {
+  } else if (!replay && (owner || pl.isRival)) {
     ctx.strokeStyle = '#fff';
     ctx.lineWidth = 0.11;
+    if (pl.isRival) {
+      ctx.strokeStyle = '#ff5b5b';
+      ctx.lineWidth = 0.16;
+    }
     ctx.beginPath();
     ctx.ellipse(0, 0, 1.08, 0.65, 0, 0.16, Math.PI - 0.16);
     ctx.stroke();
@@ -619,12 +623,13 @@ export function renderMatch(
   liveState: MatchState,
   replayFrame?: GoalReplayFrame,
   crowdSize?: number,
+  lite = false,
 ): void {
   if (width <= 0 || height <= 0) return;
   const state = replayFrame ? { ...liveState, ...replayFrame } : liveState;
   const replay = !!replayFrame;
   const proj = createProjection(width, height, state, replay);
-  drawArena(ctx, proj, state, crowdSize);
+  drawArena(ctx, proj, state, crowdSize, lite);
   if (state.speedLinesTimer > 0) drawMangaSpeedLines(ctx, proj, state);
   if (!replay) {
     drawTrainingMarkers(ctx, proj, state);
@@ -634,7 +639,7 @@ export function renderMatch(
   const players = state.players.slice().sort((a, b) => a.pos.y - b.pos.y);
   for (const pl of players) drawGround(ctx, proj, pl, state, replay);
   for (const pl of players) drawPlayerEntity(ctx, proj, pl, state, replay);
-  drawParticles(ctx, proj, state.particles);
+  drawParticles(ctx, proj, lite ? state.particles.slice(0, 12) : state.particles);
   drawNearRail(ctx, proj);
   if (!replay) drawMarkers(ctx, proj, state);
   drawComicPopups(ctx, proj, state);

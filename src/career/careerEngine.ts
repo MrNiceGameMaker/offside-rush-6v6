@@ -1,4 +1,5 @@
 import { TRICK_BOOTS, TRICK_BOOTS_ID } from '../engine/constants';
+import { recordRivalMeeting } from './rivalry';
 import {
   createRookieUserAttributes,
   getAgeAttributeCap,
@@ -1391,6 +1392,7 @@ export function completeLeagueMatch(career: CareerState, stats: MatchStats): Car
     newPosts.unshift(createFirstPressQuestion(next, round));
   }
   next.feed = [...newPosts, ...next.feed].slice(0, 24);
+  recordRivalMeeting(next, career, opponent, 'league', round, stats);
   next.lastClosedRoundKey = roundKey;
   next.lastMatchReward = {
     round,
@@ -1978,6 +1980,7 @@ export function completeCupMatch(career: CareerState, stats: MatchStats): Career
         };
 
   next.feed = [cupPost, ...next.feed].slice(0, 24);
+  recordRivalMeeting(next, career, opp, 'cup', career.currentRound, stats);
   next.lastMatchReward = {
     round: next.currentRound,
     opponentName: `${opp.name} (${wonTrophy ? 'CUP FINAL 🏆' : 'Arena Cup'})`,
@@ -2358,6 +2361,7 @@ export function completeChampionsLeagueMatch(career: CareerState, stats: MatchSt
         season: next.season,
       };
   next.feed = [clPost, ...next.feed].slice(0, 24);
+  recordRivalMeeting(next, career, opp, 'champions', career.currentRound, stats);
 
   next.lastMatchReward = {
     round: next.currentRound,
@@ -2685,6 +2689,7 @@ export function completeInternationalMatch(career: CareerState, stats: MatchStat
         season: next.season,
       };
   next.feed = [intlPost, ...next.feed].slice(0, 24);
+  recordRivalMeeting(next, career, opp, 'international', career.currentRound, stats);
 
   next.lastMatchReward = {
     round: 0,

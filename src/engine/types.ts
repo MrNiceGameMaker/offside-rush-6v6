@@ -1,3 +1,5 @@
+import type { ReplayRecording } from './replayArchive';
+
 export type TeamSide = 'home' | 'away';
 
 export type PlayerRole = 'GK' | 'LD' | 'RD' | 'CM' | 'W' | 'ST';
@@ -33,6 +35,8 @@ export interface UserAttributes {
 }
 
 export type MatchMode = 'trial' | 'full';
+export type MatchDifficulty = 'rookie' | 'standard' | 'elite';
+export type OpponentPlan = 'high_press' | 'counter_attack' | 'wall_play';
 
 export type TrickType = 'none' | 'burst' | 'feint' | 'roulette' | 'croqueta' | 'fake_shot';
 
@@ -132,6 +136,7 @@ export interface Player {
   number: number;
   name: string;
   isUser: boolean;
+  isRival?: boolean;
   pos: Vec2;
   vel: Vec2;
   facing: Vec2;
@@ -427,6 +432,9 @@ export interface MatchUserUpgrades {
 
 export interface MatchConfig {
   mode: MatchMode;
+  difficulty?: MatchDifficulty;
+  opponentPlan?: OpponentPlan;
+  awayRival?: MatchUserProfileOverride & { attrs: PlayerAttributes };
   userTier: OpponentTier;
   homeTier: OpponentTier;
   opponentTier: OpponentTier;
@@ -466,6 +474,7 @@ export interface TrialPromptState {
 
 export interface MatchState {
   coach?: CoachState;
+  recordedReplays?: ReplayRecording[];
   config: MatchConfig;
   phase: MatchPhase;
   half: 1 | 2;

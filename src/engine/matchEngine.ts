@@ -46,24 +46,25 @@ function createTeamPlayers(
 
   return FORMATION_6V6.map((slot, index) => {
     const isUser = team === 'home' && Boolean(slot.isUser);
+    const rival = team === 'away' && slot.role === 'ST' ? config.awayRival : undefined;
     const userAttrs = isUser ? config.userAttrs : undefined;
     const attrs = isUser
       ? (userAttrs
           ? userAttrsToBotView(userAttrs)
           : attributesFromLegacyTier(config.userTier, slot.role, 777 + index))
-      : (rosterOverride?.[index] ??
+      : (rival?.attrs ?? rosterOverride?.[index] ??
           attributesFromLegacyTier(teamTier, slot.role, (team === 'home' ? 100 : 500) + teamTier * 31 + index));
     const ovr = userAttrs ? getUserOverallRating(userAttrs) : getOverallRating(attrs);
 
     const baseSpeed = team === 'home' ? slot.homeSpeed : slot.awaySpeed;
-    const useDirectAttrs = isUser ? Boolean(userAttrs) : Boolean(rosterOverride);
+    const useDirectAttrs = isUser ? Boolean(userAttrs) : Boolean(rival || rosterOverride);
     const accelBonus = isUser && config.userUpgrades ? 1 + config.userUpgrades.acceleration * 0.028 : 1;
     const scaledSpeed = useDirectAttrs
       ? baseSpeed * (slot.role === 'GK' ? attrGkSkill(attrs) : attrSpeedMult(attrs.pace))
       : isUser
         ? baseSpeed * userProfile.speedMult * accelBonus
         : baseSpeed * (slot.role === 'GK' ? teamTierProfile.gkSkill : teamTierProfile.speedMult);
-    const uProf = isUser ? config.userProfile : undefined;
+    const uProf = isUser ? config.userProfile : rival;
     return {
       id: `${team}-${index}`,
       team,
@@ -75,6 +76,7 @@ function createTeamPlayers(
       number: uProf ? uProf.number : slot.number,
       name: uProf ? uProf.name : (rosterNames?.[index] ?? (team === 'home' ? slot.homeName : slot.awayName)),
       isUser,
+      isRival: rival ? true : undefined,
       pos: { x: slot.anchor.x * dir, y: slot.anchor.y * dir },
       vel: { x: 0, y: 0 },
       facing: { x: dir, y: 0 },
@@ -840,6 +842,7 @@ export function stepMatch(state: MatchState, input: InputState, dt: number): voi
     state.events.push({
       type: 'goal',
       actorId: scorer?.id,
+      targetId: assister?.id,
       team: scoredBy,
       text: `${state.lastScorerName} scores!`,
       time: state.simTimeMs,

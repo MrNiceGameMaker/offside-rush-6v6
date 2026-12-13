@@ -7,8 +7,10 @@ import {
   HALF_WIDTH,
   TACKLE_COOLDOWN,
   TACKLE_DURATION,
+  WALL_RESTITUTION,
 } from './constants';
 import { executeChargedShot, executePass, executeThroughBall } from './controls';
+import { awayDifficultyProfile } from './difficulty';
 import { clamp, dist, dot, length, normalize, pointToSegmentDist, rotate, scale, sub } from './math';
 import { applyActiveTrickMovement, movePlayerTowardVelocity } from './physics';
 import { executeBotTrick } from './tricks';
@@ -315,6 +317,10 @@ function getTeamStyle(state: MatchState, team: TeamSide): 'short_pass' | 'direct
   return club?.style ?? 'balanced';
 }
 
+function getPlan(state: MatchState, team: TeamSide) {
+  return team === 'away' ? state.config.opponentPlan : undefined;
+}
+
 function chooseBestPassTarget(
   state: MatchState,
   carrier: Player,
@@ -473,9 +479,10 @@ function findHighLineThroughBall(
   const avgDefSpeed = sumDefSpeed / oppDefs.length;
   const spaceBehind = (oppGoalX - deepestDefX) * dir;
   const style = getTeamStyle(state, passer.team);
+  const counter = getPlan(state, passer.team) === 'counter_attack';
 
   // Direct-Wall clubs aggressively launch balls into space behind the defense (even with 9.5m gap!)
-  const minSpaceBehind = style === 'direct_wall' ? 9.5 : 12.5;
+  const minSpaceBehind = counter ? 8 : style === 'direct_wall' ? 9.5 : 12.5;
   if (spaceBehind < minSpaceBehind) return null;
 
   let bestRunner: Player | null = null;
@@ -483,7 +490,7 @@ function findHighLineThroughBall(
   for (const mate of state.players) {
     if (mate.team !== passer.team || mate.id === passer.id || mate.role === 'GK') continue;
     // Direct-Wall clubs send runners even with neutral pace; Short-Pass requires a clear pace edge
-    const minPaceEdge = style === 'direct_wall' ? -0.15 : 0.35;
+    const minPaceEdge = counter ? -0.65 : style === 'direct_wall' ? -0.15 : 0.35;
     if (mate.maxSpeed < avgDefSpeed + minPaceEdge) continue;
     // Runner should be near/ahead of midfield and ahead of passer, ready to burst in behind
     const forwardGain = (mate.pos.x - passer.pos.x) * dir;
@@ -783,6 +790,7 @@ function updateOutfieldCarrierAI(
 
     // 5. Standard pass under pressure or forward progression — shaped by club style (Short Pass vs Direct Wall)!
     const style = getTeamStyle(state, bot.team);
+    const plan = getPlan(state, bot.team);
     const rawDecisionCd =
       bot.team === 'home' && state.config.homeRosterAttrs
         ? attrDecisionCooldown(bot.attrs.vision, bot.attrs.composure)
@@ -793,9 +801,9 @@ function updateOutfieldCarrierAI(
 
     // Direct-Wall clubs use angled board bank-passes along the side walls to bypass blockers!
     if (
-      style === 'direct_wall' &&
-      nearestOpp < 4.5 &&
-      Math.abs(bot.pos.y) > 9.5 &&
+      (plan === 'wall_play' || (!plan && style === 'direct_wall')) &&
+      nearestOpp < (plan === 'wall_play' ? 7 : 4.5) &&
+      Math.abs(bot.pos.y) > (plan === 'wall_play' ? 7.5 : 9.5) &&
       bot.pos.x * dir > -14 &&
       bot.pos.x * dir < 18
     ) {
@@ -808,9 +816,13 @@ function updateOutfieldCarrierAI(
           Math.sign(m.pos.y) === Math.sign(bot.pos.y),
       );
       if (runnerAhead) {
-        const wallY = Math.sign(bot.pos.y) * (HALF_WIDTH - 0.35);
-        const bankPoint: Vec2 = { x: (bot.pos.x + runnerAhead.pos.x) * 0.52, y: wallY };
-        executeThroughBall(state, bot, runnerAhead, bankPoint);
+        const side = Math.sign(bot.pos.y);
+        const wallY = side * (HALF_WIDTH - state.ball.radius);
+        const distanceOut = Math.abs(wallY - bot.pos.y);
+        const distanceBack = Math.abs(wallY - runnerAhead.pos.y);
+        const fraction = distanceOut / Math.max(0.1, distanceOut + distanceBack / WALL_RESTITUTION);
+        const bankPoint = { x: bot.pos.x + (runnerAhead.pos.x + dir - bot.pos.x) * fraction, y: wallY + side * 0.12 };
+        executeThroughBall(state, bot, runnerAhead, bankPoint, 'wall_pass');
         bot.aiDecisionTimer = decisionCd + 0.12;
         return;
       }
@@ -823,7 +835,7 @@ function updateOutfieldCarrierAI(
       const pressThreshold =
         style === 'short_pass' ? 5.8 : tierProfile.tier >= 4 || bot.attrs.vision >= 13 ? 5.2 : 4.2;
       const progressThreshold =
-        style === 'short_pass' ? 2.6 : tierProfile.tier >= 4 || bot.attrs.vision >= 13 ? 4.2 : 6.0;
+        plan === 'counter_attack' ? 1.8 : style === 'short_pass' ? 2.6 : tierProfile.tier >= 4 || bot.attrs.vision >= 13 ? 4.2 : 6.0;
       const wideOpenTrigger =
         (style === 'short_pass' || tierProfile.tier >= 4 || bot.attrs.vision >= 13) &&
         mateSpace > 4.6 &&
@@ -1013,6 +1025,9 @@ function updateOutfieldOffBallAI(
   }
 
   const isDefending = activePossessionTeam !== null && activePossessionTeam !== bot.team;
+  const plan = getPlan(state, bot.team);
+  const deepBlock = plan === 'counter_attack';
+  const highPress = plan === 'high_press';
 
   // 2. DEFENDING
   if (isDefending) {
@@ -1020,12 +1035,13 @@ function updateOutfieldOffBallAI(
       const distToCarrier = dist(bot.pos, ballOwner.pos);
       const botIsGoalSide = (ownGoalX - bot.pos.x) * (-dir) < (ownGoalX - ballOwner.pos.x) * (-dir) + 1.2;
 
-      if (role.isPrimaryPresser) {
+      if (role.isPrimaryPresser && (!deepBlock || ballOwner.pos.x * (-dir) > 5 || distToCarrier < 4)) {
         engageBallCarrier(state, bot, ballOwner, dt, tierProfile);
         return;
       }
 
-      const personalZone = bot.team === 'home' ? 5.2 : tierProfile.personalZoneDist;
+      const personalZone = bot.team === 'home' ? 5.2
+        : tierProfile.personalZoneDist * (highPress ? 1.2 : deepBlock ? 0.76 : 1);
       if (botIsGoalSide && distToCarrier < personalZone) {
         engageBallCarrier(state, bot, ballOwner, dt, tierProfile);
         return;
@@ -1034,9 +1050,9 @@ function updateOutfieldOffBallAI(
       // Higher tiers (Lv 4 & Lv 5) apply smart secondary double-team press in their defensive half!
       if (
         bot.team === 'away' &&
-        tierProfile.enableDoubleTeam &&
+        (highPress || (tierProfile.enableDoubleTeam && !deepBlock)) &&
         role.isSecondaryPresser &&
-        (ballOwner.pos.x * (-dir) > 0 || distToCarrier < 10.5)
+        (ballOwner.pos.x * (-dir) > 0 || distToCarrier < (highPress ? 14 : 10.5))
       ) {
         const flankY = bot.pos.y >= ballOwner.pos.y ? 1.15 : -1.15;
         engageBallCarrier(state, bot, ballOwner, dt, tierProfile, flankY);
@@ -1109,13 +1125,14 @@ function updateOutfieldOffBallAI(
         : bot.role === 'CM'
           ? -dir * (isLooseBeginner ? 14.0 : 9.5)
           : dir * 2.0;
-    const shiftedX = baseLineX + ball.pos.x * (isLooseBeginner ? 0.36 : 0.26);
-    const maxLine = isLooseBeginner ? 30.0 : 25.0;
+    const shiftedX = baseLineX + ball.pos.x * (isLooseBeginner ? 0.36 : 0.26)
+      + dir * (highPress ? 5.2 : deepBlock ? -6.5 : 0);
+    const maxLine = isLooseBeginner || deepBlock ? 30.0 : 25.0;
     const targetX =
       dir === 1
         ? clamp(shiftedX, -maxLine, 14)
         : clamp(shiftedX, -14, maxLine);
-    const widthFactor = isLooseBeginner ? 0.95 : 0.58;
+    const widthFactor = deepBlock ? 0.46 : isLooseBeginner ? 0.95 : 0.58;
     const targetY = clamp(
       bot.homeAnchor.y * dir * widthFactor + ball.pos.y * (isLooseBeginner ? 0.16 : 0.3),
       -HALF_WIDTH + 3,
@@ -1161,7 +1178,7 @@ function updateOutfieldOffBallAI(
   }
 
   const teamStyle = getTeamStyle(state, bot.team);
-  const styleDepthShift = teamStyle === 'direct_wall' ? 8.2 : 4.2;
+  const styleDepthShift = deepBlock ? 9.8 : teamStyle === 'direct_wall' ? 8.2 : 4.2;
   let targetX = clamp(
     bot.homeAnchor.x * dir + ball.pos.x * 0.44 + dir * styleDepthShift,
     -HALF_LENGTH + 9.0,
@@ -1328,7 +1345,8 @@ function findClosestOutfieldBot(
 export function updateAllBotAI(state: MatchState, dt: number): void {
   const ball = state.ball;
   const homeTierProfile = getOpponentTierProfile(state.config.homeTier);
-  const awayTierProfile = getOpponentTierProfile(state.config.opponentTier);
+  const awayTierProfile = awayDifficultyProfile(state.config.opponentTier, state.config.difficulty);
+  const plan = getPlan(state, 'away');
   const ballOwner = ball.ownerId
     ? state.players.find((p) => p.id === ball.ownerId) ?? null
     : null;
@@ -1347,7 +1365,7 @@ export function updateAllBotAI(state: MatchState, dt: number): void {
     'away',
     state.half,
     ball.pos,
-    awayTierProfile.tier >= 2,
+    plan === 'high_press' || awayTierProfile.tier >= 2,
   );
 
   const homeChaser = findClosestOutfieldBot(state.players, 'home', ball.pos);
@@ -1379,7 +1397,8 @@ export function updateAllBotAI(state: MatchState, dt: number): void {
       if (p.team !== 'home' || p.role === 'GK' || p.id === ballOwner?.id) return false;
       const inAwayBox = p.pos.x * homeDir > 13.5 && Math.abs(p.pos.y) < 10.5;
       if (inAwayBox) return true; // NEVER leave a striker completely unmarked in the middle of the box!
-      return activePossessionTeam === 'home' && awayTierProfile.tier >= 2 && p.pos.x * homeDir > -4;
+      return activePossessionTeam === 'home' && (awayTierProfile.tier >= 2 || plan === 'high_press') &&
+        p.pos.x * homeDir > (plan === 'counter_attack' ? 8 : plan === 'high_press' ? -9 : -4);
     })
     .sort((a, b) => {
       const aInBox = a.pos.x * homeDir > 13.5 && Math.abs(a.pos.y) < 10.5 ? 200 : 0;
@@ -1388,7 +1407,7 @@ export function updateAllBotAI(state: MatchState, dt: number): void {
     });
 
   if (dangerousHomeAttackers.length > 0) {
-    const usedAwayDefs: Array<string | null> = awayTierProfile.enableDoubleTeam
+    const usedAwayDefs: Array<string | null> = plan === 'high_press' || (awayTierProfile.enableDoubleTeam && plan !== 'counter_attack')
       ? [awayPress.primaryId, awayPress.secondaryId]
       : [awayPress.primaryId];
     for (const att of dangerousHomeAttackers) {

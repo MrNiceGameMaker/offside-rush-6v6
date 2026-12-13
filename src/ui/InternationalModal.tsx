@@ -3,6 +3,7 @@ import { getClub } from '../career/clubs';
 import { CareerState, InternationalMatch } from '../career/types';
 import { getUserOverallRating } from '../engine/attributes';
 import { MangaPlayerPortrait } from './MangaPlayerPortrait';
+import { MatchdayScout } from './MatchdayScout';
 
 interface InternationalModalProps {
   career: CareerState;
@@ -211,6 +212,8 @@ export const InternationalModal: React.FC<InternationalModalProps> = ({
           </div>
 
           {/* Primary Action CTA */}
+          {intl.calledUp && intl.active && intl.opponent &&
+            <MatchdayScout career={career} opponent={getClub(intl.opponent.id)} competition="international" />}
           <div className="intl-cta-row">
             {intl.calledUp && intl.active && intl.opponent ? (
               <button
