@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import interviewIllustration from '../assets/interview-thumbnail.webp?inline';
 import {
   FIRST_PRESS_QUESTION_ID,
   formatCompactCount,
@@ -72,7 +73,7 @@ function getShopRarityClass(price: number): string {
 
 function getPressIllustration(postId: string): string {
   if (postId === LEGEND_FAREWELL_POST_ID) return 'story-farewell.webp';
-  if (postId === FIRST_PRESS_QUESTION_ID || postId === 'wonderkid_callout' || postId.startsWith('sponsor_')) return 'story-debut.webp';
+  if (postId === 'wonderkid_callout' || postId.startsWith('sponsor_')) return 'story-debut.webp';
   if (postId.startsWith('cup_')) return 'cup-banner.jpg';
   if (postId.startsWith('cl_')) return 'ucl-banner.jpg';
   if (postId.startsWith('intl_')) return 'intl-callup.jpg';
@@ -81,7 +82,8 @@ function getPressIllustration(postId: string): string {
 }
 
 function FeedPostCard({ post, onReply }: { post: FeedPost; onReply: CareerHubProps['onReplyPost'] }) {
-  const firstQuestion = post.id === FIRST_PRESS_QUESTION_ID && !post.selectedReply;
+  const isInterview = post.id === FIRST_PRESS_QUESTION_ID;
+  const firstQuestion = isInterview && !post.selectedReply;
   return (
     <article className={`feed-post role-${post.role} ${post.role === 'media' ? 'story-clipping' : 'aaa-comic-post'}${firstQuestion ? ' first-press-question' : ''}`}>
       <div className="feed-post-head">
@@ -91,7 +93,12 @@ function FeedPostCard({ post, onReply }: { post: FeedPost; onReply: CareerHubPro
       </div>
       {post.role === 'media' ? (
         <div className="story-clipping-body">
-          <img src={`./assets/${getPressIllustration(post.id)}`} alt="" loading="lazy" decoding="async" />
+          <img
+            src={isInterview ? interviewIllustration : `./assets/${getPressIllustration(post.id)}`}
+            alt=""
+            loading={firstQuestion ? 'eager' : 'lazy'}
+            decoding="async"
+          />
           <p>{post.body}</p>
         </div>
       ) : <p>{post.body}</p>}
