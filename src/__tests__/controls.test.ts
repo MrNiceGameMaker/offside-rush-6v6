@@ -104,6 +104,22 @@ describe('Section 7 — 180ms Single-Button Control System', () => {
     expect(state.events.find((e) => e.type === 'quick_shot')).toBeDefined();
   });
 
+  it('counts a collected pass once and leaves a teammate collecting a shot out of the pass tally', () => {
+    const { state, user, nearRight } = setupPossessionScenario();
+    executeQuickShot(state, user, { x: 1, y: 0 });
+    Object.assign(state.ball, { pos: { ...nearRight.pos }, vel: { x: 0, y: 0 }, z: 0, vz: 0 });
+    updateBallPhysics(state, FIXED_DT);
+    expect(state.ball.ownerId).toBe(nearRight.id);
+    expect(state.stats.userPassesCompleted).toBe(0);
+
+    executePass(state, user, nearRight);
+    Object.assign(state.ball, { pos: { ...nearRight.pos }, vel: { x: 0, y: 0 }, z: 0, vz: 0 });
+    updateBallPhysics(state, FIXED_DT);
+    updateBallPhysics(state, FIXED_DT);
+    expect(state.stats.userPassesAttempted).toBe(1);
+    expect(state.stats.userPassesCompleted).toBe(1);
+  });
+
   it('cancels an active hold immediately if the player loses possession while holding', () => {
     const { state } = setupPossessionScenario();
     const opponent = state.players.find((p) => p.team === 'away')!;

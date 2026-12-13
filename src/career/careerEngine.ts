@@ -2953,14 +2953,16 @@ export function updatePlayerProfile(
   return next;
 }
 
-export function saveCareer(career: CareerState): void {
+export function saveCareer(career: CareerState): boolean {
   try {
     if (typeof window !== 'undefined' && window.localStorage) {
       window.localStorage.setItem(CAREER_STORAGE_KEY, JSON.stringify(career));
+      return true;
     }
   } catch {
-    // Ignore storage quota errors
+    // The browser may block storage or its quota may be full.
   }
+  return false;
 }
 
 export function loadCareer(): CareerState | null {
@@ -2977,62 +2979,67 @@ export function loadCareer(): CareerState | null {
     ) {
       return null;
     }
-    if (!parsed.academy) {
-      // Returning players keep their current kit and can visit the Lab voluntarily.
-      const played = parsed.season > 1 || parsed.seasonStats.appearances > 0;
-      parsed.academy = {
-        learned: played ? ['pass', 'bicycle', 'header', 'tackle', 'recover'] : [],
-        medals: [], giftPending: false,
-        tips: played ? ['upgrade', 'fans', 'shopping', 'squad', 'profile', 'matchday'] : [],
-      };
-      if (parsed.activeSponsor) {
-        parsed.academy.tips.push('sponsor');
-        parsed.sponsorBreakthrough = true;
-      }
-      if (played && !parsed.ownedItemIds.includes(TRICK_BOOTS_ID)) parsed.ownedItemIds.push(TRICK_BOOTS_ID);
-    }
-    if (!parsed.championsLeague) {
-      const div1Top2 = sortStandings(parsed.leagues.div1.standings)
-        .slice(0, 2)
-        .map((r) => r.clubId);
-      parsed.championsLeague = buildSeasonChampionsLeague(
-        parsed.season,
-        div1Top2.length >= 2 ? div1Top2 : ['olympus_elite', 'imperial_fc'],
-        parsed.clubId,
-      );
-      if (!parsed.championsLeague.userQualified) {
-        advanceSpectatorChampionsLeague(
-          parsed.championsLeague,
-          parsed.seasonStats?.appearances ?? 0,
-          parsed.season,
-        );
-      }
-    }
-    parsed.championsLeagueTrophies = parsed.championsLeagueTrophies ?? 0;
-    parsed.internationalTrophies = parsed.internationalTrophies ?? 0;
-    parsed.worldCupTrophies = parsed.worldCupTrophies ?? 0;
-    parsed.internationalCaps = parsed.internationalCaps ?? 0;
-    parsed.internationalGoals = parsed.internationalGoals ?? 0;
-    const farewellPost = parsed.feed?.find(post => post.matchTag === LEGEND_FAREWELL_TAG &&
-      post.season === 1 && post.createdAtRound === 0);
-    if (farewellPost) {
-      farewellPost.id = LEGEND_FAREWELL_POST_ID;
-      farewellPost.body = legendFarewellNews(parsed.profile.name);
-    }
-    const callup = parsed.feed?.find(post => post.id === 'wonderkid_callout');
-    const legendReply = callup?.replyOptions?.find(reply => reply.id === 'goat');
-    if (callup && legendReply) {
-      if (callup.selectedReply === legendReply.text) callup.selectedReply = LEGEND_REPLY;
-      legendReply.text = LEGEND_REPLY;
-    }
-    if (parsed.season === 1 && (parsed.careerTotalMatches ?? parsed.seasonStats.appearances) === 3 &&
-        !parsed.feed.some(post => post.id === FIRST_PRESS_QUESTION_ID)) {
-      parsed.feed = [createFirstPressQuestion(parsed, parsed.lastMatchReward?.round ?? 3), ...parsed.feed].slice(0, 24);
-    }
-    return parsed;
+    return migrateCareerSave(parsed);
   } catch {
     return null;
   }
+}
+
+/** Updates a freshly decoded save from an earlier release of this save version. */
+export function migrateCareerSave(parsed: CareerState): CareerState {
+  if (!parsed.academy) {
+    // Returning players keep their current kit and can visit the Lab voluntarily.
+    const played = parsed.season > 1 || parsed.seasonStats.appearances > 0;
+    parsed.academy = {
+      learned: played ? ['pass', 'bicycle', 'header', 'tackle', 'recover'] : [],
+      medals: [], giftPending: false,
+      tips: played ? ['upgrade', 'fans', 'shopping', 'squad', 'profile', 'matchday'] : [],
+    };
+    if (parsed.activeSponsor) {
+      parsed.academy.tips.push('sponsor');
+      parsed.sponsorBreakthrough = true;
+    }
+    if (played && !parsed.ownedItemIds.includes(TRICK_BOOTS_ID)) parsed.ownedItemIds.push(TRICK_BOOTS_ID);
+  }
+  if (!parsed.championsLeague) {
+    const div1Top2 = sortStandings(parsed.leagues.div1.standings)
+      .slice(0, 2)
+      .map((r) => r.clubId);
+    parsed.championsLeague = buildSeasonChampionsLeague(
+      parsed.season,
+      div1Top2.length >= 2 ? div1Top2 : ['olympus_elite', 'imperial_fc'],
+      parsed.clubId,
+    );
+    if (!parsed.championsLeague.userQualified) {
+      advanceSpectatorChampionsLeague(
+        parsed.championsLeague,
+        parsed.seasonStats?.appearances ?? 0,
+        parsed.season,
+      );
+    }
+  }
+  parsed.championsLeagueTrophies = parsed.championsLeagueTrophies ?? 0;
+  parsed.internationalTrophies = parsed.internationalTrophies ?? 0;
+  parsed.worldCupTrophies = parsed.worldCupTrophies ?? 0;
+  parsed.internationalCaps = parsed.internationalCaps ?? 0;
+  parsed.internationalGoals = parsed.internationalGoals ?? 0;
+  const farewellPost = parsed.feed?.find(post => post.matchTag === LEGEND_FAREWELL_TAG &&
+    post.season === 1 && post.createdAtRound === 0);
+  if (farewellPost) {
+    farewellPost.id = LEGEND_FAREWELL_POST_ID;
+    farewellPost.body = legendFarewellNews(parsed.profile.name);
+  }
+  const callup = parsed.feed?.find(post => post.id === 'wonderkid_callout');
+  const legendReply = callup?.replyOptions?.find(reply => reply.id === 'goat');
+  if (callup && legendReply) {
+    if (callup.selectedReply === legendReply.text) callup.selectedReply = LEGEND_REPLY;
+    legendReply.text = LEGEND_REPLY;
+  }
+  if (parsed.season === 1 && (parsed.careerTotalMatches ?? parsed.seasonStats.appearances) === 3 &&
+      !parsed.feed.some(post => post.id === FIRST_PRESS_QUESTION_ID)) {
+    parsed.feed = [createFirstPressQuestion(parsed, parsed.lastMatchReward?.round ?? 3), ...parsed.feed].slice(0, 24);
+  }
+  return parsed;
 }
 
 export function clearSavedCareer(): void {

@@ -8,6 +8,7 @@ interface TitleScreenProps {
   hasCareerSave: boolean;
   careerLabel: string | null;
   onCareer: () => void;
+  onImportSave: () => void;
   musicMuted: boolean;
   onToggleMusic: () => void;
   canInstallApp?: boolean;
@@ -20,6 +21,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   hasCareerSave,
   careerLabel,
   onCareer,
+  onImportSave,
   musicMuted,
   onToggleMusic,
   canInstallApp,
@@ -68,6 +70,9 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
         </div>
 
         <div className="hero-utility-row">
+          <button type="button" className="secondary-btn compact-btn" onClick={onImportSave}>
+            Import Save Code
+          </button>
           <button
             type="button"
             className="ghost-btn compact-btn"

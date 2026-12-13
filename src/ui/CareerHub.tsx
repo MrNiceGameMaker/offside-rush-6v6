@@ -22,6 +22,7 @@ import { SHOP_CATEGORY_GROUPS } from '../career/lifestyleShop';
 import { canSignSponsor, getSponsorBrand, sponsorsAvailable, SPONSOR_BRANDS } from '../career/sponsors';
 import { CareerState, CareerTip, CupBracketMatch, FeedPost, LeagueId, ShopItem, UpgradeKey } from '../career/types';
 import { CareerCoach, CareerPlaybook, type HubTab, nextTip, sponsorLock } from './CareerCoach';
+import { CareerSaveExport } from './CareerSaveTransfer';
 import {
   getAgeAttributeCap,
   getAttributeUpgradeCost,
@@ -48,6 +49,7 @@ interface CareerHubProps {
   onUpdateProfile: (patch: { name?: string; number?: number }) => void;
   onReturnTitle: () => void;
   onResetCareer: () => void;
+  onImportSave: () => void;
   musicMuted: boolean;
   onToggleMusic: () => void;
   canInstallApp?: boolean;
@@ -139,6 +141,7 @@ export const CareerHub: React.FC<CareerHubProps> = ({
   onUpdateProfile,
   onReturnTitle,
   onResetCareer,
+  onImportSave,
   musicMuted,
   onToggleMusic,
   canInstallApp,
@@ -1919,6 +1922,8 @@ export const CareerHub: React.FC<CareerHubProps> = ({
                   </ul>
                 )}
               </div>
+
+              <CareerSaveExport career={career} onImport={onImportSave} />
 
               <div className="career-card">
                 <span className="eyebrow">CUSTOMIZE JERSEY IDENTITY</span>

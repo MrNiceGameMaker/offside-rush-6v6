@@ -53,6 +53,7 @@ import {
 import { renderMatch } from './render/renderer';
 import { getCareerEntryTab, type HubTab } from './ui/CareerCoach';
 import { CareerHub } from './ui/CareerHub';
+import { CareerSaveImport } from './ui/CareerSaveTransfer';
 import { CharacterCreator } from './ui/CharacterCreator';
 import { DilemmaModal } from './ui/DilemmaModal';
 import { InternationalModal } from './ui/InternationalModal';
@@ -440,6 +441,8 @@ export const App: React.FC = () => {
   );
   const [paused, setPaused] = useState<boolean>(() => Boolean(savedMatchInit.current));
   const [careerEntryTab, setCareerEntryTab] = useState<HubTab>('home');
+  const [careerViewVersion, setCareerViewVersion] = useState(0);
+  const [saveImportOpen, setSaveImportOpen] = useState(false);
   const [transferOpen, setTransferOpen] = useState<boolean>(false);
   const matchContextRef = useRef<MatchContext>(savedMatchInit.current?.context ?? 'farewell_finale');
   const careerAppliedRef = useRef<boolean>(false);
@@ -501,6 +504,22 @@ export const App: React.FC = () => {
     setCareer(next);
     saveCareer(next);
   }, []);
+
+  const importCareer = (next: CareerState): boolean => {
+    if (!saveCareer(next)) return false;
+    clearActiveMatch();
+    careerRef.current = next;
+    setCareer(next);
+    setDraftProfile(null);
+    setFinalStats(null);
+    setReportedStats(null);
+    setPendingShootoutStats(null);
+    setTransferOpen(false);
+    setCareerViewVersion(version => version + 1);
+    setCareerEntryTab(getCareerEntryTab(next));
+    setScreen(next.academy.giftPending ? 'trick_gift' : 'career');
+    return true;
+  };
 
   const startFarewellFinale = useCallback(() => {
     const prof = draftProfile ?? careerRef.current?.profile;
@@ -1167,6 +1186,7 @@ export const App: React.FC = () => {
               : null
           }
           onCareer={handleOpenCareer}
+          onImportSave={() => setSaveImportOpen(true)}
           musicMuted={musicMuted}
           onToggleMusic={handleToggleMusic}
           canInstallApp={Boolean(installPrompt)}
@@ -1205,6 +1225,7 @@ export const App: React.FC = () => {
 
       {screen === 'career' && career && (
         <CareerHub
+          key={careerViewVersion}
           initialTab={careerEntryTab}
           onPractice={() => enterAcademy('menu')}
           onDismissTip={tip => {
@@ -1227,6 +1248,7 @@ export const App: React.FC = () => {
           onRetireCareer={() => commitCareer(retireCareer(career))}
           onUpdateProfile={(patch) => commitCareer(updatePlayerProfile(career, patch))}
           onReturnTitle={() => setScreen('title')}
+          onImportSave={() => setSaveImportOpen(true)}
           musicMuted={musicMuted}
           onToggleMusic={handleToggleMusic}
           canInstallApp={Boolean(installPrompt)}
@@ -1345,6 +1367,11 @@ export const App: React.FC = () => {
             }
           />
         )}
+
+      {saveImportOpen && (
+        <CareerSaveImport hasCareer={Boolean(career)} onImport={importCareer}
+          onClose={() => setSaveImportOpen(false)} />
+      )}
 
       {isPortraitMobile && !dismissedRotate && !forceCssLandscape && (
         <div className="rotate-overlay">

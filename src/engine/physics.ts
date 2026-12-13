@@ -776,8 +776,10 @@ export function updateBallPhysics(state: MatchState, dt: number): TeamSide | nul
       if (ball.lastTouchId) {
         const prevTouch = state.players.find((p) => p.id === ball.lastTouchId);
         if (prevTouch?.isUser && collector.team === prevTouch.team && !collector.isUser) {
-          state.stats.userPassesCompleted += 1;
-          state.stats.userRating = clamp(state.stats.userRating + 0.06, 4.0, 10.0);
+          if (ball.passTargetId) {
+            state.stats.userPassesCompleted += 1;
+            state.stats.userRating = clamp(state.stats.userRating + 0.06, 4.0, 10.0);
+          }
           if (ball.wallBouncedSinceTouch) {
             state.stats.userWallPasses += 1;
             state.stats.userRating = clamp(state.stats.userRating + 0.14, 4.0, 10.0);

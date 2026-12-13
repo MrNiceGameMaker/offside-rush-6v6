@@ -12,6 +12,7 @@ interface RetirementModalProps {
 export function RetirementModal({ career, onStartNewCareer, onKeepPlaying }: RetirementModalProps) {
   const legacy = computeLegacySummary(career);
   const { profile } = career;
+  const seasonsPlayed = career.seasonStats.appearances > 0 ? career.season : career.season - 1;
   const records = [
     { label: 'Career goals', value: legacy.totalGoals },
     { label: 'Trophies', value: legacy.totalTrophies },
@@ -28,7 +29,7 @@ export function RetirementModal({ career, onStartNewCareer, onKeepPlaying }: Ret
     <MangaStoryPage kind="retirement" masthead="World Football Daily" edition="Career retrospective" detail={legacy.gradeTitle}>
       <div className="story-title-row">
         <h1 className="story-headline">The final whistle</h1>
-        <p><strong>{profile.name}</strong> hangs up the boots after {career.season} {career.season === 1 ? 'season' : 'seasons'}.</p>
+        <p><strong>{profile.name}</strong> hangs up the boots after {seasonsPlayed} {seasonsPlayed === 1 ? 'season' : 'seasons'}.</p>
       </div>
 
       <div className="story-legacy-spread story-stamped">

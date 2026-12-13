@@ -1,0 +1,66 @@
+.career-save-card h3,
+.save-code-dialog h2 {
+  margin: 0;
+  color: #fef08a;
+}
+
+.career-save-card p {
+  margin: 6px 0 10px;
+  color: #d4e0f2;
+}
+
+.save-code-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.save-code-input {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  padding: 9px 11px;
+  border: 2px solid #57729b;
+  border-radius: 7px;
+  background: #080f20;
+  color: #f8fafc;
+  direction: ltr;
+  font: 16px/1.4 ui-monospace, monospace;
+  overflow-wrap: anywhere;
+  resize: vertical;
+  user-select: text;
+  -webkit-user-select: text;
+  touch-action: pan-y;
+}
+
+.career-save-card .save-code-input { margin-top: 8px; }
+
+.save-code-dialog {
+  width: min(560px, calc(100% - 24px));
+  max-height: calc(100dvh - 24px);
+  overflow: auto;
+  padding: clamp(12px, 3vw, 22px);
+  border: 3px solid #ffdb29;
+  border-radius: 12px;
+  background: #111d38;
+  color: #f8fafc;
+  box-shadow: 5px 6px #030712;
+  touch-action: pan-y;
+}
+
+.save-code-dialog::backdrop { background: #050818df; }
+.save-code-dialog form { display: grid; gap: 10px; }
+.save-code-dialog label { color: #d4e0f2; }
+.save-code-dialog .manga-cta-btn { margin-inline-start: auto; }
+
+.save-code-preview {
+  display: grid;
+  gap: 4px;
+  padding: 10px;
+  border-left: 3px solid #38bdf8;
+  background: #090f22;
+}
+
+.save-code-preview strong { font-size: 1.1rem; }
+.save-code-preview p, .save-code-error { margin: 4px 0 0; }
+.save-code-error { color: #fda4af; }
