@@ -1,4 +1,4 @@
-name: Deploy Offside Rush 6v6 to GitHub Pages
+name: Deploy The Best to GitHub Pages
 
 on:
   push:

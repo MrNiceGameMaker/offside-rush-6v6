@@ -43,10 +43,9 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
           <span className="pill-badge cyan-badge">★ ANIME CAREER</span>
         </div>
 
-        <div className="hero-logo-lockup">
-          <h1 className="hero-logo-main">OFFSIDE RUSH</h1>
-          <span className="hero-logo-6v6">6v6</span>
-        </div>
+        <h1 className="hero-logo-main">
+          The <span>Best</span>
+        </h1>
 
         <p className="hero-tagline">
           Wall rebounds · Overhead bicycle kicks · Skill tricks · Climb from Age 16 Rookie to 200 OVR Legend

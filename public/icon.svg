@@ -9,5 +9,5 @@
   <circle cx="256" cy="240" r="142" fill="#f8fafc" stroke="#080c16" stroke-width="18"/>
   <polygon points="256,162 308,200 288,262 224,262 204,200" fill="#0f172a"/>
   <path d="M256 98 L256 162 M308 200 L375 182 M288 262 L338 332 M224 262 L174 332 M204 200 L137 182" stroke="#0f172a" stroke-width="14" stroke-linecap="round"/>
-  <text x="256" y="446" text-anchor="middle" font-family="Impact, system-ui, sans-serif" font-style="italic" font-weight="900" font-size="68" fill="#facc15" stroke="#080c16" stroke-width="6">6v6 RUSH</text>
+  <text x="256" y="446" text-anchor="middle" font-family="Impact, system-ui, sans-serif" font-style="italic" font-weight="900" font-size="76" fill="#facc15" stroke="#080c16" stroke-width="6" paint-order="stroke">THE BEST</text>
 </svg>

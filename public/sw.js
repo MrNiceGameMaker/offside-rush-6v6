@@ -1,4 +1,5 @@
-const CACHE_NAME = 'offside-rush-6v6-v5';
+const CACHE_PREFIX = 'offside-rush-6v6-';
+const CACHE_NAME = `${CACHE_PREFIX}v6`;
 const CORE_SHELL = ['./', './index.html', './manifest.webmanifest', './icon-192.png'];
 
 self.addEventListener('install', (event) => {
@@ -14,7 +15,9 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches
       .keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys
+        .filter((key) => key.startsWith(CACHE_PREFIX) && key !== CACHE_NAME)
+        .map((key) => caches.delete(key))))
       .then(() => self.clients.claim()),
   );
 });
@@ -55,7 +58,7 @@ self.addEventListener('fetch', (event) => {
           (await caches.match('./index.html')) ||
           (await caches.match('./'));
         if (cached) return cached;
-        return new Response('Offline — please reconnect to launch Offside Rush 6v6.', {
+        return new Response('Offline — please reconnect to launch The Best.', {
           status: 503,
           headers: { 'Content-Type': 'text/plain; charset=utf-8' },
         });
