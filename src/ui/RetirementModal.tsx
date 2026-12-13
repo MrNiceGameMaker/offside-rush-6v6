@@ -31,7 +31,7 @@ export function RetirementModal({ career, onStartNewCareer, onKeepPlaying }: Ret
         <p><strong>{profile.name}</strong> hangs up the boots after {career.season} {career.season === 1 ? 'season' : 'seasons'}.</p>
       </div>
 
-      <div className="story-legacy-spread">
+      <div className="story-legacy-spread story-stamped">
         <StoryPortrait profile={profile} jerseyColor={getClub(career.clubId).kit.primary} />
         <dl className="story-legacy-stats">
           {records.map(({ label, value }, index) => (

@@ -1,52 +1,55 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { PlayerProfile } from '../career/types';
 import type { MatchStats } from '../engine/types';
 import { MangaStoryPage, StoryPortrait } from './MangaStoryPage';
 
+const REPORT_DURATION_MS = 3_000;
+
 const DREAM_REPORTS = [
   {
     minute: '11′',
-    headline: 'A rocket off the bar!',
-    reaction: '“Did you hear that? The whole goal shook!”',
-    caption: 'The first goal flies in off the crossbar.',
+    headline: 'rocket off the bar!',
+    possessive: true,
+    reaction: '“The whole goal shook!”',
+    caption: 'Legends XI take the lead.',
     sound: 'KRAK!',
     image: 'manga-goal.jpg',
   },
   {
     minute: '24′',
-    headline: 'Too fast to catch!',
-    reaction: '“He spun right past both defenders!”',
-    caption: 'A roulette opens the way for goal number two.',
+    headline: 'spun past both defenders!',
+    reaction: '“They never saw it coming!”',
+    caption: 'A roulette makes it two.',
     sound: 'WHOOSH!',
     image: 'hero-title.jpg',
   },
   {
     minute: '39′',
-    headline: 'A hat-trick upside down!',
-    reaction: '“He hit it before he even landed!”',
-    caption: 'An overhead bicycle kick makes it three before half-time.',
+    headline: 'bags a hat-trick!',
+    reaction: '“He scored upside down!”',
+    caption: 'An overhead kick makes it three.',
     sound: 'THWACK!',
     image: 'manga-bicycle.jpg',
   },
   {
     minute: '58′',
-    headline: 'The keeper fell for it!',
-    reaction: '“The keeper went the wrong way!”',
-    caption: 'A fake shot leaves an open goal.',
+    headline: 'fools the keeper!',
+    reaction: '“He dived the wrong way!”',
+    caption: 'A fake shot leaves the net open.',
     sound: 'BAM!',
     image: 'manga-hattrick.jpg',
   },
   {
     minute: '73′',
-    headline: 'Five goals. One player.',
-    reaction: '“Listen! The whole stadium is chanting his name!”',
-    caption: 'The fifth goal brings the crowd to its feet.',
+    headline: 'scores five!',
+    reaction: '“Listen to that crowd!”',
+    caption: 'The whole stadium is on its feet.',
     sound: 'ROAR!',
     image: 'manga-mvp.jpg',
   },
   {
     minute: '89:30',
-    headline: 'One last chance!',
+    headline: 'has one last chance!',
     reaction: '“Get into space. I’ll find you!”',
     caption: 'Six goals already. Can you score one more?',
     sound: 'TICK…',
@@ -61,9 +64,27 @@ interface MaraPeleMontageProps {
 
 export function MaraPeleMontage({ profile, onStartFinale }: MaraPeleMontageProps) {
   const [reportIndex, setReportIndex] = useState(0);
+  const [paused, setPaused] = useState(false);
   const report = DREAM_REPORTS[reportIndex];
   const goal = reportIndex + 1;
   const isLast = goal === DREAM_REPORTS.length;
+
+  useEffect(() => {
+    const nextReport = DREAM_REPORTS[reportIndex + 1];
+    if (nextReport) {
+      const image = new Image();
+      image.src = `./assets/${nextReport.image}`;
+    }
+  }, [reportIndex]);
+
+  useEffect(() => {
+    if (paused || isLast) return;
+
+    const timer = window.setTimeout(() => {
+      setReportIndex(current => current === reportIndex ? current + 1 : current);
+    }, REPORT_DURATION_MS);
+    return () => window.clearTimeout(timer);
+  }, [isLast, paused, reportIndex]);
 
   return (
     <MangaStoryPage
@@ -72,14 +93,16 @@ export function MaraPeleMontage({ profile, onStartFinale }: MaraPeleMontageProps
       edition="World final"
       detail={<><b>{goal}–0</b><span>{report.minute}</span></>}
     >
-      <div className="story-match-spread" key={goal}>
+      <div className="story-match-spread story-stamped" key={goal}>
         <figure className="story-match-art story-panel">
           <img src={`./assets/${report.image}`} alt="" />
           <span className="story-sfx" aria-hidden="true">{report.sound}</span>
-          <figcaption className="story-panel-label">Goal {goal} · {profile.name}</figcaption>
+          <figcaption className="story-panel-label">Goal {goal}</figcaption>
         </figure>
         <div className="story-match-copy">
-          <h1 className="story-headline">{report.headline}</h1>
+          <h1 className="story-headline">
+            <em><bdi>{profile.name}</bdi>{report.possessive && '’s'}</em> {report.headline}
+          </h1>
           <p className="story-balloon">{report.reaction}</p>
           <p className="story-caption">{report.caption}</p>
         </div>
@@ -96,23 +119,39 @@ export function MaraPeleMontage({ profile, onStartFinale }: MaraPeleMontageProps
               onClick={() => setReportIndex(i)}
             >
               {i + 1}
+              {i === reportIndex && !paused && !isLast && (
+                <span
+                  className="story-report-time"
+                  style={{ animationDuration: `${REPORT_DURATION_MS}ms` }}
+                  aria-hidden="true"
+                />
+              )}
             </button>
           ))}
+          {!isLast && (
+            <button
+              type="button"
+              className="story-playback"
+              aria-label={paused ? 'Resume automatic reports' : 'Pause automatic reports'}
+              onClick={() => setPaused(current => !current)}
+            >
+              <span className={paused ? 'story-play-symbol' : 'story-pause-symbol'} aria-hidden="true" />
+            </button>
+          )}
         </nav>
         <div className="story-actions">
-          {isLast ? (
-            <button type="button" className="story-button story-primary" onClick={onStartFinale}>
-              Play the final 30 seconds <span aria-hidden="true">→</span>
+          <button
+            type="button"
+            className={`story-button ${isLast ? 'story-primary' : 'story-secondary'}`}
+            aria-label={isLast ? undefined : 'Skip straight to final 30 seconds'}
+            onClick={onStartFinale}
+          >
+            {isLast ? <>Play the final 30 seconds <span aria-hidden="true">→</span></> : 'Skip to match'}
+          </button>
+          {!isLast && (
+            <button type="button" className="story-button story-primary" onClick={() => setReportIndex(reportIndex + 1)}>
+              Next goal <span aria-hidden="true">→</span>
             </button>
-          ) : (
-            <>
-              <button type="button" className="story-button story-secondary" onClick={onStartFinale}>
-                Skip straight to final 30 seconds
-              </button>
-              <button type="button" className="story-button story-primary" onClick={() => setReportIndex(i => i + 1)}>
-                Next goal <span aria-hidden="true">→</span>
-              </button>
-            </>
           )}
         </div>
       </footer>
@@ -140,7 +179,7 @@ export function MaraPelePressScreen({ profile, stats, startingClubName, onContin
         <p><strong>{profile.name}</strong> bows out after lifting the World Cup one last time.</p>
       </div>
 
-      <div className="story-farewell-spread">
+      <div className="story-farewell-spread story-stamped">
         <figure className="story-cup-art story-panel">
           <img src="./assets/story-farewell.webp" alt="A footballer lifts the cup in front of a roaring stadium" />
           <figcaption className="story-panel-label">{stats.userGoals} goals in the final</figcaption>
@@ -188,7 +227,7 @@ export function DebutNewspaperScreen({ profile, clubName, clubColor, wage, onSta
         <p>At 16, <strong>{profile.name}</strong> joins <strong>{clubName}</strong>.</p>
       </div>
 
-      <div className="story-debut-spread">
+      <div className="story-debut-spread story-stamped">
         <StoryPortrait profile={profile} jerseyColor={clubColor} />
         <figure className="story-signing-art story-panel">
           <img src="./assets/story-debut.webp" alt="A young footballer signs their first contract in the locker room" />
