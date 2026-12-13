@@ -1173,37 +1173,41 @@ body,
 
 /* ── TITLE HERO SCREEN ── */
 .title-hero-screen {
+  --title-hero-background: #110d1a;
   position: absolute;
   inset: 0;
   z-index: 42;
   display: flex;
-  align-items: center;
-  justify-content: center;
+  align-items: flex-start;
+  align-items: safe center;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
-  background: #060a16;
-  padding: 16px;
+  background: var(--title-hero-background);
+  padding: 16px clamp(16px, 3.5vw, 64px);
+}
+
+.title-hero-art {
+  position: fixed;
+  inset: 0;
+  display: block;
+  pointer-events: none;
 }
 
 .title-hero-bg {
-  position: fixed;
-  inset: 0;
+  display: block;
   width: 100%;
   height: 100%;
-  object-fit: cover;
-  object-position: center 30%;
-  opacity: 0.56;
-  pointer-events: none;
+  object-fit: contain;
+  object-position: right center;
 }
 
-.title-hero-vignette {
-  position: fixed;
+.title-hero-art::after {
+  content: '';
+  position: absolute;
   inset: 0;
   background:
-    radial-gradient(circle at 22% 28%, rgba(56, 189, 248, 0.28), transparent 46%),
-    radial-gradient(circle at 82% 72%, rgba(250, 204, 21, 0.24), transparent 48%),
-    linear-gradient(180deg, rgba(6, 10, 22, 0.58) 0%, rgba(6, 10, 22, 0.88) 100%);
-  pointer-events: none;
+    linear-gradient(90deg, var(--title-hero-background) 0%, #110d1ae0 19%, #110d1a33 38%, transparent 49%),
+    linear-gradient(0deg, var(--title-hero-background) 0%, transparent 6% 94%, var(--title-hero-background) 100%);
 }
 
 .manga-halftone-layer {
@@ -1217,20 +1221,19 @@ body,
 .title-hero-content {
   position: relative;
   z-index: 2;
-  width: 100%;
-  max-width: 780px;
+  width: clamp(17.5rem, 35vw, 32rem);
+  max-width: 100%;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  text-align: center;
+  align-items: flex-start;
+  text-align: left;
   gap: 12px;
-  padding: 10px 6px;
+  padding: 10px 0;
 }
 
 .title-hero-badges {
   display: flex;
   flex-wrap: wrap;
-  justify-content: center;
   gap: 8px;
 }
 
@@ -1247,16 +1250,16 @@ body,
 .hero-logo-main {
   margin: 0;
   font-family: 'Russo One', 'Chakra Petch', sans-serif;
-  font-size: clamp(2.65rem, 9vw, 6rem);
+  font-size: clamp(2.65rem, 6.7vw, 5.8rem);
   font-style: italic;
   letter-spacing: 0.02em;
   line-height: 0.96;
   text-transform: uppercase;
-  background: linear-gradient(180deg, #ffffff 15%, #bae6fd 70%, #38bdf8 100%);
+  background: linear-gradient(180deg, #ffffff 15%, #e4d8fa 72%, #c4a5fb 100%);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
-  filter: drop-shadow(0 5px 0 #090d16) drop-shadow(0 0 26px rgba(56, 189, 248, 0.55));
+  filter: drop-shadow(0 5px 0 #090d16) drop-shadow(0 0 26px #9e64ff66);
 }
 
 .hero-logo-main span {
@@ -1277,10 +1280,9 @@ body,
 .hero-cta-panel {
   width: 100%;
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 16px 20px;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
   border-radius: 14px;
   background: linear-gradient(135deg, rgba(15, 23, 42, 0.92), rgba(12, 26, 52, 0.92));
   border: 3px solid #facc15;
@@ -1292,7 +1294,6 @@ body,
   display: flex;
   flex-direction: column;
   gap: 3px;
-  flex: 1;
 }
 
 .hero-cta-kicker {
@@ -1318,15 +1319,14 @@ body,
 
 .hero-play-btn {
   flex: 0 0 auto !important;
-  padding: 15px 30px !important;
-  font-size: 1.15rem !important;
+  padding: 12px 16px !important;
+  font-size: 1.1rem !important;
   font-family: 'Russo One', 'Chakra Petch', sans-serif !important;
 }
 
 .hero-utility-row {
   display: flex;
   align-items: center;
-  justify-content: center;
   flex-wrap: wrap;
   gap: 10px;
 }
@@ -1340,7 +1340,7 @@ body,
 .hero-controls-strip {
   width: 100%;
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
 }
 
@@ -1519,12 +1519,37 @@ body,
   box-shadow: 10px 10px 0 #090d16, 0 0 36px rgba(56, 189, 248, 0.22) !important;
 }
 
-@media (max-width: 720px) {
-  .hero-cta-panel {
+@media (orientation: portrait) {
+  .title-hero-screen {
     flex-direction: column;
-    align-items: stretch;
-    padding: 12px 14px;
-    gap: 10px;
+    align-items: center;
+    padding: 0 14px 16px;
+  }
+  .title-hero-art {
+    position: relative;
+    inset: auto;
+    flex: none;
+    width: min(calc(100% + 28px), 980px, 66svh);
+  }
+  .title-hero-bg {
+    height: auto;
+    aspect-ratio: 980 / 693;
+  }
+  .title-hero-art::after {
+    background: linear-gradient(0deg, var(--title-hero-background), transparent 12%);
+  }
+  .title-hero-content {
+    flex: none;
+    width: min(100%, 32rem);
+    align-items: center;
+    text-align: center;
+  }
+  .title-hero-badges,
+  .hero-utility-row {
+    justify-content: center;
+  }
+  .hero-logo-main {
+    font-size: clamp(2.5rem, 11vw, 5rem);
   }
   .hero-controls-strip {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1540,11 +1565,9 @@ body,
     display: none;
   }
   .hero-cta-panel {
-    flex-direction: row;
     padding: 10px 14px;
   }
   .hero-controls-strip {
-    grid-template-columns: repeat(5, minmax(0, 1fr));
     gap: 5px;
   }
   .hero-ctrl-chip {
