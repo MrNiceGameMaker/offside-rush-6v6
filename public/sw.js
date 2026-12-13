@@ -1,5 +1,5 @@
 const CACHE_PREFIX = 'offside-rush-6v6-';
-const CACHE_NAME = `${CACHE_PREFIX}v6`;
+const CACHE_NAME = `${CACHE_PREFIX}v7`;
 const CORE_SHELL = ['./', './index.html', './manifest.webmanifest', './icon-192.png'];
 
 self.addEventListener('install', (event) => {
@@ -58,7 +58,7 @@ self.addEventListener('fetch', (event) => {
           (await caches.match('./index.html')) ||
           (await caches.match('./'));
         if (cached) return cached;
-        return new Response('Offline — please reconnect to launch The Best.', {
+        return new Response('Offline — please reconnect to launch Goal Giant.', {
           status: 503,
           headers: { 'Content-Type': 'text/plain; charset=utf-8' },
         });

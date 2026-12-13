@@ -516,7 +516,7 @@ function drawBoards(ctx: CanvasRenderingContext2D, p: Projection, venue: Venue, 
     }
   }
   const panel = (span * u * top.scale) / 3;
-  const labels = [venue.club, venue.name, 'THE BEST', '6V6', venue.club, 'THE BEST'];
+  const labels = [venue.club, venue.name, 'GOAL GIANT', '6V6', venue.club, 'GOAL GIANT'];
   ctx.save();
   ctx.translate(top.x, top.y);
   ctx.beginPath();

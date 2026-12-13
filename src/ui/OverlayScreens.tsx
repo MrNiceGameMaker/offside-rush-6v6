@@ -32,10 +32,10 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   return (
     <div className="title-hero-screen">
       <picture className="title-hero-art">
-        <source media="(orientation: portrait)" srcSet="./assets/the-best-celebration-mobile.webp" />
+        <source media="(orientation: portrait)" srcSet="./assets/goal-giant-celebration-mobile.webp" />
         <img
-          src="./assets/the-best-celebration.webp"
-          alt="A footballer in a number 10 jersey marked The Best celebrating in front of a packed stadium"
+          src="./assets/goal-giant-celebration.webp"
+          alt="A footballer in a number 10 jersey marked Goal Giant celebrating in front of a packed stadium"
           className="title-hero-bg"
           width={1672}
           height={941}
@@ -51,7 +51,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
         </div>
 
         <h1 className="hero-logo-main">
-          The <span>Best</span>
+          Goal <span>Giant</span>
         </h1>
 
         <p className="hero-tagline">

@@ -1,4 +1,4 @@
-name: Deploy The Best to GitHub Pages
+name: Deploy Goal Giant to GitHub Pages
 
 on:
   push:

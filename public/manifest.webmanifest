@@ -1,7 +1,7 @@
 {
   "id": "./",
-  "name": "The Best",
-  "short_name": "The Best",
+  "name": "Goal Giant",
+  "short_name": "Goal Giant",
   "description": "6v6 Indoor Anime Football Career Game",
   "start_url": "./index.html",
   "scope": "./",
