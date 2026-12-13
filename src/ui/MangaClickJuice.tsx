@@ -35,7 +35,7 @@ export const MangaClickJuice: React.FC<MangaClickJuiceProps> = ({ sound }) => {
       }
 
       const clickable = target.closest(
-        'button, select, .living-manga-card, .manga-media-card, .manga-mvp-banner',
+        'button, select, .living-manga-card, .manga-mvp-banner',
       ) as HTMLElement | null;
       if (!clickable) return;
       if ((clickable as HTMLButtonElement).disabled) return;
@@ -65,6 +65,7 @@ export const MangaClickJuice: React.FC<MangaClickJuiceProps> = ({ sound }) => {
         big = true;
       } else if (
         cls.includes('manga-cta-btn') ||
+        cls.includes('story-primary') ||
         cls.includes('primary-btn') ||
         cls.includes('play-next-btn')
       ) {

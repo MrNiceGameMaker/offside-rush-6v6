@@ -899,6 +899,8 @@ function buildEndOfSeasonTransfers(career: CareerState): {
   };
 }
 
+const LEGEND_FAREWELL_NEWS = 'MaraPele, the best player in football history, lifts the World Cup one last time. The fastest player ever retires with the most goals and trophies.';
+
 export function createNewCareer(
   customName = 'Wonderkid #9',
   profilePatch?: Partial<PlayerProfile>,
@@ -1006,7 +1008,7 @@ export function createNewCareer(
         author: 'World Arena News',
         handle: '@worldarenanews',
         role: 'media',
-        body: `END OF AN ERA: The legendary MaraPele (#10 · 200/200 OVR) retires after lifting the Cup in a 6-0 masterclass. Will football ever see another GOAT?`,
+        body: LEGEND_FAREWELL_NEWS,
         matchTag: 'LEGEND RETIRES',
         createdAtRound: 0,
         season: 1,
@@ -2987,6 +2989,8 @@ export function loadCareer(): CareerState | null {
     parsed.worldCupTrophies = parsed.worldCupTrophies ?? 0;
     parsed.internationalCaps = parsed.internationalCaps ?? 0;
     parsed.internationalGoals = parsed.internationalGoals ?? 0;
+    const farewellPost = parsed.feed?.find(post => post.id === 'marapele_retire_post');
+    if (farewellPost) farewellPost.body = LEGEND_FAREWELL_NEWS;
     return parsed;
   } catch {
     return null;

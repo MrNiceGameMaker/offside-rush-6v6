@@ -637,7 +637,7 @@ export const App: React.FC = () => {
     }
     const created = createNewCareer(prof.name, prof);
     created.trialCompleted = true;
-    created.trialSummary = `Dreamed of retiring as a 200 OVR World Cup legend — now starting at ${getClub(created.clubId).name} at age 16.`;
+    created.trialSummary = `Dreamed of lifting the World Cup as the best player in history. The story starts at age 16 with ${getClub(created.clubId).name}.`;
     commitCareer(created);
     setScreen('debut_newspaper');
   }, [draftProfile, commitCareer]);

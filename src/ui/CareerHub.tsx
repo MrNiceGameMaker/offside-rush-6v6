@@ -65,6 +65,16 @@ function getShopRarityClass(price: number): string {
   return 'rarity-street';
 }
 
+function getPressIllustration(postId: string): string {
+  if (postId === 'marapele_retire_post') return 'story-farewell.webp';
+  if (postId === 'wonderkid_callout' || postId.startsWith('sponsor_')) return 'story-debut.webp';
+  if (postId.startsWith('cup_')) return 'cup-banner.jpg';
+  if (postId.startsWith('cl_')) return 'ucl-banner.jpg';
+  if (postId.startsWith('intl_')) return 'intl-callup.jpg';
+  if (postId.startsWith('season_awards_')) return 'manga-mvp.jpg';
+  return 'manga-goal.jpg';
+}
+
 const KIT_PREVIEW_SWATCHES = [
   { label: 'Crimson', hex: '#dc2626' },
   { label: 'Emerald', hex: '#16a34a' },
@@ -1585,13 +1595,18 @@ export const CareerHub: React.FC<CareerHubProps> = ({
                 <h3>💬 Live Arena Buzz</h3>
                 <div className="feed-list">
                   {career.feed.map((post) => (
-                    <div key={post.id} className={`feed-post aaa-comic-post role-${post.role}`}>
+                    <article key={post.id} className={`feed-post role-${post.role} ${post.role === 'media' ? 'story-clipping' : 'aaa-comic-post'}`}>
                       <div className="feed-post-head">
                         <strong>{post.author}</strong>
                         <span className="feed-handle">{post.handle}</span>
                         <span className="feed-tag">{post.matchTag}</span>
                       </div>
-                      <p>{post.body}</p>
+                      {post.role === 'media' ? (
+                        <div className="story-clipping-body">
+                          <img src={`./assets/${getPressIllustration(post.id)}`} alt="" loading="lazy" decoding="async" />
+                          <p>{post.body}</p>
+                        </div>
+                      ) : <p>{post.body}</p>}
                       {post.selectedReply ? (
                         <div className="feed-replied">
                           ✓ Replied: &ldquo;{post.selectedReply}&rdquo;
@@ -1610,7 +1625,7 @@ export const CareerHub: React.FC<CareerHubProps> = ({
                           ))}
                         </div>
                       ) : null}
-                    </div>
+                    </article>
                   ))}
                 </div>
               </div>
