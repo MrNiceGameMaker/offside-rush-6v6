@@ -114,6 +114,8 @@ export interface TransferOffer {
   roleTitle: string;
   squadRole: 'starter' | 'sub';
   wage: number;
+  /** Coins per match added to the club's base wage for fame. */
+  fameWageBonus?: number;
   style: ClubStyle;
   reason: string;
   isStayOption?: boolean;

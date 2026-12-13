@@ -764,9 +764,32 @@ function computePostSeasonMemberships(career: CareerState): {
   return { nextClubs, promotions, relegations };
 }
 
+function getContractPay(
+  career: CareerState,
+  offer: Pick<TransferOffer, 'clubId' | 'leagueId' | 'isStayOption'>,
+  clubPromoted: boolean,
+): { wage: number; fameWageBonus: number } {
+  const baseWage = getClub(offer.clubId).baseWage;
+  const fameMultiplier = getSocialContractMultiplier(career.followers);
+  const avgRating = career.seasonStats.ratingSum / Math.max(1, career.seasonStats.appearances);
+
+  let contractBonus = 8;
+  let multiplier = Math.max(1, fameMultiplier * 0.9);
+  if (offer.isStayOption) {
+    contractBonus = clubPromoted ? 25 : avgRating >= 7 ? 15 : 5;
+    multiplier = Math.min(fameMultiplier, 1.35 + (fameMultiplier - 1) * 0.85);
+  } else if (offer.leagueId === getHigherLeague(career.leagueId)) {
+    contractBonus = 20;
+    multiplier = fameMultiplier;
+  }
+
+  const fameWageBonus = Math.round(baseWage * (multiplier - 1));
+  return { wage: baseWage + fameWageBonus + contractBonus, fameWageBonus };
+}
+
 function buildEndOfSeasonTransfers(career: CareerState): {
   summary: SeasonSummary;
-  offers: TransferOffer[];
+  offers: Omit<TransferOffer, 'wage' | 'fameWageBonus'>[];
 } {
   const { nextClubs, promotions, relegations } = computePostSeasonMemberships(career);
   const userLeagueSorted = sortStandings(career.leagues[career.leagueId].standings);
@@ -790,27 +813,19 @@ function buildEndOfSeasonTransfers(career: CareerState): {
       ? career.seasonStats.ratingSum / career.seasonStats.appearances
       : 6.0;
 
-  const socialMult = getSocialContractMultiplier(career.followers);
-  const socialPct = Math.round((socialMult - 1) * 100);
-  const stayWage = Math.round(
-    (Math.max(career.wage, currentClub.baseWage) + (userClubPromoted ? 25 : avgRating >= 7.0 ? 15 : 5)) *
-      Math.max(1, Math.min(socialMult, 1.35 + (socialMult - 1) * 0.85)),
-  );
-
-  const offers: TransferOffer[] = [
+  const offers: Omit<TransferOffer, 'wage' | 'fameWageBonus'>[] = [
     {
       id: `stay_${career.clubId}`,
       clubId: career.clubId,
       leagueId: currentClubNextLeague,
       roleTitle: avgRating >= 7.2 ? 'Star Striker' : 'First-Team Forward',
       squadRole: 'starter',
-      wage: stayWage,
       style: currentClub.style,
       reason: userWonTopLeague
-        ? `Division 1 Champions! Stay to defend the crown with ${currentClub.name}.${socialPct > 0 ? ` (+${socialPct}% social fame contract!)` : ''}`
+        ? `Division 1 Champions! Stay to defend the crown with ${currentClub.name}.`
         : userClubPromoted
-          ? `Promoted! Stay to lead ${currentClub.name} into ${LEAGUE_NAMES[currentClubNextLeague].name}.${socialPct > 0 ? ` (+${socialPct}% fame boost)` : ''}`
-          : `Your current club values your contribution and wants you to lead the attack.${socialPct > 0 ? ` (+${socialPct}% social media value)` : ''}`,
+          ? `Promoted! Stay to lead ${currentClub.name} into ${LEAGUE_NAMES[currentClubNextLeague].name}.`
+          : 'Your current club values your contribution and wants you to lead the attack.',
       isStayOption: true,
     },
   ];
@@ -839,17 +854,15 @@ function buildEndOfSeasonTransfers(career: CareerState): {
       // Moving up a division is tough: unless your OVR is already close to the new squad's average,
       // you MUST start as a 2nd-half Impact Sub and fight for a starting spot!
       const isStarterOffer = userOvr >= clubAvgOvr - 12 && avgRating >= 7.7;
-      const offerWage = Math.round((c.baseWage + 20) * socialMult);
       offers.push({
         id: `offer_up_${chosenId}`,
         clubId: chosenId,
         leagueId: higherLeague,
         roleTitle: isStarterOffer ? 'Key Forward' : 'Impact Sub (2nd Half)',
         squadRole: isStarterOffer ? 'starter' : 'sub',
-        wage: offerWage,
         style: c.style,
         reason: isStarterOffer
-          ? `Scouted after an elite ${avgRating.toFixed(1)} avg season${socialPct > 10 ? ` & viral ${formatCompactCount(career.followers)} fanbase (+${socialPct}% wage!)` : ''}. Immediate starting role in ${LEAGUE_NAMES[higherLeague].name}!`
+          ? `Scouted after an elite ${avgRating.toFixed(1)} avg season. Immediate starting role in ${LEAGUE_NAMES[higherLeague].name}!`
           : `Big step up to ${LEAGUE_NAMES[higherLeague].name} (Squad avg ${Math.round(clubAvgOvr)} OVR vs your ${userOvr} OVR). You start on the bench as an Impact Sub — earn 70+ Coach Trust to break into the Starting XI!`,
       });
     }
@@ -869,12 +882,11 @@ function buildEndOfSeasonTransfers(career: CareerState): {
         leagueId: nextLeagueOf(chosenId),
         roleTitle: 'Starting Striker',
         squadRole: 'starter',
-        wage: Math.round(Math.max(career.wage + 10, c.baseWage + 8) * Math.max(1, socialMult * 0.9)),
         style: c.style,
         reason:
           c.style === 'direct_wall'
-            ? `Wants a direct runner who uses the boards (Squad OVR ${c.teamBudget})${socialPct > 10 ? ` · +${socialPct}% social fame wage!` : ''}`
-            : `Looking for a sharp link-up striker (Squad OVR ${c.teamBudget})${socialPct > 10 ? ` · +${socialPct}% social fame wage!` : ''}`,
+            ? `Wants a direct runner who uses the boards (Squad OVR ${c.teamBudget})`
+            : `Looking for a sharp link-up striker (Squad OVR ${c.teamBudget})`,
       });
     }
   }
@@ -1560,7 +1572,10 @@ export function completeLeagueMatch(career: CareerState, stats: MatchStats): Car
     };
 
     next.lastSeasonSummary = summary;
-    next.pendingTransfers = offers;
+    next.pendingTransfers = offers.map(offer => ({
+      ...offer,
+      ...getContractPay(next, offer, summary.userClubPromoted),
+    }));
   }
 
   return next;
@@ -2787,7 +2802,9 @@ export function acceptTransferChoice(career: CareerState, offerId: string): Care
   next.lastClosedRoundKey = null;
   next.clubId = offer.clubId;
   next.leagueId = offer.leagueId;
-  next.wage = offer.wage;
+  next.wage = offer.fameWageBonus == null
+    ? getContractPay(career, offer, career.lastSeasonSummary.userClubPromoted).wage
+    : offer.wage;
   next.roleTitle = resolvedRole === 'sub' ? 'Impact Sub (2nd Half)' : offer.roleTitle;
   next.squadRole = resolvedRole;
   next.coachTrust = resolvedRole === 'sub' ? 30 : 65;
@@ -3038,6 +3055,16 @@ export function migrateCareerSave(parsed: CareerState): CareerState {
   if (parsed.season === 1 && (parsed.careerTotalMatches ?? parsed.seasonStats.appearances) === 3 &&
       !parsed.feed.some(post => post.id === FIRST_PRESS_QUESTION_ID)) {
     parsed.feed = [createFirstPressQuestion(parsed, parsed.lastMatchReward?.round ?? 3), ...parsed.feed].slice(0, 24);
+  }
+  const seasonSummary = parsed.lastSeasonSummary;
+  if (seasonSummary && parsed.pendingTransfers?.some(offer => offer.fameWageBonus == null)) {
+    parsed.pendingTransfers = parsed.pendingTransfers.map(offer => offer.fameWageBonus != null ? offer : {
+      ...offer,
+      ...getContractPay(parsed, offer, seasonSummary.userClubPromoted),
+      reason: offer.reason
+        .replace(/ \(\+\d+% (social fame contract!|fame boost|social media value|wage!)\)/, '')
+        .replace(/ · \+\d+% social fame wage!$/, ''),
+    });
   }
   return parsed;
 }

@@ -265,7 +265,9 @@ export const TransferWindow: React.FC<TransferWindowProps> = ({ career, onChoose
                               {startsAsSub ? 'Impact Sub (2nd Half)' : offer.roleTitle}
                             </strong>
                           </span>
-                          <strong>🪙 {offer.wage} / match</strong>
+                          <strong title={offer.fameWageBonus ? `Includes +${offer.fameWageBonus} coins per match from fame` : undefined}>
+                            🪙 {offer.wage} / match
+                          </strong>
                         </div>
 
                         <p className="offer-reason">

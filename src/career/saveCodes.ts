@@ -82,6 +82,7 @@ const international = shape({
   userWonTrophy: optional(flag), userGoalsInTournament: optional(count),
 });
 const transfer = shape({ id: text, clubId, leagueId, roleTitle: text, squadRole, wage: count,
+  fameWageBonus: optional(count),
   style: oneOf(['direct_wall', 'short_pass']), reason: text, isStayOption: optional(flag) });
 const leagueMovement = shape({ clubId, fromLeague: leagueId, toLeague: leagueId });
 const seasonSummary = shape({

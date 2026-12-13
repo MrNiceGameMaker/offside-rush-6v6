@@ -40,6 +40,7 @@ import {
   resolveContrastingAwayKit,
 } from '../career/clubs';
 import { CareerState } from '../career/types';
+import { decodeCareerSave, encodeCareerSave } from '../career/saveCodes';
 import { sponsorsAvailable } from '../career/sponsors';
 import { getCareerEntryTab, nextTip } from '../ui/CareerCoach';
 import {
@@ -186,6 +187,48 @@ describe('Stage 2 — Career Mode', () => {
     expect(s2.leagues.div3.clubIds).toContain('harbor_fc');
     expect(s2.leagues.div4.clubIds).not.toContain('harbor_fc');
     expect(s2.clubHistory).toHaveLength(1);
+  });
+
+  it('prices renewals and transfer offers from the club base even after an inflated old contract', () => {
+    const rookie = createNewCareer();
+    rookie.followers = 20_000_000;
+    rookie.socials = { instaPitch: 5_000_000, kickTok: 5_000_000, chirpX: 5_000_000, pitchTube: 5_000_000 };
+    const stats = makeStats({ homeScore: 4, awayScore: 0, userGoals: 2, userRating: 8.2 });
+    const season = playFullSeason(rookie, stats);
+    const inflated = playFullSeason({ ...rookie, wage: 52_308_737_860_918_984 }, stats);
+    expect(inflated.pendingTransfers).toEqual(season.pendingTransfers);
+    expect(season.lastSeasonSummary?.userClubPromoted).toBe(true);
+
+    const stay = season.pendingTransfers!.find(offer => offer.isStayOption)!;
+    const upgrade = season.pendingTransfers!.find(offer => offer.id.startsWith('offer_up_'))!;
+    const lateral = season.pendingTransfers!.find(offer => offer.id.startsWith('offer_same_'))!;
+    const stayBase = getClub(stay.clubId).baseWage;
+    const upgradeBase = getClub(upgrade.clubId).baseWage;
+    const lateralBase = getClub(lateral.clubId).baseWage;
+    expect(stay.fameWageBonus).toBe(Math.round(stayBase * 13.1));
+    expect(stay.wage).toBe(Math.round(stayBase * 14.1) + 25);
+    expect(upgrade.wage).toBe(upgradeBase * 16 + 20);
+    expect(lateral.wage).toBe(Math.round(lateralBase * 14.4) + 8);
+  });
+
+  it('reprices legacy pending offers on import and when accepted directly', async () => {
+    const season = playFullSeason(createNewCareer(), makeStats({ homeScore: 3, awayScore: 0, userRating: 8 }));
+    const legacy = structuredClone(season);
+    legacy.wage = 52_308_737_860_918_984;
+    legacy.coins = 2 ** 60;
+    for (const offer of legacy.pendingTransfers!) {
+      delete offer.fameWageBonus;
+      offer.wage = legacy.wage;
+    }
+    const imported = await decodeCareerSave(await encodeCareerSave(legacy));
+    expect(imported.pendingTransfers).toEqual(season.pendingTransfers);
+    expect(imported.coins).toBe(legacy.coins);
+    expect(imported.wage).toBe(legacy.wage);
+
+    for (const offer of season.pendingTransfers!) {
+      expect(acceptTransferChoice(legacy, offer.id).wage).toBe(offer.wage);
+      expect(acceptTransferChoice(imported, offer.id).wage).toBe(offer.wage);
+    }
   });
 
   it('lets a player without offers still stay and play the next season', () => {
