@@ -64,8 +64,8 @@ export function createRookieUserAttributes(): UserAttributes {
   };
 }
 
-/** The GOAT: MaraPele's retirement match attributes — 20 in every single category (200/200 OVR)! */
-export function createMaraPeleAttributes(): UserAttributes {
+/** Attributes for the player's farewell match in the opening dream. */
+export function createFarewellAttributes(): UserAttributes {
   return {
     pace: 20,
     acceleration: 20,

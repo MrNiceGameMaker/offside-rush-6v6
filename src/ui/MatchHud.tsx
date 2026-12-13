@@ -1,11 +1,12 @@
 import React from 'react';
+import { coachGoalReached, type CoachGoal, type CoachGoalStats } from '../career/coachGoals';
 import { getOpponentTierProfile, HOME_CLUB } from '../engine/constants';
 import { CoachState, ControlState, MatchMode, MatchPhase, OpponentTier } from '../engine/types';
 
 import { ClubShield, MatchButton, Striker, StrikerPanel } from './MatchStatus';
 import './match.css';
 
-export interface HudSnapshot {
+export interface HudSnapshot extends CoachGoalStats {
   coach?: CoachState;
   striker: Striker;
   mode: MatchMode;
@@ -20,7 +21,6 @@ export interface HudSnapshot {
   actionLabel: ControlState['actionLabel'];
   isShooting: boolean;
   shotPower: number;
-  userRating: number;
   userStamina: number;
   lastScorerName: string | null;
   lastScorerTeam: 'home' | 'away' | null;
@@ -50,6 +50,7 @@ interface MatchHudProps {
   paused?: boolean;
   isFullscreen?: boolean;
   showTouchControls: boolean;
+  coachGoal?: CoachGoal;
   onToggleMute: () => void;
   onSkipReplay: () => void;
   onTogglePause?: () => void;
@@ -74,6 +75,7 @@ export const MatchHud: React.FC<MatchHudProps> = ({
   paused = false,
   isFullscreen = false,
   showTouchControls,
+  coachGoal,
   onToggleMute,
   onSkipReplay,
   onTogglePause,
@@ -151,6 +153,29 @@ export const MatchHud: React.FC<MatchHudProps> = ({
           )}
         </div>
       </div>
+
+      {coachGoal && !paused && !replaying && hud.phase !== 'fulltime' && (
+        <aside className="live-coach-bonus" aria-label={coachGoal.title}>
+          <strong className="live-coach-bonus-title">
+            {coachGoal.title}
+            {coachGoalReached(coachGoal, hud) && <span aria-label="Complete"> ✓</span>}
+          </strong>
+          <ul>
+            {coachGoal.targets.map((target, index) => {
+              const reached = hud[target.metric] >= target.amount;
+              const progress = Math.min(hud[target.metric], target.amount);
+              const displayProgress = target.metric === 'userRating'
+                ? (Math.floor(progress * 10) / 10).toFixed(1) : progress;
+              return (
+                <li key={target.metric} className={reached ? 'complete' : undefined}>
+                  {index > 0 && <span className="coach-bonus-or"> or </span>}
+                  {target.label} <b>{displayProgress}/{target.amount}{reached && ' ✓'}</b>
+                </li>
+              );
+            })}
+          </ul>
+        </aside>
+      )}
 
       {paused && hud.phase !== 'fulltime' && (
         <div className="manga-intro-backdrop" style={{ zIndex: 45, pointerEvents: 'auto', background: 'rgba(5, 8, 20, 0.84)' }}>

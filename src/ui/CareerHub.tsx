@@ -1,21 +1,25 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
+  FIRST_PRESS_QUESTION_ID,
   formatCompactCount,
   getCareerSocials,
   getLifestylePerks,
   getNextUserFixture,
+  getPendingFirstPressQuestion,
   getShopItemBenefit,
   getSocialFameTier,
   getSocialImpactSummary,
   getUserClubSquad,
   getUserLeaguePosition,
+  LEGEND_FAREWELL_POST_ID,
   sortStandings,
 } from '../career/careerEngine';
 import { getClub, LEAGUE_ORDER, SHOP_ITEMS } from '../career/clubs';
+import { getCoachGoal, getCoachGoalBonus } from '../career/coachGoals';
 import { TRICK_BOOTS_ID } from '../engine/constants';
 import { SHOP_CATEGORY_GROUPS } from '../career/lifestyleShop';
 import { canSignSponsor, getSponsorBrand, sponsorsAvailable, SPONSOR_BRANDS } from '../career/sponsors';
-import { CareerState, CareerTip, CupBracketMatch, LeagueId, ShopItem, UpgradeKey } from '../career/types';
+import { CareerState, CareerTip, CupBracketMatch, FeedPost, LeagueId, ShopItem, UpgradeKey } from '../career/types';
 import { CareerCoach, CareerPlaybook, type HubTab, nextTip, sponsorLock } from './CareerCoach';
 import {
   getAgeAttributeCap,
@@ -33,7 +37,7 @@ interface CareerHubProps {
   initialTab?: HubTab;
   onPlayNextMatch: () => void;
   onOpenTransfers: () => void;
-  onUpgrade: (key: UpgradeKey) => void;
+  onUpgrade: (key: UpgradeKey) => boolean;
   onPractice: () => void;
   onDismissTip: (tip: CareerTip) => void;
   onBuyOrEquip: (itemId: string) => void;
@@ -67,8 +71,8 @@ function getShopRarityClass(price: number): string {
 }
 
 function getPressIllustration(postId: string): string {
-  if (postId === 'marapele_retire_post') return 'story-farewell.webp';
-  if (postId === 'wonderkid_callout' || postId.startsWith('sponsor_')) return 'story-debut.webp';
+  if (postId === LEGEND_FAREWELL_POST_ID) return 'story-farewell.webp';
+  if (postId === FIRST_PRESS_QUESTION_ID || postId === 'wonderkid_callout' || postId.startsWith('sponsor_')) return 'story-debut.webp';
   if (postId.startsWith('cup_')) return 'cup-banner.jpg';
   if (postId.startsWith('cl_')) return 'ucl-banner.jpg';
   if (postId.startsWith('intl_')) return 'intl-callup.jpg';
@@ -76,16 +80,42 @@ function getPressIllustration(postId: string): string {
   return 'manga-goal.jpg';
 }
 
-const KIT_PREVIEW_SWATCHES = [
-  { label: 'Crimson', hex: '#dc2626' },
-  { label: 'Emerald', hex: '#16a34a' },
-  { label: 'Solar Gold', hex: '#eab308' },
-  { label: 'Royal Purple', hex: '#7c3aed' },
-  { label: 'Crisp White', hex: '#f8fafc' },
-  { label: 'Obsidian', hex: '#0f172a' },
-  { label: 'Orange', hex: '#f97316' },
-  { label: 'Sky Blue', hex: '#0ea5e9' },
-];
+function FeedPostCard({ post, onReply }: { post: FeedPost; onReply: CareerHubProps['onReplyPost'] }) {
+  const firstQuestion = post.id === FIRST_PRESS_QUESTION_ID && !post.selectedReply;
+  return (
+    <article className={`feed-post role-${post.role} ${post.role === 'media' ? 'story-clipping' : 'aaa-comic-post'}${firstQuestion ? ' first-press-question' : ''}`}>
+      <div className="feed-post-head">
+        <strong>{post.author}</strong>
+        <span className="feed-handle">{post.handle}</span>
+        <span className="feed-tag">{post.matchTag}</span>
+      </div>
+      {post.role === 'media' ? (
+        <div className="story-clipping-body">
+          <img src={`./assets/${getPressIllustration(post.id)}`} alt="" loading="lazy" decoding="async" />
+          <p>{post.body}</p>
+        </div>
+      ) : <p>{post.body}</p>}
+      {post.selectedReply ? (
+        <div className="feed-replied">
+          ✓ Replied: &ldquo;{post.selectedReply}&rdquo;
+        </div>
+      ) : post.replyOptions && post.replyOptions.length > 0 ? (
+        <div className="feed-replies">
+          {post.replyOptions.map((opt) => (
+            <button
+              key={opt.id}
+              type="button"
+              className="reply-btn aaa-reply-pill"
+              onClick={() => onReply(post.id, opt.id)}
+            >
+              💬 &ldquo;{opt.text}&rdquo; <strong>+{opt.followerBonus} Fans</strong>
+            </button>
+          ))}
+        </div>
+      ) : null}
+    </article>
+  );
+}
 
 export const CareerHub: React.FC<CareerHubProps> = ({
   career,
@@ -129,8 +159,16 @@ export const CareerHub: React.FC<CareerHubProps> = ({
   const [tableLeague, setTableLeague] = useState<LeagueId>(career.leagueId);
   const [nameInput, setNameInput] = useState<string>(career.profile.name);
   const [numInput, setNumInput] = useState<number>(career.profile.number);
-  const [previewKitHex, setPreviewKitHex] = useState<string | null>(null);
   const [justUpgradedKey, setJustUpgradedKey] = useState<string | null>(null);
+  const [guidedKickoff, setGuidedKickoff] = useState(false);
+  const kickoffNoteRef = useRef<HTMLParagraphElement>(null);
+
+  useEffect(() => {
+    if (tab !== 'home' || !guidedKickoff) return;
+    const note = kickoffNoteRef.current;
+    note?.scrollIntoView({ block: 'center', inline: 'nearest' });
+    note?.focus({ preventScroll: true });
+  }, [tab, guidedKickoff]);
 
   useEffect(() => {
     if (career.cupMatch?.active) {
@@ -149,6 +187,7 @@ export const CareerHub: React.FC<CareerHubProps> = ({
   ]);
 
   const club = getClub(career.clubId);
+  const coachGoal = getCoachGoal(club);
   const league = career.leagues[career.leagueId];
   const userPos = getUserLeaguePosition(career);
   const nextFix = getNextUserFixture(career);
@@ -157,6 +196,8 @@ export const CareerHub: React.FC<CareerHubProps> = ({
     !activeCupOpp && career.championsLeague?.active && career.championsLeague.opponentClubId
       ? getClub(career.championsLeague.opponentClubId)
       : null;
+  const canKickOff = !career.pendingTransfers && Boolean(activeCupOpp || activeClOpp || nextFix);
+  const showKickoffHint = tab === 'home' && guidedKickoff && canKickOff;
 
   const cupWonThisSeason = career.cupMatch?.championClubId === career.clubId;
   const cupInFinal = Boolean(career.cupMatch?.active && (career.cupMatch.stageIndex ?? 0) === 4);
@@ -215,6 +256,7 @@ export const CareerHub: React.FC<CareerHubProps> = ({
   const unreadFeedReplies = career.feed.filter(
     (p) => !p.selectedReply && p.replyOptions && p.replyOptions.length > 0,
   ).length;
+  const firstInterview = getPendingFirstPressQuestion(career);
 
   const isEquipped = (itemId: string): boolean => {
     const item = SHOP_ITEMS.find((i) => i.id === itemId);
@@ -228,11 +270,23 @@ export const CareerHub: React.FC<CareerHubProps> = ({
   };
 
   const handleTriggerUpgrade = (key: UpgradeKey) => {
+    if (!onUpgrade(key)) return;
+    if (tip === 'upgrade' && canKickOff && !career.internationalTournament) {
+      setGuidedKickoff(true);
+      setTab('home');
+      return;
+    }
     setJustUpgradedKey(key);
-    onUpgrade(key);
     window.setTimeout(() => {
       setJustUpgradedKey((curr) => (curr === key ? null : curr));
     }, 520);
+  };
+
+  const handleKickoff = () => {
+    if ((guidedKickoff || tip === 'matchday') && !career.academy.tips.includes('matchday')) {
+      onDismissTip('matchday');
+    }
+    onPlayNextMatch();
   };
 
   return (
@@ -376,8 +430,9 @@ export const CareerHub: React.FC<CareerHubProps> = ({
 
       {/* Animated Tab Stage */}
       <div className="career-body aaa-hub-stage" key={tab}>
-        {tip && <CareerCoach career={career} tab={tab} tip={tip} navigate={showTab}
+        {tip && !showKickoffHint && <CareerCoach career={career} tab={tab} tip={tip} navigate={showTab}
           offers={onOpenTransfers} dismiss={() => { setHiddenTipTab(tab); onDismissTip(tip); }} />}
+        {tab === 'feed' && firstInterview && <FeedPostCard post={firstInterview} onReply={onReplyPost} />}
         {tab === 'home' && (
           <div className="aaa-matchday-layout">
             {/* Left Showcase: Live Recolored Anime Striker Card + Active Flex Status */}
@@ -483,21 +538,15 @@ export const CareerHub: React.FC<CareerHubProps> = ({
                     </div>
                   </div>
 
-                  <div className="aaa-mission-banner gold-mission">
-                    <span className="mission-tag">🏆 GIANT-KILLER BOUNTY</span>
-                    <p>
-                      Score against this powerhouse for <strong>+150 Coins, +3 TP, +450 Fans</strong>{' '}
-                      &amp; instant higher-league Scout radar!
-                    </p>
-                  </div>
-
-                  <button
-                    type="button"
-                    className="manga-cta-btn play-next-btn"
-                    onClick={onPlayNextMatch}
-                  >
-                    🏆 KICK OFF ARENA CUP CLASH! ⚡
-                  </button>
+                  {activeCupOpp.leagueId === 'div1' && (
+                    <div className="aaa-mission-banner gold-mission">
+                      <span className="mission-tag">🏆 GIANT-KILLER BOUNTY</span>
+                      <p>
+                        Score a goal for <strong>+150 Coins, +3 TP and +450 Fans</strong>
+                        {career.leagueId !== 'div1' && !career.scoutInterest.active && ' and interest from a higher-division scout'}.
+                      </p>
+                    </div>
+                  )}
                 </>
               ) : activeClOpp ? (
                 <>
@@ -552,14 +601,6 @@ export const CareerHub: React.FC<CareerHubProps> = ({
                       for massive Coins, TP &amp; viral international fame!
                     </p>
                   </div>
-
-                  <button
-                    type="button"
-                    className="manga-cta-btn play-next-btn ucl-cta-btn"
-                    onClick={onPlayNextMatch}
-                  >
-                    ⭐ KICK OFF CHAMPIONS LEAGUE! ⚡
-                  </button>
                 </>
               ) : nextFix ? (
                 <>
@@ -602,8 +643,8 @@ export const CareerHub: React.FC<CareerHubProps> = ({
                   </div>
 
                   <div className="aaa-mission-banner">
-                    <span className="mission-tag">🎯 COACH MISSION (+30 COINS)</span>
-                    <p>{club.coachGoal}</p>
+                    <span className="mission-tag">🎯 COACH MISSION (+{getCoachGoalBonus(career.leagueId)} COINS)</span>
+                    <p>To earn it, {coachGoal.targets.map(target => target.instruction).join(' or ')}.</p>
                     {career.benchedNextMatch ? (
                       <div className="mission-sub-alert warn">
                         🪑 Benched for 1 match after poor form — enter in the 2nd half &amp; turn it around!
@@ -614,16 +655,28 @@ export const CareerHub: React.FC<CareerHubProps> = ({
                       </div>
                     ) : null}
                   </div>
-
-                  <button
-                    type="button"
-                    className="manga-cta-btn play-next-btn"
-                    onClick={onPlayNextMatch}
-                  >
-                    ⚡ KICK OFF MATCHDAY! 🔥
-                  </button>
                 </>
               ) : null}
+
+              {showKickoffHint && (
+                <p id="career-kickoff-note" className="career-kickoff-note" ref={kickoffNoteRef} tabIndex={-1}>
+                  <strong>Upgrade complete!</strong> Press Kick Off below to start your next match.
+                </p>
+              )}
+              {canKickOff && (
+                <button
+                  type="button"
+                  className={`manga-cta-btn play-next-btn${activeClOpp ? ' ucl-cta-btn' : ''}`}
+                  aria-describedby={showKickoffHint ? 'career-kickoff-note' : undefined}
+                  onClick={handleKickoff}
+                >
+                  {activeCupOpp
+                    ? '🏆 KICK OFF ARENA CUP CLASH! ⚡'
+                    : activeClOpp
+                      ? '⭐ KICK OFF CHAMPIONS LEAGUE! ⚡'
+                      : '⚡ KICK OFF MATCHDAY! 🔥'}
+                </button>
+              )}
 
               {career.lastMatchReward && (
                 <div className="last-reward-bar aaa-last-recap">
@@ -1596,38 +1649,8 @@ export const CareerHub: React.FC<CareerHubProps> = ({
               <div className="career-card feed-card">
                 <h3>💬 Live Arena Buzz</h3>
                 <div className="feed-list">
-                  {career.feed.map((post) => (
-                    <article key={post.id} className={`feed-post role-${post.role} ${post.role === 'media' ? 'story-clipping' : 'aaa-comic-post'}`}>
-                      <div className="feed-post-head">
-                        <strong>{post.author}</strong>
-                        <span className="feed-handle">{post.handle}</span>
-                        <span className="feed-tag">{post.matchTag}</span>
-                      </div>
-                      {post.role === 'media' ? (
-                        <div className="story-clipping-body">
-                          <img src={`./assets/${getPressIllustration(post.id)}`} alt="" loading="lazy" decoding="async" />
-                          <p>{post.body}</p>
-                        </div>
-                      ) : <p>{post.body}</p>}
-                      {post.selectedReply ? (
-                        <div className="feed-replied">
-                          ✓ Replied: &ldquo;{post.selectedReply}&rdquo;
-                        </div>
-                      ) : post.replyOptions && post.replyOptions.length > 0 ? (
-                        <div className="feed-replies">
-                          {post.replyOptions.map((opt) => (
-                            <button
-                              key={opt.id}
-                              type="button"
-                              className="reply-btn aaa-reply-pill"
-                              onClick={() => onReplyPost(post.id, opt.id)}
-                            >
-                              💬 &ldquo;{opt.text}&rdquo; <strong>+{opt.followerBonus} Fans</strong>
-                            </button>
-                          ))}
-                        </div>
-                      ) : null}
-                    </article>
+                  {career.feed.filter(post => post.id !== firstInterview?.id).map(post => (
+                    <FeedPostCard key={post.id} post={post} onReply={onReplyPost} />
                   ))}
                 </div>
               </div>
@@ -1746,13 +1769,12 @@ export const CareerHub: React.FC<CareerHubProps> = ({
                         <div className="shop-item-head">
                           {item.id === TRICK_BOOTS_ID ? (
                             <img src="./assets/trick-master.webp" className="shop-swatch" alt="" />
-                          ) : item.previewColor ? (
-                            <span
-                              className="shop-swatch"
-                              style={{ backgroundColor: item.previewColor }}
-                            />
                           ) : (
-                            <span className="shop-emoji-icon">{item.icon ?? '✨'}</span>
+                            <span
+                              aria-hidden="true"
+                              className="shop-emoji-icon"
+                              style={{ borderColor: item.previewColor }}
+                            >{item.icon}</span>
                           )}
                           <div style={{ flex: 1 }}>
                             <strong>{item.name}</strong>
@@ -1829,42 +1851,9 @@ export const CareerHub: React.FC<CareerHubProps> = ({
                   hairStyle={career.profile.hairStyle}
                   hairColor={career.profile.hairColor}
                   bootColor={career.profile.bootColor}
-                  jerseyColor={previewKitHex ?? club.kit.primary}
+                  jerseyColor={club.kit.primary}
                   badgeText={`${fame.title.toUpperCase()} · ${userOvr} OVR`}
                 />
-              </div>
-              <div className="dossier-kit-tester">
-                <div className="dossier-kit-tester-head">
-                  <span>👕 Test Club Kit Preview</span>
-                  {previewKitHex && (
-                    <button
-                      type="button"
-                      className="mini-tab"
-                      onClick={() => setPreviewKitHex(null)}
-                    >
-                      Reset ({club.short})
-                    </button>
-                  )}
-                </div>
-                <div className="swatch-row">
-                  <button
-                    type="button"
-                    title={`Current Club: ${club.name}`}
-                    className={`manga-dot-btn ${previewKitHex === null ? 'active' : ''}`}
-                    style={{ backgroundColor: club.kit.primary }}
-                    onClick={() => setPreviewKitHex(null)}
-                  />
-                  {KIT_PREVIEW_SWATCHES.map((s) => (
-                    <button
-                      key={s.hex}
-                      type="button"
-                      title={`Preview ${s.label} Kit`}
-                      className={`manga-dot-btn ${previewKitHex === s.hex ? 'active' : ''}`}
-                      style={{ backgroundColor: s.hex }}
-                      onClick={() => setPreviewKitHex(s.hex)}
-                    />
-                  ))}
-                </div>
               </div>
               <BootsShowcaseCard bootColor={career.profile.bootColor} />
             </div>

@@ -57,12 +57,12 @@ const DREAM_REPORTS = [
   },
 ];
 
-interface MaraPeleMontageProps {
+interface FarewellMontageProps {
   profile: PlayerProfile;
   onStartFinale: () => void;
 }
 
-export function MaraPeleMontage({ profile, onStartFinale }: MaraPeleMontageProps) {
+export function FarewellMontage({ profile, onStartFinale }: FarewellMontageProps) {
   const [reportIndex, setReportIndex] = useState(0);
   const [paused, setPaused] = useState(false);
   const report = DREAM_REPORTS[reportIndex];
@@ -159,14 +159,14 @@ export function MaraPeleMontage({ profile, onStartFinale }: MaraPeleMontageProps
   );
 }
 
-interface MaraPelePressScreenProps {
+interface FarewellPressScreenProps {
   profile: PlayerProfile;
   stats: MatchStats;
   startingClubName: string;
   onContinue: () => void;
 }
 
-export function MaraPelePressScreen({ profile, stats, startingClubName, onContinue }: MaraPelePressScreenProps) {
+export function FarewellPressScreen({ profile, stats, startingClubName, onContinue }: FarewellPressScreenProps) {
   return (
     <MangaStoryPage
       kind="farewell"

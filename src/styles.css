@@ -6218,37 +6218,3 @@ body,
     display: none;
   }
 }
-
-.dossier-kit-tester {
-  padding: 7px 9px;
-  border-radius: 10px;
-  background: rgba(5, 10, 24, 0.88);
-  border: 2px solid rgba(56, 189, 248, 0.4);
-  box-shadow: 4px 4px 0 #050814;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.dossier-kit-tester-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 6px;
-  font-family: 'Chakra Petch', sans-serif;
-  font-size: 0.7rem;
-  font-weight: 900;
-  color: #fde047;
-  text-transform: uppercase;
-}
-
-.dossier-kit-tester .swatch-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
-}
-
-.dossier-kit-tester .manga-dot-btn {
-  width: 22px;
-  height: 22px;
-}

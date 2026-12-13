@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   acceptTransferChoice,
   applyTrainingUpgrade,
@@ -13,14 +13,19 @@ import {
   computeLegacySummary,
   createNewCareer,
   dismissInternationalTournament,
+  evaluateCoachGoal,
   generate7ClubSchedule,
   getCareerSocials,
   getLifestylePerks,
   getNextUserFixture,
+  getPendingFirstPressQuestion,
   getSocialContractMultiplier,
   getSocialImpactSummary,
   getUserClubSquad,
+  LEGEND_FAREWELL_POST_ID,
+  loadCareer,
   resolveMangaDilemma,
+  replyToFeedPost,
   retireCareer,
   signSponsorDeal,
 } from '../career/careerEngine';
@@ -36,9 +41,9 @@ import {
 } from '../career/clubs';
 import { CareerState } from '../career/types';
 import { sponsorsAvailable } from '../career/sponsors';
-import { nextTip } from '../ui/CareerCoach';
+import { getCareerEntryTab, nextTip } from '../ui/CareerCoach';
 import {
-  createMaraPeleAttributes,
+  createFarewellAttributes,
   getAttributeUpgradeCost,
   getOverallRating,
   getUserOverallRating,
@@ -106,6 +111,34 @@ describe('Stage 2 — Career Mode', () => {
     expect(c1.trialCompleted).toBe(true);
     expect(c1.trialSummary).toContain('1-1');
     expect(c1.coins).toBeGreaterThan(0);
+  });
+
+  it('updates the farewell story and a previously selected reply in existing careers', () => {
+    const saved = createNewCareer('Rookie');
+    const farewell = saved.feed.find(post => post.id === LEGEND_FAREWELL_POST_ID)!;
+    expect(farewell.body).toContain('Rookie, the best player in football history');
+    farewell.id = 'old_legend_retire_post';
+    farewell.body = 'The former star retires.';
+    const callup = saved.feed.find(post => post.id === 'wonderkid_callout')!;
+    const reply = callup.replyOptions!.find(option => option.id === 'goat')!;
+    reply.text = 'The former star started somewhere too.';
+    callup.selectedReply = reply.text;
+    saved.followers += reply.followerBonus;
+
+    vi.stubGlobal('window', { localStorage: { getItem: () => JSON.stringify(saved) } });
+    try {
+      const loaded = loadCareer()!;
+      expect(loaded.feed.find(post => post.id === LEGEND_FAREWELL_POST_ID)?.body).toContain('Rookie');
+      const loadedCallup = loaded.feed.find(post => post.id === callup.id);
+      expect(loadedCallup?.selectedReply).toBe('Every legend starts somewhere.');
+      expect(loadedCallup?.replyOptions?.find(option => option.id === 'goat')).toMatchObject({
+        text: 'Every legend starts somewhere.',
+        followerBonus: 35,
+      });
+      expect(loaded.followers).toBe(saved.followers);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('closes each round exactly once, updates standings, and grants wage/TP/followers', () => {
@@ -240,17 +273,16 @@ describe('Stage 2 — Career Mode', () => {
     expect(Math.max(...ovrs) - Math.min(...ovrs)).toBeGreaterThanOrEqual(10);
   });
 
-  it('resolves kit clashes with high visual contrast and builds MaraPele at 200/200 OVR', () => {
+  it('resolves kit clashes with high visual contrast and builds the farewell player at 200/200 OVR', () => {
     // Blue (Harbor FC) vs Indigo (Westgate SC) -> must auto-swap to high-contrast away kit!
     const home = getClub('harbor_fc').kit;
     const clashingAway = getClub('westgate_sc').kit;
     const resolved = resolveContrastingAwayKit(home, clashingAway);
     expect(colorDistance(home.primary, resolved.primary)).toBeGreaterThanOrEqual(220);
 
-    // MaraPele has 20 in every single attribute (200/200 OVR)
-    const mara = createMaraPeleAttributes();
-    expect(getUserOverallRating(mara)).toBe(200);
-    expect(Object.values(mara).every((v) => v === 20)).toBe(true);
+    const farewell = createFarewellAttributes();
+    expect(getUserOverallRating(farewell)).toBe(200);
+    expect(Object.values(farewell).every((v) => v === 20)).toBe(true);
 
     // 16yo Wonderkid starts with age 16, nationality, and the "not another flop" headline
     const c = createNewCareer('Yossi', { nationality: '🇮🇱 Israel', skinTone: '#d99b6c' });
@@ -582,7 +614,7 @@ describe('Stage 2 — Career Mode', () => {
     ).toBe(perks.lifestyleFansPerMatch);
   });
 
-  it('introduces training, replies and purchases as the career progresses', () => {
+  it('guides the rookie through upgrades, the shop and then the first interview', () => {
     let player = createNewCareer('Rookie');
     expect(nextTip(player, 'home')).toBeUndefined();
     player = completeLeagueMatch(player, makeStats());
@@ -590,13 +622,32 @@ describe('Stage 2 — Career Mode', () => {
     player = applyTrainingUpgrade(player, 'pace');
     expect(nextTip(player, 'training')).toBeUndefined();
     player = completeLeagueMatch(player, makeStats());
-    expect(nextTip(player, 'home')).toBe('fans');
-    expect(nextTip(player, 'shop')).toBeUndefined();
-    player = completeLeagueMatch(player, makeStats());
     expect(nextTip(player, 'home')).toBe('shopping');
+    expect(getCareerEntryTab(player)).toBe('shop');
+    expect(nextTip(player, 'feed')).toBeUndefined();
+    expect(getPendingFirstPressQuestion(player)).toBeUndefined();
     player = buyOrEquipShopItem(player, 'boot_neon_cyan');
     expect(nextTip(player, 'shop')).toBeUndefined();
+    player = completeLeagueMatch(player, makeStats());
+    expect(getCareerEntryTab(player)).toBe('feed');
+    expect(nextTip(player, 'feed')).toBe('fans');
+    const question = getPendingFirstPressQuestion(player)!;
+    expect(question.body).toMatch(/Rookie.*\?/);
+    const answered = replyToFeedPost(player, question.id, 'team');
+    expect(getPendingFirstPressQuestion(answered)).toBeUndefined();
+    expect(answered.followers - player.followers).toBe(30);
+    expect(getCareerEntryTab(answered)).toBe('home');
+    expect(replyToFeedPost(answered, question.id, 'score')).toBe(answered);
     expect(sponsorsAvailable(player)).toBe(false);
+  });
+
+  it('completes the starting coach bonus on the third pass or an assist', () => {
+    const club = getClub('harbor_fc');
+    for (const passes of [0, 1, 2]) {
+      expect(evaluateCoachGoal(club, makeStats({ userPassesCompleted: passes, userAssists: 0 }))).toBe(false);
+    }
+    expect(evaluateCoachGoal(club, makeStats({ userPassesCompleted: 3, userAssists: 0 }))).toBe(true);
+    expect(evaluateCoachGoal(club, makeStats({ userPassesCompleted: 0, userAssists: 1 }))).toBe(true);
   });
 
   it('requires a season finish or an outstanding Division 1 cup performance for sponsors', () => {

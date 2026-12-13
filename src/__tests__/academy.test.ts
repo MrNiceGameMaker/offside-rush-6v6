@@ -82,11 +82,14 @@ describe('striker academy', () => {
     state.ball.pos = { x: user.pos.x + 3, y: user.pos.y };
     play(state);
     expect(state.coach?.lesson).toBe('tackle');
+    expect(state.coach?.targetId).toBe(away.id);
     play(state, 1, 0, 0, true);
     play(state, 30);
     expect(state.coach?.phase).toBe('success');
+    expect(state.coach?.targetId).toBeUndefined();
     for (let tick = 0; tick < 60 && state.coach?.lesson === 'tackle'; tick++) play(state);
     expect(state.coach?.learned).toContain('tackle');
+    expect(state.coach?.lesson).toBeNull();
     user.pos = { x: 20, y: 0 };
     user.facing = { x: 1, y: 0 };
     Object.assign(state.ball, { pos: user.pos, z: 0.8, ownerId: null });

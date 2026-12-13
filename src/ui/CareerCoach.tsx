@@ -1,4 +1,5 @@
 import { canSignSponsor, SPONSOR_BRANDS, sponsorsAvailable } from '../career/sponsors';
+import { getPendingFirstPressQuestion } from '../career/careerEngine';
 import type { CareerState, CareerTip } from '../career/types';
 import { getAgeAttributeCap, getAttributeUpgradeCost, USER_ATTRIBUTE_KEYS } from '../engine/attributes';
 
@@ -17,7 +18,7 @@ const guide: Record<CareerTip, { tab: HubTab; title: string; action: string; hin
   },
   shopping: {
     tab: 'shop', title: 'Your first shopping trip', action: 'Open shop',
-    hint: 'Buy gear to wear it right away. Check the price first! Find your homes and cars in My Crib.',
+    hint: 'Pick boots or any item you can afford. You can return to Matchday and keep saving.',
     target: '.aaa-buy-btn',
   },
   sponsor: {
@@ -35,7 +36,7 @@ const guide: Record<CareerTip, { tab: HubTab; title: string; action: string; hin
   },
   matchday: {
     tab: 'home', title: 'Ready for matchday?', action: 'Matchday',
-    hint: 'Check the coach’s goal before kick-off to earn extra coins. Follow the league table and cup draw here.',
+    hint: 'Press Kick Off to start your next match. Complete the coach’s goal for extra coins.',
     target: '.play-next-btn',
   },
   transfers: {
@@ -49,16 +50,25 @@ export function nextTip(career: CareerState, tab: HubTab): CareerTip | undefined
   const unseen = (tip: CareerTip) => !career.academy.tips.includes(tip);
   if (tab === 'home' && career.pendingTransfers) return unseen('transfers') ? 'transfers' : undefined;
   if (tab === 'squad' || tab === 'profile') return unseen(tab) ? tab : undefined;
+  if ((tab === 'home' || tab === 'feed') && games === 3 && getPendingFirstPressQuestion(career)) return 'fans';
   if (tab === 'home' || tab === 'feed') {
     if (unseen('sponsor') && SPONSOR_BRANDS.some(brand => canSignSponsor(career, brand))) return 'sponsor';
   }
-  if ((tab === 'home' || tab === 'shop') && games >= 3 && unseen('shopping')) return 'shopping';
-  if ((tab === 'home' || tab === 'feed') && games >= 2 && unseen('fans') &&
+  if ((tab === 'home' || tab === 'shop') && games >= 2 && unseen('shopping')) return 'shopping';
+  if ((tab === 'home' || tab === 'feed') && games >= 3 && unseen('fans') &&
       career.feed.some(post => !post.selectedReply && post.replyOptions?.length)) return 'fans';
   if ((tab === 'home' || tab === 'training') && games >= 1 && unseen('upgrade') &&
       USER_ATTRIBUTE_KEYS.some(k => career.attributes[k] < getAgeAttributeCap(career.profile.age) &&
         getAttributeUpgradeCost(career.attributes[k]) <= career.trainingPoints)) return 'upgrade';
   if (tab === 'home' && games >= 1 && unseen('matchday')) return 'matchday';
+}
+
+export function getCareerEntryTab(career: CareerState): HubTab {
+  if (career.pendingTransfers || career.internationalTournament) return 'home';
+  const games = career.careerTotalMatches ?? career.seasonStats.appearances;
+  if (games === 2 && nextTip(career, 'shop') === 'shopping') return 'shop';
+  if (games === 3 && getPendingFirstPressQuestion(career)) return 'feed';
+  return 'home';
 }
 
 export function CareerCoach({ career, tab, tip, navigate, dismiss, offers }: {
@@ -70,13 +80,15 @@ export function CareerCoach({ career, tab, tip, navigate, dismiss, offers }: {
   offers: () => void;
 }) {
   const info = guide[tip];
+  const firstInterview = tip === 'fans' && getPendingFirstPressQuestion(career);
+  const targetSelector = firstInterview ? '.first-press-question .aaa-reply-pill' : info.target;
   const inPlace = tab === info.tab;
   const show = () => {
     if (tip === 'transfers') return offers();
     navigate(info.tab);
     requestAnimationFrame(() => {
-      if (!info.target) return;
-      const target = document.querySelector<HTMLElement>('.aaa-hub-stage ' + info.target);
+      if (!targetSelector) return;
+      const target = document.querySelector<HTMLElement>('.aaa-hub-stage ' + targetSelector);
       if (!target) return;
       target.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'smooth' });
       target.focus({ preventScroll: true });
@@ -91,10 +103,10 @@ export function CareerCoach({ career, tab, tip, navigate, dismiss, offers }: {
     <aside className="career-coach" aria-label="Coach tip">
       <img src="./assets/academy-coach.webp" alt="" />
       <div>
-        <strong>{info.title}</strong>
+        <strong>{firstInterview ? 'Your first interview' : info.title}</strong>
         <p>{tip === 'upgrade' ? `${career.trainingPoints} TP ready! ` : ''}
           {tip === 'sponsor' && career.sponsorBreakthrough && career.season === 1 ? 'Your cup heroics got noticed! ' : ''}
-          {info.hint}
+          {firstInterview ? 'A reporter has a question for you. Pick a reply to gain fans.' : info.hint}
         </p>
       </div>
       {(info.target || tip === 'transfers') && (

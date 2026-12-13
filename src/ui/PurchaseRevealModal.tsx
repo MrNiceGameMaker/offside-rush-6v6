@@ -87,7 +87,7 @@ export const PurchaseRevealModal: React.FC<PurchaseRevealModalProps> = ({
             ) : (
               <div className={`reveal-pedestal ${rarityCls}`}>
                 <div className="reveal-pedestal-glow" />
-                <span className="reveal-pedestal-emoji">{item.icon ?? '✨'}</span>
+                <span className="reveal-pedestal-emoji" aria-hidden="true">{item.icon}</span>
                 <span className="reveal-pedestal-tier">{item.tierTag ?? item.category}</span>
               </div>
             )}

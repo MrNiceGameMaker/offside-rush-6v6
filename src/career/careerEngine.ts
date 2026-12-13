@@ -28,6 +28,7 @@ import {
 } from './tournaments';
 import { MANGA_DILEMMAS, pickDilemmaForRound } from './dilemmas';
 import { canSignSponsor, getSponsorBrand } from './sponsors';
+import { coachGoalReached, CUP_BOUNTY_GOAL, getCoachGoal, getCoachGoalBonus, LEAGUE_BONUS_SCALE } from './coachGoals';
 import {
   CareerState,
   ChampionsLeagueState,
@@ -555,14 +556,7 @@ function recordSimulatedGoalsForClub(
 
 /** Evaluates whether the user met their club's Coach Goal in a match */
 export function evaluateCoachGoal(club: ClubInfo, stats: MatchStats): boolean {
-  const g = club.coachGoal.toLowerCase();
-  if (g.includes('tackle')) return stats.userTacklesWon >= 1 || stats.userRating >= 7.2;
-  if (g.includes('board') || g.includes('wall')) return stats.userWallPasses >= 1 || stats.userGoals >= 1;
-  if (g.includes('pass') || g.includes('combination') || g.includes('tempo')) {
-    return stats.userPassesCompleted >= 3 || stats.userAssists >= 1;
-  }
-  if (g.includes('7.5')) return stats.userRating >= 7.5;
-  return stats.userGoals >= 1 || stats.userAssists >= 1 || stats.userPassesCompleted >= 3;
+  return coachGoalReached(getCoachGoal(club), stats);
 }
 
 /** Simulates a realistic 1st-half scoreline when the user enters at halftime as an Impact Sub */
@@ -899,7 +893,35 @@ function buildEndOfSeasonTransfers(career: CareerState): {
   };
 }
 
-const LEGEND_FAREWELL_NEWS = 'MaraPele, the best player in football history, lifts the World Cup one last time. The fastest player ever retires with the most goals and trophies.';
+export const LEGEND_FAREWELL_POST_ID = 'legend_farewell_post';
+export const FIRST_PRESS_QUESTION_ID = 'first_press_question';
+const LEGEND_FAREWELL_TAG = 'LEGEND RETIRES';
+const LEGEND_REPLY = 'Every legend starts somewhere.';
+
+function legendFarewellNews(name: string): string {
+  return `In the dream final, ${name}, the best player in football history, lifts the World Cup one last time. The fastest player ever retires with the most goals and trophies.`;
+}
+
+function createFirstPressQuestion(career: CareerState, round: number): FeedPost {
+  return {
+    id: FIRST_PRESS_QUESTION_ID,
+    author: 'Local Footy Wire',
+    handle: '@localfootywire',
+    role: 'media',
+    body: `${career.profile.name}, you’ve played your first three matches. What do you want to show the fans in your next game?`,
+    matchTag: 'FIRST INTERVIEW',
+    createdAtRound: round,
+    season: career.season,
+    replyOptions: [
+      { id: 'team', text: 'I want to help my team win!', followerBonus: 30 },
+      { id: 'score', text: 'I want to score a goal they’ll remember!', followerBonus: 30 },
+    ],
+  };
+}
+
+export function getPendingFirstPressQuestion(career: CareerState): FeedPost | undefined {
+  return career.feed.find(post => post.id === FIRST_PRESS_QUESTION_ID && !post.selectedReply);
+}
 
 export function createNewCareer(
   customName = 'Wonderkid #9',
@@ -1000,16 +1022,16 @@ export function createNewCareer(
         season: 1,
         replyOptions: [
           { id: 'prove', text: "I'll let my feet do the talking.", followerBonus: 25 },
-          { id: 'goat', text: 'MaraPele started somewhere too.', followerBonus: 35 },
+          { id: 'goat', text: LEGEND_REPLY, followerBonus: 35 },
         ],
       },
       {
-        id: 'marapele_retire_post',
+        id: LEGEND_FAREWELL_POST_ID,
         author: 'World Arena News',
         handle: '@worldarenanews',
         role: 'media',
-        body: LEGEND_FAREWELL_NEWS,
-        matchTag: 'LEGEND RETIRES',
+        body: legendFarewellNews(profile.name),
+        matchTag: LEGEND_FAREWELL_TAG,
         createdAtRound: 0,
         season: 1,
       },
@@ -1142,7 +1164,7 @@ export function completeLeagueMatch(career: CareerState, stats: MatchStats): Car
   next.seasonStats.goals += stats.userGoals;
   next.seasonStats.assists += stats.userAssists;
   next.seasonStats.ratingSum += stats.userRating;
-  next.careerTotalMatches = (next.careerTotalMatches ?? 0) + 1;
+  next.careerTotalMatches = (next.careerTotalMatches ?? career.seasonStats.appearances) + 1;
   next.careerTotalGoals = (next.careerTotalGoals ?? 0) + stats.userGoals;
   next.careerTotalAssists = (next.careerTotalAssists ?? 0) + stats.userAssists;
   next.seasonStats.bestRating = Math.max(next.seasonStats.bestRating ?? 0, stats.userRating);
@@ -1200,11 +1222,10 @@ export function completeLeagueMatch(career: CareerState, stats: MatchStats): Car
     roleChangedNote = `BENCHED FOR NEXT MATCH after 2 straight poor games (<6.0) — come on in the 2nd half to bounce back!`;
   }
 
-  const leagueBonusScale =
-    next.leagueId === 'div1' ? 18 : next.leagueId === 'div2' ? 6 : next.leagueId === 'div3' ? 2.4 : 1;
+  const leagueBonusScale = LEAGUE_BONUS_SCALE[next.leagueId];
   const socialMult = getSocialContractMultiplier(next.followers);
   const winBonus = Math.round((result === 'W' ? 25 : result === 'D' ? 10 : 0) * leagueBonusScale);
-  const goalBonus = Math.round((coachGoalMet ? 30 : 0) * leagueBonusScale);
+  const goalBonus = coachGoalMet ? getCoachGoalBonus(next.leagueId) : 0;
   const contribBonus = Math.round(
     (stats.userGoals * 14 + stats.userAssists * 10 + (stats.userRating >= 7.5 ? 15 : 0)) *
       leagueBonusScale,
@@ -1354,6 +1375,9 @@ export function completeLeagueMatch(career: CareerState, stats: MatchStats): Car
     });
   }
 
+  if (next.season === 1 && next.careerTotalMatches === 3) {
+    newPosts.unshift(createFirstPressQuestion(next, round));
+  }
   next.feed = [...newPosts, ...next.feed].slice(0, 24);
   next.lastClosedRoundKey = roundKey;
   next.lastMatchReward = {
@@ -1701,7 +1725,7 @@ export function completeCupMatch(career: CareerState, stats: MatchStats): Career
   next.careerTotalAssists = (next.careerTotalAssists ?? 0) + stats.userAssists;
   const wonTrophy = isFinal && userAdvanced;
 
-  const scoredAgainstGiant = opp.leagueId === 'div1' && stats.userGoals > 0;
+  const scoredAgainstGiant = opp.leagueId === 'div1' && coachGoalReached(CUP_BOUNTY_GOAL, stats);
   const upsetResult = userAdvanced;
   const cupRows = stats.playerStats ?? [];
   const cupMotm = cupRows.reduce<(typeof cupRows)[number] | null>(
@@ -2873,7 +2897,7 @@ export function buyOrEquipShopItem(career: CareerState, itemId: string): CareerS
           author: `${next.profile.name} · InstaPitch`,
           handle: `@${next.profile.name.toLowerCase().replace(/\s+/g, '')}`,
           role: 'fan' as const,
-          body: `${item.icon ?? '✨'} Just picked up a brand new ${item.name}!${item.followerBonus ? ` (+${formatCompactCount(item.followerBonus)} new followers across socials!)` : ''}`,
+          body: `${item.icon} Just picked up a brand new ${item.name}!${item.followerBonus ? ` (+${formatCompactCount(item.followerBonus)} new followers across socials!)` : ''}`,
           matchTag: 'LIFESTYLE FLEX',
           createdAtRound: next.currentRound,
           season: next.season,
@@ -2989,8 +3013,22 @@ export function loadCareer(): CareerState | null {
     parsed.worldCupTrophies = parsed.worldCupTrophies ?? 0;
     parsed.internationalCaps = parsed.internationalCaps ?? 0;
     parsed.internationalGoals = parsed.internationalGoals ?? 0;
-    const farewellPost = parsed.feed?.find(post => post.id === 'marapele_retire_post');
-    if (farewellPost) farewellPost.body = LEGEND_FAREWELL_NEWS;
+    const farewellPost = parsed.feed?.find(post => post.matchTag === LEGEND_FAREWELL_TAG &&
+      post.season === 1 && post.createdAtRound === 0);
+    if (farewellPost) {
+      farewellPost.id = LEGEND_FAREWELL_POST_ID;
+      farewellPost.body = legendFarewellNews(parsed.profile.name);
+    }
+    const callup = parsed.feed?.find(post => post.id === 'wonderkid_callout');
+    const legendReply = callup?.replyOptions?.find(reply => reply.id === 'goat');
+    if (callup && legendReply) {
+      if (callup.selectedReply === legendReply.text) callup.selectedReply = LEGEND_REPLY;
+      legendReply.text = LEGEND_REPLY;
+    }
+    if (parsed.season === 1 && (parsed.careerTotalMatches ?? parsed.seasonStats.appearances) === 3 &&
+        !parsed.feed.some(post => post.id === FIRST_PRESS_QUESTION_ID)) {
+      parsed.feed = [createFirstPressQuestion(parsed, parsed.lastMatchReward?.round ?? 3), ...parsed.feed].slice(0, 24);
+    }
     return parsed;
   } catch {
     return null;

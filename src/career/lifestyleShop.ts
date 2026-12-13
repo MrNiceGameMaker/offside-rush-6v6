@@ -440,7 +440,7 @@ export const LIFESTYLE_SHOP_ITEMS: ShopItem[] = [
     value: 'lux_art',
     icon: '🖼',
     followerBonus: 52000,
-    description: 'Priceless gallery pieces and original framed MaraPele memorabilia.',
+    description: 'Priceless artwork and framed memorabilia from football history.',
   },
 
   // ───────── YACHTS & PRIVATE JETS ─────────

@@ -318,7 +318,7 @@ export interface ShopItem {
   category: ShopCategory;
   price: number;
   value: string;
-  icon?: string;
+  icon: string;
   previewColor?: string;
   followerBonus?: number;
   tierTag?: string;

@@ -11,6 +11,7 @@ import {
   createNewCareer,
   dismissInternationalTournament,
   getNextUserFixture,
+  getPendingFirstPressQuestion,
   getUserLeaguePosition,
   loadCareer,
   replyToFeedPost,
@@ -30,9 +31,10 @@ import {
 } from './career/clubs';
 import { nationalTeamToClubInfo, resolveNationalTeam } from './career/tournaments';
 import { CareerState, ClubInfo, PlayerProfile, UpgradeKey } from './career/types';
+import { CUP_BOUNTY_GOAL, getCoachGoal, getCoachGoalBonus } from './career/coachGoals';
 import { resumeLesson, selectDrill, skipLesson, startDreamGuide, startLeagueGuide, startPractice } from './engine/academy';
 import { CoachHud, TrickGift } from './ui/Academy';
-import { createMaraPeleAttributes, getUserOverallRating } from './engine/attributes';
+import { createFarewellAttributes, getUserOverallRating } from './engine/attributes';
 import { SoundEngine } from './engine/audio';
 import { FIXED_DT, HOME_CLUB } from './engine/constants';
 import { getUserPlayer } from './engine/controls';
@@ -49,6 +51,7 @@ import {
   Vec2,
 } from './engine/types';
 import { renderMatch } from './render/renderer';
+import { getCareerEntryTab, type HubTab } from './ui/CareerCoach';
 import { CareerHub } from './ui/CareerHub';
 import { CharacterCreator } from './ui/CharacterCreator';
 import { DilemmaModal } from './ui/DilemmaModal';
@@ -58,9 +61,9 @@ import { PenaltyShootoutModal } from './ui/PenaltyShootoutModal';
 import { RetirementModal } from './ui/RetirementModal';
 import {
   DebutNewspaperScreen,
-  MaraPeleMontage,
-  MaraPelePressScreen,
-} from './ui/MaraPeleIntro';
+  FarewellMontage,
+  FarewellPressScreen,
+} from './ui/FarewellIntro';
 import { HudSnapshot, MatchHud } from './ui/MatchHud';
 import { MobileControls, type TouchAction } from './ui/MobileControls';
 import { FulltimeScreen, TitleScreen } from './ui/OverlayScreens';
@@ -68,8 +71,8 @@ import { TransferWindow } from './ui/TransferWindow';
 
 type AppScreen =
   | 'title'
-  | 'marapele_montage'
-  | 'marapele_press'
+  | 'farewell_montage'
+  | 'farewell_press'
   | 'character_creator'
   | 'debut_newspaper'
   | 'trick_gift'
@@ -78,7 +81,7 @@ type AppScreen =
 
 type MatchContext =
   | 'academy'
-  | 'marapele_finale'
+  | 'farewell_finale'
   | 'career_league'
   | 'career_cup'
   | 'career_cl'
@@ -97,7 +100,7 @@ function getMatchCrowdSize(
   switch (context) {
     case 'academy':
       return 0.05;
-    case 'marapele_finale':
+    case 'farewell_finale':
       return 1;
     case 'career_cup':
       return Math.max(venueCrowd, 0.40 + 0.14 * (career?.cupMatch?.stageIndex ?? 0));
@@ -148,6 +151,10 @@ function loadActiveMatch(career: CareerState | null): SavedActiveMatch | null {
     const parsed = JSON.parse(raw) as SavedActiveMatch;
     if (!parsed?.state?.players || parsed.state.phase === 'fulltime') return null;
     const { state } = parsed;
+    // The opening dream is the only saved trial outside the Academy.
+    if (state.config.mode === 'trial' && parsed.context !== 'academy') {
+      parsed.context = 'farewell_finale';
+    }
     if (parsed.context === 'career_league' && state.config.guaranteedFirstShotGoal === true &&
         state.assistedGoalHalf === undefined) {
       // Older active matches only stored the original match-wide allowance.
@@ -240,7 +247,7 @@ function buildFarewellDreamMatchConfig(profile: PlayerProfile): Partial<MatchCon
     awayRosterAttrs: getClubRosterAttributes('cobalt_rovers'),
     homeRosterNames: getClubRosterNames('olympus_elite'),
     awayRosterNames: getClubRosterNames('cobalt_rovers'),
-    userAttrs: createMaraPeleAttributes(),
+    userAttrs: createFarewellAttributes(),
     userProfile: {
       name: profile.name,
       nationality: profile.nationality,
@@ -374,6 +381,11 @@ function snapshotHud(state: MatchState): HudSnapshot {
     isShooting: state.controls.shotMeter.active || state.controls.aerialQte.active,
     shotPower: state.controls.aerialQte.active ? state.controls.aerialQte.cursor : state.controls.shotMeter.power,
     userRating: state.stats.userRating,
+    userPassesCompleted: state.stats.userPassesCompleted,
+    userAssists: state.stats.userAssists,
+    userGoals: state.stats.userGoals,
+    userWallPasses: state.stats.userWallPasses,
+    userTacklesWon: state.stats.userTacklesWon,
     userStamina: player.stamina,
     striker: {
       name: player.name,
@@ -418,7 +430,7 @@ export const App: React.FC = () => {
   const [draftProfile, setDraftProfile] = useState<PlayerProfile | null>(() => {
     const saved = savedMatchInit.current;
     const profile = saved?.state.config.userProfile;
-    if (saved?.context !== 'marapele_finale' || !profile) return null;
+    if (saved?.context !== 'farewell_finale' || !profile) return null;
     return { ...profile, age: 16, nationality: profile.nationality ?? 'Brazil', skinTone: profile.skinTone ?? '#e9b580' };
   });
   const careerRef = useRef<CareerState | null>(career);
@@ -427,9 +439,9 @@ export const App: React.FC = () => {
     savedMatchInit.current ? 'match' : 'title',
   );
   const [paused, setPaused] = useState<boolean>(() => Boolean(savedMatchInit.current));
-  const [careerEntryTab, setCareerEntryTab] = useState<'home' | 'training'>('home');
+  const [careerEntryTab, setCareerEntryTab] = useState<HubTab>('home');
   const [transferOpen, setTransferOpen] = useState<boolean>(false);
-  const matchContextRef = useRef<MatchContext>(savedMatchInit.current?.context ?? 'marapele_finale');
+  const matchContextRef = useRef<MatchContext>(savedMatchInit.current?.context ?? 'farewell_finale');
   const careerAppliedRef = useRef<boolean>(false);
 
   const [muted, setMuted] = useState<boolean>(false);
@@ -497,13 +509,13 @@ export const App: React.FC = () => {
     nextState.phase = 'countdown';
     nextState.phaseTimer = 3.0;
     startDreamGuide(nextState);
-    matchContextRef.current = 'marapele_finale';
+    matchContextRef.current = 'farewell_finale';
     careerAppliedRef.current = false;
     stateRef.current = nextState;
     setFinalStats(null);
     setPaused(false);
     setHud(snapshotHud(nextState));
-    saveActiveMatch('marapele_finale', nextState);
+    saveActiveMatch('farewell_finale', nextState);
     setScreen('match');
   }, [draftProfile]);
 
@@ -609,7 +621,7 @@ export const App: React.FC = () => {
 
   const handleOpenCareer = useCallback(() => {
     if (career) {
-      setCareerEntryTab('home');
+      setCareerEntryTab(getCareerEntryTab(career));
       setScreen(career.academy.giftPending ? 'trick_gift' : 'career');
     } else {
       // Brand new player -> start directly in the Manga Character Creator!
@@ -621,7 +633,7 @@ export const App: React.FC = () => {
     (profile: PlayerProfile) => {
       setDraftProfile(profile);
       stateRef.current = createMatchState('trial', buildFarewellDreamMatchConfig(profile));
-      setScreen('marapele_montage');
+      setScreen('farewell_montage');
     },
     [],
   );
@@ -639,13 +651,13 @@ export const App: React.FC = () => {
     setScreen('debut_newspaper');
   }, [draftProfile, commitCareer]);
 
-  // Handle full time for both MaraPele finale & league/cup matches
+  // Handle full time in the opening dream and in career fixtures.
   useEffect(() => {
     if (!finalStats || careerAppliedRef.current) return;
     careerAppliedRef.current = true;
     clearActiveMatch();
-    if (matchContextRef.current === 'marapele_finale') {
-      setScreen('marapele_press');
+    if (matchContextRef.current === 'farewell_finale') {
+      setScreen('farewell_press');
       return;
     }
     if (matchContextRef.current === 'academy') return;
@@ -1105,6 +1117,10 @@ export const App: React.FC = () => {
             paused={paused}
             isFullscreen={isFullscreen}
             showTouchControls={showTouchControls}
+            coachGoal={matchContextRef.current === 'career_league' && career
+              ? getCoachGoal(getClub(career.clubId))
+              : matchContextRef.current === 'career_cup' && stateRef.current.config.awayClub?.leagueId === 'div1'
+                ? CUP_BOUNTY_GOAL : undefined}
             onToggleMute={handleToggleMute}
             onSkipReplay={handleSkipReplay}
             onTogglePause={handleTogglePause}
@@ -1160,12 +1176,12 @@ export const App: React.FC = () => {
         />
       )}
 
-      {screen === 'marapele_montage' && draftProfile && (
-        <MaraPeleMontage profile={draftProfile} onStartFinale={startFarewellFinale} />
+      {screen === 'farewell_montage' && draftProfile && (
+        <FarewellMontage profile={draftProfile} onStartFinale={startFarewellFinale} />
       )}
 
-      {screen === 'marapele_press' && finalStats && (draftProfile || career?.profile) && (
-        <MaraPelePressScreen
+      {screen === 'farewell_press' && finalStats && (draftProfile || career?.profile) && (
+        <FarewellPressScreen
           profile={(draftProfile ?? career!.profile)!}
           stats={finalStats}
           startingClubName={getClub(STARTING_CLUB_ID).name}
@@ -1191,13 +1207,20 @@ export const App: React.FC = () => {
         <CareerHub
           initialTab={careerEntryTab}
           onPractice={() => enterAcademy('menu')}
-          onDismissTip={tip => commitCareer({
-            ...career, academy: { ...career.academy, tips: [...career.academy.tips, tip] },
-          })}
+          onDismissTip={tip => {
+            if (!career.academy.tips.includes(tip)) commitCareer({
+              ...career, academy: { ...career.academy, tips: [...career.academy.tips, tip] },
+            });
+          }}
           career={career}
           onPlayNextMatch={() => startLeagueMatch(career)}
           onOpenTransfers={() => setTransferOpen(true)}
-          onUpgrade={(key: UpgradeKey) => commitCareer(applyTrainingUpgrade(career, key))}
+          onUpgrade={(key: UpgradeKey) => {
+            const next = applyTrainingUpgrade(career, key);
+            if (next === career) return false;
+            commitCareer(next);
+            return true;
+          }}
           onBuyOrEquip={(itemId) => commitCareer(buyOrEquipShopItem(career, itemId))}
           onReplyPost={(postId, replyId) => commitCareer(replyToFeedPost(career, postId, replyId))}
           onSignSponsor={(brandId) => commitCareer(signSponsorDeal(career, brandId))}
@@ -1243,6 +1266,7 @@ export const App: React.FC = () => {
         !transferOpen &&
         !career.internationalTournament &&
         !career.retired &&
+        !(careerEntryTab === 'feed' && getPendingFirstPressQuestion(career)) &&
         career.activeDilemmaId && (
           <DilemmaModal
             career={career}
@@ -1290,7 +1314,7 @@ export const App: React.FC = () => {
       )}
 
       {screen === 'match' &&
-        matchContextRef.current !== 'marapele_finale' &&
+        matchContextRef.current !== 'farewell_finale' &&
         finalStats &&
         reportedStats === finalStats &&
         career && (
@@ -1304,7 +1328,7 @@ export const App: React.FC = () => {
             playerProfile={career.profile}
             lastMatchReward={career.lastMatchReward}
             careerContinue={() => {
-              setCareerEntryTab('home');
+              setCareerEntryTab(getCareerEntryTab(career));
               setScreen(career.academy.giftPending ? 'trick_gift' : 'career');
               if (career.pendingTransfers) {
                 setTransferOpen(true);
@@ -1313,7 +1337,7 @@ export const App: React.FC = () => {
             careerRewardLine={
               career.lastMatchReward
                 ? `+${career.lastMatchReward.coinsEarned} Coins · +${career.lastMatchReward.tpEarned} TP · +${career.lastMatchReward.followersDelta} Fans${
-                    career.lastMatchReward.coachGoalMet ? ' · Coach Goal ✓ (+30)' : ''
+                    career.lastMatchReward.coachGoalMet ? ` · Coach Goal ✓ (+${getCoachGoalBonus(career.leagueId)})` : ''
                   }${
                     career.lastMatchReward.scoutUpdate ? ` · ${career.lastMatchReward.scoutUpdate}` : ''
                   }`

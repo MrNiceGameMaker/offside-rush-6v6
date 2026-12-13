@@ -44,6 +44,7 @@ function remember(coach: CoachState) {
 
 function succeed(coach: CoachState) {
   remember(coach);
+  coach.targetId = undefined;
   phase(coach, 'success');
 }
 

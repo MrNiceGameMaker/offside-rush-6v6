@@ -37,7 +37,7 @@ function drawTrainingMarkers(ctx: CanvasRenderingContext2D, p: Projection, state
       }
     }
   }
-  if (coach.phase !== 'prompt' && !(coach.phase === 'trying' && coach.lesson === 'run')) return;
+  if (!coach.lesson || (coach.phase !== 'prompt' && !(coach.phase === 'trying' && coach.lesson === 'run'))) return;
   const user = getUserPlayer(state);
   const target = state.players.find(player => player.id === coach.targetId);
   const run = coach.lesson === 'run';
