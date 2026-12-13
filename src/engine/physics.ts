@@ -471,6 +471,8 @@ export function updateBallPhysics(state: MatchState, dt: number): TeamSide | nul
   }
 
   // Free ball integration
+  const previousX = ball.pos.x;
+  const previousY = ball.pos.y;
   ball.pos.x += ball.vel.x * dt;
   ball.pos.y += ball.vel.y * dt;
   ball.spinAngle += length(ball.vel) * dt * 1.4;
@@ -507,6 +509,34 @@ export function updateBallPhysics(state: MatchState, dt: number): TeamSide | nul
   if (length(ball.vel) < 0.08) {
     ball.vel.x = 0;
     ball.vel.y = 0;
+  }
+
+  if (ball.guaranteedGoalShot) {
+    if (ball.z > GOAL_HEIGHT - 0.35) {
+      ball.z = GOAL_HEIGHT - 0.35;
+      ball.vz = Math.min(ball.vz, 0);
+    }
+    const speed = length(ball.vel);
+    if (speed > 0.1 && speed < 28) {
+      ball.vel = scale(normalize(ball.vel), 28);
+    }
+
+    // Resolve the crossing before wall and post collisions can cut off a shot from a tight angle.
+    const shootingTeam = ball.lastTouchTeam ?? 'home';
+    const attackDir = getTeamAttackDir(shootingTeam, state.half);
+    const goalLine = HALF_LENGTH + ball.radius * 0.35;
+    if (ball.pos.x * attackDir >= goalLine) {
+      const travelled = (ball.pos.x - previousX) * attackDir;
+      const crossing = travelled > 0 ? clamp((goalLine - previousX * attackDir) / travelled, 0, 1) : 1;
+      ball.pos.x = goalLine * attackDir;
+      ball.pos.y = clamp(
+        previousY + (ball.pos.y - previousY) * crossing,
+        -HALF_GOAL_WIDTH + ball.radius,
+        HALF_GOAL_WIDTH - ball.radius,
+      );
+      return shootingTeam;
+    }
+    return null;
   }
 
   // Goalposts
@@ -580,18 +610,6 @@ export function updateBallPhysics(state: MatchState, dt: number): TeamSide | nul
       state.events.push({ type: 'wall_bounce', time: state.simTimeMs });
     }
 
-    // Keep guaranteed onboarding first-shot rockets cleanly under the crossbar & unstoppable!
-    if (ball.guaranteedGoalShot) {
-      if (ball.z > GOAL_HEIGHT - 0.35) {
-        ball.z = GOAL_HEIGHT - 0.35;
-        ball.vz = Math.min(ball.vz, 0);
-      }
-      const curSpd = length(ball.vel);
-      if (curSpd > 0.1 && curSpd < 28) {
-        ball.vel = scale(normalize(ball.vel), 28);
-      }
-    }
-
     // End Boards & Goals (x = ±HALF_LENGTH)
     const inGoalMouthY = Math.abs(ball.pos.y) < HALF_GOAL_WIDTH - ball.radius * 0.25;
     const underCrossbar = ball.z < GOAL_HEIGHT;
@@ -635,7 +653,7 @@ export function updateBallPhysics(state: MatchState, dt: number): TeamSide | nul
 
   // Defender shot blocks (only on hard shots >24 m/s so normal midfield passes stay crisp!)
   const incomingSpeed = length(ball.vel);
-  if (!ball.guaranteedGoalShot && incomingSpeed > 24.0 && ball.z < 1.75) {
+  if (incomingSpeed > 24.0 && ball.z < 1.75) {
     for (const p of state.players) {
       if (p.role === 'GK') continue;
       if (ball.lastTouchTeam === null || p.team === ball.lastTouchTeam) continue;
@@ -675,7 +693,6 @@ export function updateBallPhysics(state: MatchState, dt: number): TeamSide | nul
     let bestDist = Infinity;
 
     for (const p of state.players) {
-      if (ball.guaranteedGoalShot) continue;
       if (p.recoveryTimer > 0.2) continue;
       if (ball.pickupCooldown > 0 && ball.lastTouchId === p.id) continue;
 

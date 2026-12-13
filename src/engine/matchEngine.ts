@@ -224,6 +224,7 @@ export function createMatchState(
     addedTimeSec: 0,
     phaseTimer: 0,
     simTimeMs: 0,
+    assistedGoalHalf: null,
     players,
     ball: {
       pos: { x: 0, y: 0 },
@@ -380,6 +381,8 @@ function shouldExtendForActiveAttack(state: MatchState): boolean {
 const HALFTIME_SAVE_DISPLAY_SEC = 0.20;
 
 function shouldExtendPeriod(state: MatchState): boolean {
+  if (state.ball.guaranteedGoalShot && state.ball.ownerId === null) return true;
+
   if (state.config.mode === 'full' && state.half === 1) {
     const save = state.halftimeSave;
     if (save && state.simTimeMs < save.visibleUntilMs) return true;
@@ -702,7 +705,7 @@ export function stepMatch(state: MatchState, input: InputState, dt: number): voi
 
   // Periodic coach substitution check in 2nd half
   state.subCheckTimer -= dt;
-  if (state.subCheckTimer <= 0) {
+  if (state.subCheckTimer <= 0 && !state.ball.guaranteedGoalShot) {
     state.subCheckTimer = 6.0;
     if (checkCoachSubstitutions(state)) return;
   }
@@ -744,6 +747,9 @@ export function stepMatch(state: MatchState, input: InputState, dt: number): voi
     state.lastGoalByUser = userScored;
 
     if (userScored) {
+      if (state.ball.guaranteedGoalShot && state.config.guaranteedFirstShotGoal) {
+        state.assistedGoalHalf = state.half;
+      }
       state.stats.userGoals += 1;
       state.stats.userShotsOnTarget += 1;
       state.stats.userRating = clamp(state.stats.userRating + 1.0, 4.0, 10.0);

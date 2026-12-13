@@ -284,23 +284,24 @@ function computeMislShotDir(
   return normalize(rotate(baseDir, deviationRad));
 }
 
-/**
- * Onboarding boost for the first 3 career matches:
- * Guarantees the player's very first shot toward goal rockets cleanly into the open corner!
- */
+/** Route an eligible shot to the open corner after the player has released it. */
 function maybeApplyGuaranteedFirstShotGoal(
   state: MatchState,
   shooter: Player,
   oppGk: Player | undefined,
 ): boolean {
+  if (!shooter.isUser) return false;
+
   const coachedFinish = state.coach?.phase === 'release' &&
     (state.coach.lesson === 'shoot' || state.coach.lesson === 'bicycle');
-  if (!shooter.isUser || (!coachedFinish && (!state.config.guaranteedFirstShotGoal || state.stats.userShots > 0))) {
-    return false;
-  }
+  const assist = state.config.guaranteedFirstShotGoal;
+  const openingShot = assist && (state.assistedGoalHalf == null ||
+    (assist === 'each-half' && state.half === 2 && state.assistedGoalHalf === 1));
+  if (!coachedFinish && !openingShot) return false;
+
   const attackSign = getTeamAttackDir(shooter.team, state.half);
   const targetY = oppGk && oppGk.pos.y >= 0 ? -HALF_GOAL_WIDTH * 0.62 : HALF_GOAL_WIDTH * 0.62;
-  const targetX = attackSign * (HALF_LENGTH + 0.8);
+  const targetX = attackSign * (HALF_LENGTH + state.ball.radius * 0.35);
   const strikeDir = normalize({
     x: targetX - state.ball.pos.x,
     y: targetY - state.ball.pos.y,

@@ -140,14 +140,23 @@ function saveActiveMatch(context: MatchContext, state: MatchState): void {
   }
 }
 
-function loadActiveMatch(): SavedActiveMatch | null {
+function loadActiveMatch(career: CareerState | null): SavedActiveMatch | null {
   try {
     if (typeof window === 'undefined' || !window.localStorage) return null;
     const raw = window.localStorage.getItem(ACTIVE_MATCH_STORAGE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as SavedActiveMatch;
     if (!parsed?.state?.players || parsed.state.phase === 'fulltime') return null;
-    resumeLesson(parsed.state);
+    const { state } = parsed;
+    if (parsed.context === 'career_league' && state.config.guaranteedFirstShotGoal === true &&
+        state.assistedGoalHalf === undefined) {
+      // Older active matches only stored the original match-wide allowance.
+      const isDebut = career?.season === 1 && career.seasonStats.appearances === 0;
+      if (isDebut) state.config.guaranteedFirstShotGoal = 'each-half';
+      const usedOpeningShot = state.stats.userShots > 0 && !state.ball.guaranteedGoalShot;
+      state.assistedGoalHalf = usedOpeningShot ? (isDebut ? 1 : state.half) : null;
+    }
+    resumeLesson(state);
     return parsed;
   } catch {
     return null;
@@ -290,7 +299,9 @@ function buildCareerMatchConfig(
     opponentTier: opp.tier,
     startAtHalf2: isSubEntry,
     initialScore: subFirstHalf,
-    guaranteedFirstShotGoal: isFirstThreeCareerMatches,
+    guaranteedFirstShotGoal: isFirstThreeCareerMatches && career.seasonStats.appearances === 0
+      ? 'each-half'
+      : isFirstThreeCareerMatches,
     homeClub: homeVisual,
     awayClub: awayVisual,
     homeRosterAttrs: getClubRosterAttributes(club.id),
@@ -401,9 +412,10 @@ function snapshotHud(state: MatchState): HudSnapshot {
 }
 
 export const App: React.FC = () => {
+  const [career, setCareer] = useState<CareerState | null>(loadCareer);
   const savedMatchInit = useRef<SavedActiveMatch | null | undefined>(undefined);
   if (savedMatchInit.current === undefined) {
-    savedMatchInit.current = loadActiveMatch();
+    savedMatchInit.current = loadActiveMatch(career);
   }
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -416,7 +428,6 @@ export const App: React.FC = () => {
   const touchMoveRef = useRef<Vec2>({ x: 0, y: 0 });
   const touchActionRef = useRef({ down: false, edges: [] as boolean[] });
 
-  const [career, setCareer] = useState<CareerState | null>(() => loadCareer());
   const [draftProfile, setDraftProfile] = useState<PlayerProfile | null>(() => {
     const saved = savedMatchInit.current;
     const profile = saved?.state.config.userProfile;
@@ -448,6 +459,7 @@ export const App: React.FC = () => {
   const [updateStatus, setUpdateStatus] = useState<string | null>(null);
   const [hud, setHud] = useState<HudSnapshot>(() => snapshotHud(stateRef.current));
   const [finalStats, setFinalStats] = useState<MatchStats | null>(null);
+  const [reportedStats, setReportedStats] = useState<MatchStats | null>(null);
   const [pendingShootoutStats, setPendingShootoutStats] = useState<MatchStats | null>(null);
   const [goalReplay] = useState(() => new GoalReplay());
   const [isReplaying, setIsReplaying] = useState(false);
@@ -668,6 +680,7 @@ export const App: React.FC = () => {
       } catch (err) {
         console.error('Failed to commit career match result:', err);
       }
+      setReportedStats(finalStats);
     }
   }, [finalStats, career, commitCareer]);
 
@@ -1309,6 +1322,7 @@ export const App: React.FC = () => {
       {screen === 'match' &&
         matchContextRef.current !== 'marapele_finale' &&
         finalStats &&
+        reportedStats === finalStats &&
         career && (
           <FulltimeScreen
             mode={hud.mode}
@@ -1318,7 +1332,6 @@ export const App: React.FC = () => {
             awayName={stateRef.current.config.awayClub?.name}
             homeJerseyColor={stateRef.current.config.homeClub?.primary}
             playerProfile={career.profile}
-            mvpAward={career.lastMatchReward?.mvpAward}
             lastMatchReward={career.lastMatchReward}
             careerContinue={() => {
               setScreen(career.academy.giftPending ? 'trick_gift' : 'career');

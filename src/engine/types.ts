@@ -437,8 +437,8 @@ export interface MatchConfig {
   initialScore?: { home: number; away: number };
   /** Optional starting user goal count (e.g. 6 in the 6-0 farewell finale so next goals are #7, #8, #9!) */
   initialUserGoals?: number;
-  /** If true (first 3 career matches), the user's very first shot toward goal is guaranteed to score! */
-  guaranteedFirstShotGoal?: boolean;
+  /** Protect the opening shot of the match, or the opening shot of each half on debut. */
+  guaranteedFirstShotGoal?: boolean | 'each-half';
   /** If true, match begins directly at 2nd Half kickoff (for Impact Sub role!) */
   startAtHalf2?: boolean;
   homeClub?: MatchClubVisual;
@@ -473,6 +473,8 @@ export interface MatchState {
   addedTimeSec: number;
   phaseTimer: number;
   simTimeMs: number;
+  /** Last half in which the player scored with the opening shot assist. */
+  assistedGoalHalf?: 1 | 2 | null;
   /** Shot still travelling when the first-half clock runs out. */
   firstHalfShot?: { shooterId: string; team: TeamSide };
   /** Brief visibility window for a save before the halftime overlay. */

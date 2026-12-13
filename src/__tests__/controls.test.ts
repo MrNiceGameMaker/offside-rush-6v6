@@ -1,11 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import { updateAllBotAI } from '../engine/ai';
-import { getTeamAttackDir, HALF_GOAL_WIDTH, HALF_LENGTH, HALF_WIDTH } from '../engine/constants';
+import { FIXED_DT, getTeamAttackDir, HALF_GOAL_WIDTH, HALF_LENGTH, HALF_WIDTH } from '../engine/constants';
 import { executeAerialFinish, executeChargedShot, executePass, executeQuickShot, getUserPlayer, updateControls } from '../engine/controls';
 import { checkCoachSubstitutions, createMatchState, stepMatch } from '../engine/matchEngine';
 import { movePlayerTowardVelocity, updateBallPhysics } from '../engine/physics';
 import { computeShotWindow, findPassTarget } from '../engine/targeting';
-import { updateUserTricks } from '../engine/tricks';
+import { executeFakeShot, updateUserTricks } from '../engine/tricks';
+
+const idle = { move: { x: 0, y: 0 }, actionDown: false };
+
+function playUntilGoal(state: ReturnType<typeof createMatchState>) {
+  for (let i = 0; i < 240 && state.phase === 'playing'; i++) {
+    stepMatch(state, idle, FIXED_DT);
+  }
+  expect(state.phase).toBe('goal_scored');
+}
 
 function setupPossessionScenario() {
   const state = createMatchState('full');
@@ -1254,20 +1263,91 @@ describe('Section 7 — 180ms Single-Button Control System', () => {
     executeQuickShot(s, user, { x: 1, y: 0 });
     expect(s.ball.guaranteedGoalShot).toBe(true);
 
-    let scoredBy: string | null = null;
-    for (let i = 0; i < 60; i++) {
-      const res = updateBallPhysics(s, 1 / 60);
-      if (res) {
-        scoredBy = res;
-        break;
-      }
-    }
-    expect(scoredBy).toBe('home');
+    playUntilGoal(s);
+    expect(s.stats.userGoals).toBe(1);
+    expect(s.assistedGoalHalf).toBe(1);
 
-    // Second shot in the same match uses normal physics (guaranteedGoalShot === false)!
+    // Matches two and three only get one assisted finish, even across halftime.
+    s.half = 2;
     s.ball.ownerId = user.id;
     s.ball.pos = { x: 10.8, y: 0 };
-    executeQuickShot(s, user, { x: 1, y: 0 });
+    executeQuickShot(s, user, { x: -1, y: 0 });
     expect(s.ball.guaranteedGoalShot).toBe(false);
+  });
+
+  it('waits for a player shot in each half of the debut and protects the late second-half shot', () => {
+    const state = createMatchState('full', { guaranteedFirstShotGoal: 'each-half', opponentTier: 5 });
+    const user = getUserPlayer(state);
+    user.pos = { x: 10, y: 0 };
+    state.ball.ownerId = user.id;
+    state.ball.pos = { x: 11, y: 0 };
+
+    stepMatch(state, idle, FIXED_DT);
+    expect(state.stats.userShots).toBe(0);
+    stepMatch(state, { ...idle, actionDown: true }, FIXED_DT);
+    stepMatch(state, idle, FIXED_DT);
+    playUntilGoal(state);
+    expect(state.stats.userGoals).toBe(1);
+
+    state.clockSec = 0;
+    state.phaseTimer = 0;
+    stepMatch(state, idle, FIXED_DT);
+    expect(state.phase).toBe('halftime');
+    state.phaseTimer = 0;
+    stepMatch(state, idle, FIXED_DT);
+    expect(state.half).toBe(2);
+    state.phaseTimer = 0;
+    stepMatch(state, idle, FIXED_DT);
+
+    user.pos = { x: 22, y: 8 };
+    state.ball.ownerId = user.id;
+    state.ball.pos = { x: 21, y: 8 };
+    state.clockSec = FIXED_DT * 2.5;
+    stepMatch(state, { ...idle, actionDown: true }, FIXED_DT);
+    expect(state.stats.userShots).toBe(1);
+    stepMatch(state, idle, FIXED_DT);
+    expect(state.stats.userShots).toBe(2);
+    expect(state.ball.guaranteedGoalShot).toBe(true);
+
+    const restored = JSON.parse(JSON.stringify(state)) as typeof state;
+    playUntilGoal(restored);
+    expect(restored.clockSec).toBe(0);
+    expect(restored.stats.userGoals).toBe(2);
+    expect(restored.assistedGoalHalf).toBe(2);
+
+    executeQuickShot(restored, getUserPlayer(restored), { x: -1, y: 0 });
+    expect(restored.ball.guaranteedGoalShot).toBe(false);
+  });
+
+  it('keeps the opening assist when a player cancels the shot with a fake', () => {
+    const state = createMatchState('full', { guaranteedFirstShotGoal: true });
+    const user = getUserPlayer(state);
+    user.pos = { x: 14, y: 0 };
+    state.ball.pos = { x: 15, y: 0 };
+    state.ball.ownerId = user.id;
+    executeQuickShot(state, user, { x: 1, y: 0 });
+    expect(state.ball.guaranteedGoalShot).toBe(true);
+
+    expect(executeFakeShot(state, user, idle)).toBe(true);
+    expect(state.ball.ownerId).toBe(user.id);
+    expect(state.assistedGoalHalf).toBeNull();
+
+    executeQuickShot(state, user, { x: 1, y: 0 });
+    expect(state.ball.guaranteedGoalShot).toBe(true);
+    playUntilGoal(state);
+    expect(state.stats.userGoals).toBe(1);
+  });
+
+  it('guides an airborne opening shot inside the post from a tight angle', () => {
+    const state = createMatchState('full', { guaranteedFirstShotGoal: true, opponentTier: 5 });
+    const user = getUserPlayer(state);
+    user.pos = { x: HALF_LENGTH - 1.1, y: HALF_GOAL_WIDTH + 5 };
+    state.ball.pos = { x: HALF_LENGTH - 0.4, y: user.pos.y };
+    state.ball.z = 2.4;
+    executeAerialFinish(state, user, idle, 'bicycle', undefined, 'wide');
+
+    playUntilGoal(state);
+    expect(state.stats.homeScore).toBe(1);
+    expect(Math.abs(state.ball.pos.y)).toBeLessThan(HALF_GOAL_WIDTH);
   });
 });

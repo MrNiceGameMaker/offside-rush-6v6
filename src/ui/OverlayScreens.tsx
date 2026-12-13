@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { LastMatchReward, MvpAwardReward, PlayerProfile } from '../career/types';
+import React, { useEffect, useState } from 'react';
+import { LastMatchReward, PlayerProfile } from '../career/types';
 import { getOpponentTierProfile, HALF_LENGTH, HALF_WIDTH, HOME_CLUB } from '../engine/constants';
 import { MatchMode, MatchStats, OpponentTier } from '../engine/types';
 import { MangaPlayerPortrait } from './MangaPlayerPortrait';
@@ -132,6 +132,8 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   );
 };
 
+const MVP_SPLASH_MS = 2_000;
+
 interface FulltimeScreenProps {
   mode: MatchMode;
   opponentTier: OpponentTier;
@@ -140,7 +142,6 @@ interface FulltimeScreenProps {
   awayName?: string;
   homeJerseyColor?: string;
   playerProfile?: PlayerProfile;
-  mvpAward?: MvpAwardReward | null;
   lastMatchReward?: LastMatchReward | null;
   careerContinue: () => void;
   careerRewardLine?: string | null;
@@ -154,7 +155,6 @@ export const FulltimeScreen: React.FC<FulltimeScreenProps> = ({
   awayName,
   homeJerseyColor,
   playerProfile,
-  mvpAward,
   lastMatchReward,
   careerContinue,
   careerRewardLine,
@@ -174,7 +174,7 @@ export const FulltimeScreen: React.FC<FulltimeScreenProps> = ({
     null,
   );
   const motmId = motmRow?.id;
-  const isUserMvp = Boolean(motmRow?.isUser || mvpAward?.won);
+  const isUserMvp = motmRow?.isUser ?? Boolean(lastMatchReward?.mvpAward?.won);
   const milestone = lastMatchReward?.tournamentMilestone ?? null;
   const [showMilestoneCeremony, setShowMilestoneCeremony] = useState<boolean>(Boolean(milestone));
   const [showMvpCeremony, setShowMvpCeremony] = useState<boolean>(isUserMvp);
@@ -182,12 +182,14 @@ export const FulltimeScreen: React.FC<FulltimeScreenProps> = ({
   const awayRows = allPlayers.filter((p) => p.team === 'away');
   const highlights = stats.highlights ?? [];
 
-  const mvpName = playerProfile?.name ?? motmRow?.name ?? 'YOU';
-  const mvpRating = mvpAward?.rating ?? motmRow?.rating ?? stats.userRating;
-  const mvpCoins = mvpAward?.coinsBonus ?? 75;
-  const mvpFollowers = mvpAward?.followersBonus ?? 180;
-  const mvpTp = mvpAward?.tpBonus ?? 2;
-  const mvpTrust = mvpAward?.coachTrustBonus ?? 8;
+  const milestoneVisible = showMilestoneCeremony && Boolean(milestone);
+  const mvpVisible = showMvpCeremony && isUserMvp && !milestoneVisible;
+
+  useEffect(() => {
+    if (!mvpVisible) return;
+    const timer = window.setTimeout(() => setShowMvpCeremony(false), MVP_SPLASH_MS);
+    return () => window.clearTimeout(timer);
+  }, [mvpVisible]);
 
   if (showMilestoneCeremony && milestone) {
     const isWin = milestone.kind === 'won_trophy';
@@ -267,7 +269,7 @@ export const FulltimeScreen: React.FC<FulltimeScreenProps> = ({
                 onClick={() => setShowMilestoneCeremony(false)}
               >
                 {isUserMvp
-                  ? '🏆 Next: Claim Man of the Match Trophy →'
+                  ? '🏆 See MVP →'
                   : '📊 View Full Match Report & Heat Map →'}
               </button>
               <button type="button" className="secondary-btn" onClick={careerContinue}>
@@ -280,101 +282,18 @@ export const FulltimeScreen: React.FC<FulltimeScreenProps> = ({
     );
   }
 
-  if (showMvpCeremony && isUserMvp) {
+  if (mvpVisible) {
     return (
-      <div className="manga-intro-backdrop mvp-ceremony-backdrop">
-        <img src="./assets/manga-mvp.jpg" alt="" className="manga-intro-bg" />
-        <div className="manga-intro-vignette" />
-        <div className="manga-halftone-layer" />
-        <div className="manga-speedlines-layer" />
-
-        <div className="mvp-ceremony-shell">
-          {playerProfile && (
-            <div className="mvp-ceremony-portrait">
-              <MangaPlayerPortrait
-                name={playerProfile.name}
-                number={playerProfile.number}
-                nationality={playerProfile.nationality}
-                skinTone={playerProfile.skinTone}
-                hairStyle={playerProfile.hairStyle}
-                hairColor={playerProfile.hairColor}
-                bootColor={playerProfile.bootColor}
-                jerseyColor={homeJerseyColor}
-                badgeText={`★ MAN OF THE MATCH · ${mvpRating.toFixed(1)}`}
-              />
-            </div>
-          )}
-
-          <div className="mvp-ceremony-card">
-            <div className="mvp-ceremony-stamp">🏆 MVP AWARD!!</div>
-
-            <div className="mvp-ceremony-kicker">
-              ★ MAN OF THE MATCH · {homeName ?? HOME_CLUB.name} {stats.homeScore}–{stats.awayScore}{' '}
-              {awayName ?? awayProfile.clubName}
-            </div>
-
-            <h1 className="mvp-ceremony-headline">
-              <span className="manga-hero-name-highlight">{mvpName.toUpperCase()}</span> WINS MAN
-              OF THE MATCH!!
-            </h1>
-
-            <div className="mvp-ceremony-perf-strip">
-              <span>⭐ Rating <strong>{mvpRating.toFixed(1)}</strong></span>
-              <span>⚽ Goals <strong>{stats.userGoals}</strong></span>
-              <span>🎯 Assists <strong>{stats.userAssists}</strong></span>
-            </div>
-
-            <div className="mvp-rewards-title">★ EXTRA MVP REWARDS UNLOCKED</div>
-            <div className="mvp-rewards-grid">
-              <div className="mvp-reward-tile reward-coins">
-                <span className="mvp-reward-icon">💰</span>
-                <div>
-                  <strong>+{mvpCoins.toLocaleString()} Coins</strong>
-                  <small>MVP Cash Bonus</small>
-                </div>
-              </div>
-              <div className="mvp-reward-tile reward-fans">
-                <span className="mvp-reward-icon">📣</span>
-                <div>
-                  <strong>+{mvpFollowers.toLocaleString()} Followers</strong>
-                  <small>Viral MVP Fame Boost</small>
-                </div>
-              </div>
-              <div className="mvp-reward-tile reward-tp">
-                <span className="mvp-reward-icon">⚡</span>
-                <div>
-                  <strong>+{mvpTp} Training Points</strong>
-                  <small>Boost Your Abilities!</small>
-                </div>
-              </div>
-              <div className="mvp-reward-tile reward-trust">
-                <span className="mvp-reward-icon">🤝</span>
-                <div>
-                  <strong>+{mvpTrust}% Coach Trust</strong>
-                  <small>Lock In Starting Role</small>
-                </div>
-              </div>
-            </div>
-
-            <div className="mvp-ceremony-actions">
-              <button
-                type="button"
-                className="manga-cta-btn"
-                onClick={() => setShowMvpCeremony(false)}
-              >
-                📊 View Full Match Stats &amp; Heat Map →
-              </button>
-              <button
-                type="button"
-                className="secondary-btn"
-                onClick={careerContinue}
-              >
-                ⚡ Claim Rewards &amp; Continue Career
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
+      <section className="manga-intro-backdrop mvp-splash">
+        <img src="./assets/manga-mvp.jpg" alt="" className="mvp-splash-art" />
+        <h1 className="mvp-splash-title" aria-label="MVP, player of the match">MVP</h1>
+        <button
+          type="button"
+          className="mvp-splash-skip"
+          aria-label="View match summary"
+          onClick={() => setShowMvpCeremony(false)}
+        />
+      </section>
     );
   }
 
@@ -446,9 +365,10 @@ export const FulltimeScreen: React.FC<FulltimeScreenProps> = ({
               <button
                 type="button"
                 className="ft-mvp-reopen-pill"
+                aria-label="Replay MVP celebration"
                 onClick={() => setShowMvpCeremony(true)}
               >
-                🏆 MATCH MVP (View Trophy)
+                🏆 MVP
               </button>
             )}
           </div>
@@ -704,7 +624,7 @@ export const FulltimeScreen: React.FC<FulltimeScreenProps> = ({
                   </div>
                 </div>
 
-                {/* Itemized Match Rewards Tiles (Matching the MVP Ceremony look!) */}
+                {/* Match rewards */}
                 {lastMatchReward ? (
                   <div className="ft-rewards-strip">
                     <div className="mvp-reward-tile reward-coins">
