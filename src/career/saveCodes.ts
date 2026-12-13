@@ -158,6 +158,10 @@ const careerPayload = shape({
   })),
   replays: optional(value => Array.isArray(value) && value.length <= REPLAY_ALBUM_LIMIT && value.every(replayClip)),
   poorFormStreak: optional(count), benchedNextMatch: optional(flag),
+  coachMissionProgress: optional(shape({
+    mastery: range(0, 30), retryId: optional(text),
+    recent: value => Array.isArray(value) && value.length <= 16 && value.every(text),
+  })),
   ...Object.fromEntries(['cupTrophies', 'championsLeagueTrophies', 'internationalTrophies', 'worldCupTrophies',
     'internationalCaps', 'internationalGoals', 'leagueTitles', 'goldenBootAwards', 'poyAwards', 'ballonDorAwards',
     'careerTotalGoals', 'careerTotalAssists', 'careerTotalMatches', 'careerTotalMvps'].map(key => [key, optional(count)])),

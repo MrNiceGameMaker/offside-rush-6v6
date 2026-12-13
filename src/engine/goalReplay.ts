@@ -84,6 +84,7 @@ export class GoalReplay {
       state.lastGoalByUser &&
       (state.lastGoalKind === 'clutch_winner' ||
         state.ball.lastShotKind === 'bicycle' ||
+        (state.config.guaranteedFirstShotGoal && state.lastGoalCount === 1) ||
         (state.config.mode === 'trial' && state.lastGoalCount === 7));
 
     if (state.phase === 'playing' && !state.stats.userSubbedOff) {

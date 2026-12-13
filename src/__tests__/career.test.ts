@@ -1,3 +1,4 @@
+import { COACH_MISSIONS, coachGoalInstructions, coachGoalReached, getCoachGoal } from '../career/coachGoals';
 import { describe, expect, it, vi } from 'vitest';
 import {
   acceptTransferChoice,
@@ -13,7 +14,6 @@ import {
   computeLegacySummary,
   createNewCareer,
   dismissInternationalTournament,
-  evaluateCoachGoal,
   generate7ClubSchedule,
   getCareerSocials,
   getLifestylePerks,
@@ -711,14 +711,6 @@ describe('Stage 2 — Career Mode', () => {
     expect(nextTip({ ...upgraded, trainingPoints: 8 }, 'training')).toBeUndefined();
   });
 
-  it('completes the starting coach bonus on the third pass or an assist', () => {
-    const club = getClub('harbor_fc');
-    for (const passes of [0, 1, 2]) {
-      expect(evaluateCoachGoal(club, makeStats({ userPassesCompleted: passes, userAssists: 0 }))).toBe(false);
-    }
-    expect(evaluateCoachGoal(club, makeStats({ userPassesCompleted: 3, userAssists: 0 }))).toBe(true);
-    expect(evaluateCoachGoal(club, makeStats({ userPassesCompleted: 0, userAssists: 1 }))).toBe(true);
-  });
 
   it('requires a season finish or an outstanding Division 1 cup performance for sponsors', () => {
     const rookie = createNewCareer('Rookie');
@@ -802,5 +794,45 @@ describe('Stage 2 — Career Mode', () => {
     expect(['S+', 'S', 'A+', 'A', 'B+']).toContain(legacy.grade);
     const retired = retireCareer(c);
     expect(retired.retired).toBe(true);
+  });
+});
+
+
+describe('Career coach missions', () => {
+  it('has at least a thousand distinct objectives with difficulty tiers', () => {
+    expect(COACH_MISSIONS.length).toBeGreaterThanOrEqual(1000);
+    const signatures = new Set(COACH_MISSIONS.map(mission => coachGoalInstructions(mission)));
+    expect(signatures.size).toBe(COACH_MISSIONS.length);
+    for (let tier = 0; tier <= 5; tier++) {
+      expect(COACH_MISSIONS.some(mission => mission.tier === tier)).toBe(true);
+    }
+  });
+
+  it('starts with two passes, retries once and replaces a twice-missed mission', () => {
+    const career = createNewCareer('Orbit');
+    const assignment = getCoachGoal(career);
+    expect(assignment.targets).toMatchObject([{ metric: 'userPassesCompleted', amount: 2 }]);
+    const failed = makeStats({ userPassesCompleted: 1, userTacklesWon: 0 });
+    const afterFirstMiss = completeLeagueMatch(career, failed);
+    expect(afterFirstMiss.lastMatchReward?.coachGoalMet).toBe(false);
+    expect(getCoachGoal(afterFirstMiss).id).toBe(assignment.id);
+    const afterSecondMiss = completeLeagueMatch(afterFirstMiss, failed);
+    expect(afterSecondMiss.lastMatchReward?.coachGoalMet).toBe(false);
+    const replacement = getCoachGoal(afterSecondMiss);
+    expect(replacement.targets).toMatchObject([{ metric: 'userTacklesWon', amount: 1 }]);
+    const afterSuccess = completeLeagueMatch(afterSecondMiss, makeStats({ userPassesCompleted: 0, userTacklesWon: 1 }));
+    expect(afterSuccess.lastMatchReward?.coachGoalMet).toBe(true);
+    expect(getCoachGoal(afterSuccess).id).not.toBe(replacement.id);
+  });
+
+  it('requires every target for a combined mission and only one alternative for a choice', () => {
+    const career = createNewCareer('Orbit');
+    const found = COACH_MISSIONS.find(mission => mission.rule === 'all' && mission.targets.length === 2)!;
+    const [first, second] = found.targets;
+    const result = { ...makeStats(), [first.metric]: first.amount, [second.metric]: 0 };
+    expect(coachGoalReached(found, result)).toBe(false);
+    expect(coachGoalReached({ ...found, rule: 'any' }, result)).toBe(true);
+    expect(coachGoalReached(found, { ...result, [second.metric]: second.amount })).toBe(true);
+    expect(getCoachGoal({ ...career, season: 12, coachMissionProgress: { mastery: 30, recent: [] } }).tier).toBe(5);
   });
 });

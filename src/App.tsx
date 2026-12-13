@@ -423,6 +423,8 @@ function snapshotHud(state: MatchState): HudSnapshot {
     shotPower: state.controls.aerialQte.active ? state.controls.aerialQte.cursor : state.controls.shotMeter.power,
     userRating: state.stats.userRating,
     userPassesCompleted: state.stats.userPassesCompleted,
+    userShots: state.stats.userShots,
+    userDistanceM: state.stats.userDistanceM,
     userAssists: state.stats.userAssists,
     userGoals: state.stats.userGoals,
     userWallPasses: state.stats.userWallPasses,
@@ -1281,7 +1283,7 @@ export const App: React.FC = () => {
             isFullscreen={isFullscreen}
             showTouchControls={showTouchControls}
             coachGoal={matchContextRef.current === 'career_league' && career
-              ? getCoachGoal(getClub(career.clubId))
+              ? getCoachGoal(career)
               : matchContextRef.current === 'career_cup' && stateRef.current.config.awayClub?.leagueId === 'div1'
                 ? CUP_BOUNTY_GOAL : undefined}
             onToggleMute={handleToggleMute}

@@ -170,10 +170,10 @@ export const MatchHud: React.FC<MatchHudProps> = ({
               const reached = hud[target.metric] >= target.amount;
               const progress = Math.min(hud[target.metric], target.amount);
               const displayProgress = target.metric === 'userRating'
-                ? (Math.floor(progress * 10) / 10).toFixed(1) : progress;
+                ? (Math.floor(progress * 10) / 10).toFixed(1) : Math.floor(progress);
               return (
                 <li key={target.metric} className={reached ? 'complete' : undefined}>
-                  {index > 0 && <span className="coach-bonus-or"> or </span>}
+                  {index > 0 && <span className="coach-bonus-join"> {coachGoal.rule === 'all' ? 'and' : 'or'} </span>}
                   {target.label} <b>{displayProgress}/{target.amount}{reached && ' ✓'}</b>
                 </li>
               );

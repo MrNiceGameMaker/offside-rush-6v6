@@ -1,6 +1,7 @@
 import { UserAttributeKey } from '../engine/attributes';
 import { Drill, Lesson, OpponentTier, Player, UserAttributes } from '../engine/types';
 import type { CareerReplay } from './replayAlbum';
+import type { CoachMissionProgress } from './coachGoals';
 
 export type ClubStyle = 'short_pass' | 'direct_wall';
 
@@ -445,6 +446,7 @@ export interface CareerState {
   careerTotalGoals?: number;
   careerTotalAssists?: number;
   careerTotalMatches?: number;
+  coachMissionProgress?: CoachMissionProgress;
   careerTotalMvps?: number;
   retired?: boolean;
 }

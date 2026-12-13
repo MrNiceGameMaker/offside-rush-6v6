@@ -30,7 +30,7 @@ import {
 } from './tournaments';
 import { MANGA_DILEMMAS, pickDilemmaForRound } from './dilemmas';
 import { canSignSponsor, getSponsorBrand } from './sponsors';
-import { coachGoalReached, CUP_BOUNTY_GOAL, getCoachGoal, getCoachGoalBonus, LEAGUE_BONUS_SCALE } from './coachGoals';
+import { coachGoalReached, CUP_BOUNTY_GOAL, getCoachGoal, getCoachGoalBonus, LEAGUE_BONUS_SCALE, recordCoachMission } from './coachGoals';
 import {
   CareerState,
   ChampionsLeagueState,
@@ -554,11 +554,6 @@ function recordSimulatedGoalsForClub(
     const roleTag = slot === 0 ? 'ST' : slot === 1 ? 'W' : 'CM';
     addScorerGoals(league, `${clubId}_${roleTag}`, `${surname} (${roleTag})`, clubId, 1, false);
   }
-}
-
-/** Evaluates whether the user met their club's Coach Goal in a match */
-export function evaluateCoachGoal(club: ClubInfo, stats: MatchStats): boolean {
-  return coachGoalReached(getCoachGoal(club), stats);
 }
 
 /** Simulates a realistic 1st-half scoreline when the user enters at halftime as an Impact Sub */
@@ -1199,7 +1194,9 @@ export function completeLeagueMatch(career: CareerState, stats: MatchStats): Car
   next.seasonStats.tacklesWon += stats.userTacklesWon;
   next.seasonStats.passesCompleted += stats.userPassesCompleted;
 
-  const coachGoalMet = evaluateCoachGoal(club, stats);
+  const assignedMission = getCoachGoal(career);
+  const coachGoalMet = coachGoalReached(assignedMission, stats);
+  next.coachMissionProgress = recordCoachMission(career, assignedMission, coachGoalMet);
   const mvpCoachTrustBonus = wonMvp ? 8 : 0;
   const coachTrustDelta =
     (coachGoalMet ? 10 : -3) +

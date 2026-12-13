@@ -133,7 +133,7 @@
 }
 .live-coach-bonus li { white-space: nowrap; }
 .live-coach-bonus li b { font-variant-numeric: tabular-nums; }
-.coach-bonus-or { color: #b6c7e4; }
+.coach-bonus-join { color: #b6c7e4; }
 .live-coach-bonus .complete b, .live-coach-bonus-title span { color: #85ffa3; }
 .striker-panel {
   position: absolute;

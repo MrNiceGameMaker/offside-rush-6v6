@@ -96,6 +96,21 @@ describe('Instant Goal Replay', () => {
     expect(state.phase).toBe('goal_scored');
   });
 
+  it.each(['each-half', true] as const)('gives the first assisted career goal a replay (%s)', assist => {
+    const { replay, state, input } = setup(0, 1, 30);
+    state.config.guaranteedFirstShotGoal = assist;
+    replay.recordStep(state, 'playing');
+    state.simTimeMs += 16;
+    replay.recordStep(state, 'playing');
+    state.ball.pos = { x: -HALF_LENGTH - 0.1, y: 0 };
+    state.ball.vel = { x: -24, y: 0 };
+    stepMatch(state, input, FIXED_DT);
+    expect(state.lastGoalKind).toBe('normal');
+    expect(state.stats.userGoals).toBe(1);
+    playNetImpact(replay, state, input);
+    expect(replay.frame?.phase).toBe('playing');
+  });
+
   it('leaves regular goals and a newly started match out of the replay', () => {
     const { replay, state, input } = setup(0, 0, 30);
     replay.recordStep(state, 'playing');

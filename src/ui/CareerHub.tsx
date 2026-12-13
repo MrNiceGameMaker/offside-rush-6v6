@@ -19,7 +19,7 @@ import {
   sortStandings,
 } from '../career/careerEngine';
 import { getClub, LEAGUE_ORDER, SHOP_ITEMS } from '../career/clubs';
-import { getCoachGoal, getCoachGoalBonus } from '../career/coachGoals';
+import { coachGoalInstructions, getCoachGoal, getCoachGoalBonus } from '../career/coachGoals';
 import { RIVAL_ART } from '../career/rivalry';
 import { TRICK_BOOTS_ID } from '../engine/constants';
 import { SHOP_CATEGORY_GROUPS } from '../career/lifestyleShop';
@@ -230,7 +230,7 @@ export const CareerHub: React.FC<CareerHubProps> = ({
   ]);
 
   const club = getClub(career.clubId);
-  const coachGoal = getCoachGoal(club);
+  const coachGoal = getCoachGoal(career);
   const league = career.leagues[career.leagueId];
   const userPos = getUserLeaguePosition(career);
   const nextFix = getNextUserFixture(career);
@@ -724,7 +724,7 @@ export const CareerHub: React.FC<CareerHubProps> = ({
 
                   <div className="aaa-mission-banner">
                     <span className="mission-tag">🎯 Bonus +{getCoachGoalBonus(career.leagueId)} coins</span>
-                    <p>{coachGoal.targets.map(target => target.instruction).join(' or ')}.</p>
+                    <p>{coachGoalInstructions(coachGoal)}.</p>
                     {career.benchedNextMatch ? (
                       <div className="mission-sub-alert warn">
                         You’ll join in the second half.
