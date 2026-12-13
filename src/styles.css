@@ -97,12 +97,6 @@ body,
   font: 700 1.1rem 'Chakra Petch', system-ui, sans-serif;
 }
 
-.force-landscape .mobile-controls {
-  --safe-top: env(safe-area-inset-right, 0px);
-  --safe-right: env(safe-area-inset-bottom, 0px);
-  --safe-bottom: env(safe-area-inset-left, 0px);
-  --safe-left: env(safe-area-inset-top, 0px);
-}
 
 .mobile-controls.move-on-right .joystick-touch-zone {
   grid-column: 2;
@@ -240,41 +234,62 @@ body,
 .rotate-overlay {
   position: fixed;
   inset: 0;
-  z-index: 80;
-  background: rgba(7, 11, 24, 0.94);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: max(20px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right))
-    max(20px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
+  display: grid;
+  place-items: center;
+  padding: max(14px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right))
+    max(14px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+  background:
+    linear-gradient(180deg, #050b1e52, #050b1ef2),
+    url('/assets/goal-giant-celebration-mobile.webp') center top / cover no-repeat,
+    var(--bg);
 }
 
 .rotate-card {
-  max-width: 340px;
+  width: min(100%, 350px);
+  margin-top: min(31dvh, 300px);
+  padding: clamp(14px, 3dvh, 26px);
   text-align: center;
-  background: #0f172a;
+  background: #08142bf5;
   border: 3px solid var(--gold);
-  border-radius: 12px;
-  padding: 24px;
-  box-shadow: 8px 8px 0 #090d16;
+  border-radius: 14px;
+  box-shadow: 7px 7px 0 #040915;
 }
 
 .rotate-icon {
-  font-size: 42px;
-  margin-bottom: 8px;
+  width: min(92px, 15dvh);
+  color: var(--gold);
+}
+
+.rotate-icon g {
+  transform-origin: 52px 52px;
+  transform: rotate(90deg);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .rotate-icon g { animation: rotate-phone 2.6s ease-in-out infinite; }
+}
+
+@keyframes rotate-phone {
+  0%, 14% { transform: rotate(0); }
+  50%, 88% { transform: rotate(90deg); }
+  100% { transform: rotate(0); }
 }
 
 .rotate-card h2 {
-  margin: 0 0 8px;
-  font-size: 22px;
-  font-style: italic;
-  font-weight: 900;
+  margin: 8px 0;
+  font: italic 900 clamp(19px, 6vw, 25px)/1.15 'Russo One', sans-serif;
+  text-transform: uppercase;
 }
 
 .rotate-card p {
-  margin: 0 0 16px;
-  font-size: 13px;
-  color: #cbd5e1;
+  margin: 0;
+  font-size: 16px;
+  color: #d8e2f2;
+}
+
+.rotate-card strong { color: var(--gold); }
+@media (max-height: 430px) {
+  .rotate-card { margin-top: 0; }
 }
 
 @media (max-height: 520px) {
@@ -900,21 +915,6 @@ body,
 
 @media (max-width: 680px) {
   .creator-layout { grid-template-columns: 1fr; }
-}
-
-/* ───────── IN-APP CSS LANDSCAPE ROTATION (FALLBACK WHEN OS ORIENTATION LOCK IS BLOCKED) ───────── */
-.game-shell.force-landscape {
-  position: fixed;
-  top: 50%;
-  left: 50%;
-  width: 100vh;
-  height: 100vw;
-  top: 50dvh;
-  left: 50dvw;
-  width: 100dvh;
-  height: 100dvw;
-  transform: translate(-50%, -50%) rotate(90deg);
-  transform-origin: center center;
 }
 
 /* ───────── MANGA GOAL CUT-IN SPLASH ───────── */
@@ -1645,50 +1645,42 @@ body,
 }
 
 @media (orientation: portrait) {
-  .game-shell:not(.force-landscape) .title-hero-screen {
+  .game-shell .title-hero-screen {
     flex-direction: column;
     align-items: center;
     padding: 0 14px 16px;
   }
-  .game-shell:not(.force-landscape) .title-hero-art {
+  .game-shell .title-hero-art {
     position: relative;
     inset: auto;
     flex: none;
     width: min(calc(100% + 28px), 980px, 66svh);
   }
-  .game-shell:not(.force-landscape) .title-hero-bg {
+  .game-shell .title-hero-bg {
     height: auto;
     aspect-ratio: 980 / 693;
   }
-  .game-shell:not(.force-landscape) .title-hero-art::after {
+  .game-shell .title-hero-art::after {
     background: linear-gradient(0deg, var(--title-hero-background), transparent 12%);
   }
-  .game-shell:not(.force-landscape) .title-hero-content {
+  .game-shell .title-hero-content {
     flex: none;
     width: min(100%, 32rem);
     align-items: center;
     text-align: center;
   }
-  .game-shell:not(.force-landscape) :is(.title-hero-badges, .hero-utility-row) {
+  .game-shell :is(.title-hero-badges, .hero-utility-row) {
     justify-content: center;
   }
-  .game-shell:not(.force-landscape) .hero-logo-main {
+  .game-shell .hero-logo-main {
     font-size: clamp(2rem, 9.75vw, 4.75rem);
   }
-  .game-shell:not(.force-landscape) .hero-controls-strip {
+  .game-shell .hero-controls-strip {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
-.force-landscape .title-hero-content {
-  width: clamp(17.5rem, 35dvh, 32rem);
-  gap: 7px;
-  padding: 4px;
-}
 
-.force-landscape .hero-tagline {
-  display: none;
-}
 
 @media (max-height: 520px) {
   .title-hero-content {

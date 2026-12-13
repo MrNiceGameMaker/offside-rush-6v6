@@ -62,8 +62,7 @@ export function PagedList<T>({ items, count, label, children }: {
   </>;
 }
 
-// Native dialogs use the physical viewport. The transfer window also uses the
-// smaller page size when a portrait phone is turned by the in-game fallback.
+// Include more replays and offers per page on larger displays.
 const roomy = typeof window !== 'undefined' && window.matchMedia?.('(min-width: 990px) and (min-height: 630px)');
 function subscribe(onChange: () => void) {
   if (!roomy) return () => {};

@@ -134,21 +134,30 @@ export const PenaltyShootoutModal: React.FC<PenaltyShootoutModalProps> = ({
     setBallTarget(selectedCorner);
     setBannerText(msg);
 
-    const nextHome = [...homeKicks, scored];
-    setHomeKicks(nextHome);
+    setHomeKicks([...homeKicks, scored]);
     setPhase('kick_result');
+  }, [phase, goldHalfWidth, greenHalfWidth, selectedCorner, opponentTier, homeKicks]);
 
-    window.setTimeout(() => {
-      if (isShootoutDecided(nextHome, awayKicks)) {
+  // Stop the result timer while the orientation prompt hides the shootout.
+  useEffect(() => {
+    if (phase !== 'kick_result' && phase !== 'defend_result') return;
+    const timer = window.setTimeout(() => {
+      if (isShootoutDecided(homeKicks, awayKicks)) {
         setPhase('done');
-      } else {
-        setBallTarget(null);
-        setGkDive('center');
+        return;
+      }
+      setBallTarget(null);
+      setGkDive('center');
+      if (phase === 'kick_result') {
         setBannerText(`Defend! Pick where your GK dives against ${awayName}!`);
         setPhase('defend_dive');
+      } else {
+        setBannerText('Your turn! Pick your target corner!');
+        setPhase('pick_corner');
       }
     }, 1050);
-  }, [phase, goldHalfWidth, greenHalfWidth, selectedCorner, opponentTier, homeKicks, awayKicks, awayName]);
+    return () => window.clearTimeout(timer);
+  }, [phase, homeKicks, awayKicks, awayName]);
 
   // Support pressing Spacebar to shoot during aim_bar
   useEffect(() => {
@@ -192,20 +201,8 @@ export const PenaltyShootoutModal: React.FC<PenaltyShootoutModalProps> = ({
           : `💥 ${awayName} MISSES WIDE!!`,
     );
 
-    const nextAway = [...awayKicks, scored];
-    setAwayKicks(nextAway);
+    setAwayKicks([...awayKicks, scored]);
     setPhase('defend_result');
-
-    window.setTimeout(() => {
-      if (isShootoutDecided(homeKicks, nextAway)) {
-        setPhase('done');
-      } else {
-        setBallTarget(null);
-        setGkDive('center');
-        setBannerText('Your turn! Pick your target corner!');
-        setPhase('pick_corner');
-      }
-    }, 1050);
   };
 
   const homePens = homeKicks.filter(Boolean).length;

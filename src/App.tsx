@@ -1,5 +1,5 @@
 import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { LandscapeGate } from './ui/LandscapeGate';
 import {
   acceptTransferChoice,
   applyTrainingUpgrade,
@@ -497,11 +497,8 @@ export const App: React.FC = () => {
   const [muted, setMuted] = useState(() => loadMuteSetting(SFX_MUTED_KEY));
   const [musicMuted, setMusicMuted] = useState(() => loadMuteSetting(MENU_MUSIC_MUTED_KEY));
   const [showTouchControls, setShowTouchControls] = useState<boolean>(() => detectTouchDevice());
-  const [isPortraitMobile, setIsPortraitMobile] = useState(() => detectTouchDevice() && viewportIsPortrait());
-  const [playInPortrait, setPlayInPortrait] = useState(false);
+  const [showRotatePrompt, setShowRotatePrompt] = useState(() => detectTouchDevice() && viewportIsPortrait());
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
-  const [forceCssLandscape, setForceCssLandscape] = useState<boolean>(false);
-  const showRotatePrompt = !CRAZYGAMES_BUILD && isPortraitMobile && !playInPortrait && !forceCssLandscape;
   const matchPaused = paused || showRotatePrompt;
   const [benchSpeed, setBenchSpeed] = useState<1 | 3>(3);
   const benchSpeedRef = useRef<1 | 3>(3);
@@ -840,7 +837,6 @@ export const App: React.FC = () => {
   }, [screen]);
 
   const enterFullscreenAndLandscape = useCallback(async () => {
-    if (detectTouchDevice() && viewportIsPortrait()) setForceCssLandscape(true);
     const standalone = window.matchMedia('(display-mode: standalone)').matches ||
       (navigator as Navigator & { standalone?: boolean }).standalone === true;
     try {
@@ -866,9 +862,6 @@ export const App: React.FC = () => {
     } catch {
       // Some browsers do not allow a native orientation lock.
     }
-
-    // The viewport can stay upright even when a browser accepts the request.
-    setForceCssLandscape(detectTouchDevice() && viewportIsPortrait());
   }, []);
 
   const handleToggleFullscreen = useCallback(async () => {
@@ -878,7 +871,6 @@ export const App: React.FC = () => {
       } catch {
         // Ignore
       }
-      setForceCssLandscape(false);
     } else {
       await enterFullscreenAndLandscape();
     }
@@ -1024,26 +1016,28 @@ export const App: React.FC = () => {
     const portraitQuery = window.matchMedia('(orientation: portrait)');
     const checkOrientation = () => {
       const touch = detectTouchDevice();
-      setIsPortraitMobile(touch && portraitQuery.matches);
+      // A fullscreen or orientation request can succeed while the viewport is still upright.
+      setShowRotatePrompt(touch && portraitQuery.matches);
       if (touch) setShowTouchControls(true);
-      if (!portraitQuery.matches) {
-        setForceCssLandscape(false);
-        setPlayInPortrait(false);
-      }
     };
     const onFsChange = () => {
       setIsFullscreen(Boolean(document.fullscreenElement));
+      checkOrientation();
     };
     checkOrientation();
     window.addEventListener('resize', checkOrientation);
     window.addEventListener('orientationchange', checkOrientation);
     window.addEventListener('pageshow', checkOrientation);
+    window.screen.orientation?.addEventListener?.('change', checkOrientation);
+    document.addEventListener('visibilitychange', checkOrientation);
     portraitQuery.addEventListener?.('change', checkOrientation);
     document.addEventListener('fullscreenchange', onFsChange);
     return () => {
       window.removeEventListener('resize', checkOrientation);
       window.removeEventListener('orientationchange', checkOrientation);
       window.removeEventListener('pageshow', checkOrientation);
+      window.screen.orientation?.removeEventListener?.('change', checkOrientation);
+      document.removeEventListener('visibilitychange', checkOrientation);
       portraitQuery.removeEventListener?.('change', checkOrientation);
       document.removeEventListener('fullscreenchange', onFsChange);
     };
@@ -1095,7 +1089,7 @@ export const App: React.FC = () => {
   }, [handleTouchAction, handleTogglePause, screen, settingsOpen, albumOpen, showRotatePrompt]);
 
   useEffect(() => {
-    if (screen !== 'match') return;
+    if (screen !== 'match' || showRotatePrompt) return;
     let rafId = 0;
     let lastTime = performance.now();
     let accumulator = 0;
@@ -1256,11 +1250,10 @@ export const App: React.FC = () => {
 
     rafId = requestAnimationFrame(frame);
     return () => cancelAnimationFrame(rafId);
-  }, [screen, matchPaused, goalReplay, replayRecorder, enterAcademy, commitCareer, lite, showTouchControls, settings.vibration]);
+  }, [screen, showRotatePrompt, matchPaused, goalReplay, replayRecorder, enterAcademy, commitCareer, lite, showTouchControls, settings.vibration]);
 
   return (
-    <div inert={showRotatePrompt}
-      className={`game-shell ${forceCssLandscape ? 'force-landscape' : ''}${CRAZYGAMES_BUILD ? ' crazygames-shell' : ''}`}>
+    <LandscapeGate blocked={showRotatePrompt}>
       <canvas ref={canvasRef} className="pitch-canvas" />
       <MangaClickJuice sound={soundRef.current} />
 
@@ -1296,8 +1289,6 @@ export const App: React.FC = () => {
           {showTouchControls && hud.phase === 'playing' && !matchPaused && !isReplaying && !hud.userSubbedOff &&
             !(hud.coach?.mode === 'practice' && !hud.coach.lesson) && (
             <MobileControls
-              key={forceCssLandscape ? 'rotated' : 'upright'}
-              rotated90={forceCssLandscape}
               moveSide={settings.moveSide}
               sensitivity={settings.sensitivity}
               actionLabel={hud.actionLabel}
@@ -1333,7 +1324,6 @@ export const App: React.FC = () => {
           onCareer={handleOpenCareer}
           onKickoffRush={startKickoffRush}
           portalFirstPlay={CRAZYGAMES_BUILD}
-          landscapeLayout={forceCssLandscape}
           onImportSave={() => setSaveImportOpen(true)}
           musicMuted={musicMuted}
           onToggleMusic={handleToggleMusic}
@@ -1540,33 +1530,6 @@ export const App: React.FC = () => {
             onRemove={id => commitCareer({ ...career, replays: career.replays?.filter(clip => clip.id !== id) })} />
         </Suspense>
       )}
-
-      {showRotatePrompt && createPortal(
-        <div className="rotate-overlay" role="dialog" aria-modal="true" aria-labelledby="rotate-title">
-          <div className="rotate-card">
-            <div className="rotate-icon" aria-hidden="true">📱↻</div>
-            <h2 id="rotate-title">Turn your phone sideways</h2>
-            <p>Rotate your device for a wider pitch. If rotation is locked, tap Play Sideways.</p>
-            <div className="cta-row">
-              <button
-                type="button"
-                className="primary-btn"
-                onClick={enterFullscreenAndLandscape}
-              >
-                ↻ Play Sideways
-              </button>
-              <button
-                type="button"
-                className="ghost-btn"
-                onClick={() => setPlayInPortrait(true)}
-              >
-                Continue Upright
-              </button>
-            </div>
-          </div>
-        </div>,
-        document.body,
-      )}
-    </div>
+    </LandscapeGate>
   );
 };

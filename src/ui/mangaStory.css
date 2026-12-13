@@ -22,12 +22,6 @@
 .story-debut { --story-accent: #93c4ff; }
 .story-retirement { --story-accent: #f5c95b; }
 
-.force-landscape .story-screen {
-  --story-safe-top: env(safe-area-inset-right);
-  --story-safe-right: env(safe-area-inset-bottom);
-  --story-safe-bottom: env(safe-area-inset-left);
-  --story-safe-left: env(safe-area-inset-top);
-}
 
 .story-scroll {
   position: absolute;

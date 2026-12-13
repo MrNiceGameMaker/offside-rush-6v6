@@ -11,7 +11,6 @@ interface TitleScreenProps {
   onCareer: () => void;
   onKickoffRush?: () => void;
   portalFirstPlay?: boolean;
-  landscapeLayout?: boolean;
   onImportSave: () => void;
   onOpenSettings: () => void;
   musicMuted: boolean;
@@ -28,7 +27,6 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   onCareer,
   onKickoffRush,
   portalFirstPlay = false,
-  landscapeLayout = false,
   onImportSave,
   onOpenSettings,
   musicMuted,
@@ -41,7 +39,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   return (
     <div className="title-hero-screen">
       <picture className="title-hero-art">
-        {!landscapeLayout && <source media="(orientation: portrait)" srcSet="./assets/goal-giant-celebration-mobile.webp" />}
+        <source media="(orientation: portrait)" srcSet="./assets/goal-giant-celebration-mobile.webp" />
         <img
           src="./assets/goal-giant-celebration.webp"
           alt="A footballer in a number 10 jersey marked Goal Giant celebrating in front of a packed stadium"

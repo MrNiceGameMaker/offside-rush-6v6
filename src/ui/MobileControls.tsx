@@ -5,7 +5,6 @@ import { JOYSTICK_TRAVEL, type GameSettings } from '../gameSettings';
 export type TouchAction = 'press' | 'release' | 'cancel';
 
 interface MobileControlsProps {
-  rotated90: boolean;
   moveSide: GameSettings['moveSide'];
   sensitivity: GameSettings['sensitivity'];
   actionLabel: ControlState['actionLabel'];
@@ -25,10 +24,6 @@ interface JoystickPointer {
 
 const NEUTRAL_MOVE: Vec2 = { x: 0, y: 0 };
 
-function gamePoint(x: number, y: number, rotated90: boolean): Vec2 {
-  return rotated90 ? { x: y, y: -x } : { x, y };
-}
-
 function capturePointer(event: React.PointerEvent<HTMLElement>): void {
   event.preventDefault();
   try {
@@ -39,7 +34,6 @@ function capturePointer(event: React.PointerEvent<HTMLElement>): void {
 }
 
 export const MobileControls: React.FC<MobileControlsProps> = ({
-  rotated90,
   moveSide,
   sensitivity,
   actionLabel,
@@ -81,7 +75,7 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
     if (event.button !== 0 || movePointer.current) return;
     capturePointer(event);
 
-    const touch = gamePoint(event.clientX, event.clientY, rotated90);
+    const touch = { x: event.clientX, y: event.clientY };
     const lifted = lastLift.current;
     lastLift.current = null;
     let direction = NEUTRAL_MOVE;
@@ -102,11 +96,10 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
       y: touch.y - direction.y * travel,
     };
     const rect = event.currentTarget.getBoundingClientRect();
-    const zoneOrigin = gamePoint(rotated90 ? rect.right : rect.left, rect.top, rotated90);
 
     movePointer.current = { id: event.pointerId, origin, runDirection: null };
     setStick({
-      origin: { x: origin.x - zoneOrigin.x, y: origin.y - zoneOrigin.y },
+      origin: { x: origin.x - rect.left, y: origin.y - rect.top },
       direction,
     });
     onMoveChange(direction);
@@ -116,7 +109,7 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
     const pointer = movePointer.current;
     if (pointer?.id !== event.pointerId) return;
 
-    const touch = gamePoint(event.clientX, event.clientY, rotated90);
+    const touch = { x: event.clientX, y: event.clientY };
     const dx = touch.x - pointer.origin.x;
     const dy = touch.y - pointer.origin.y;
     const radius = Math.max(travel, Math.hypot(dx, dy));
@@ -133,7 +126,7 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
     if (event.type === 'pointerup' && pointer.runDirection) {
       lastLift.current = {
         time: performance.now(),
-        position: gamePoint(event.clientX, event.clientY, rotated90),
+        position: { x: event.clientX, y: event.clientY },
         direction: pointer.runDirection,
       };
     }

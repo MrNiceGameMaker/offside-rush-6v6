@@ -1,16 +1,10 @@
-/* Measure the actual play area. It can be rotated even with the phone upright. */
+/* Measure the available play area inside the safe edges of the screen. */
 .game-shell {
   container: game / size;
   --safe-t: env(safe-area-inset-top, 0px);
   --safe-r: env(safe-area-inset-right, 0px);
   --safe-b: env(safe-area-inset-bottom, 0px);
   --safe-l: env(safe-area-inset-left, 0px);
-}
-.game-shell.force-landscape {
-  --safe-t: env(safe-area-inset-right, 0px);
-  --safe-r: env(safe-area-inset-bottom, 0px);
-  --safe-b: env(safe-area-inset-left, 0px);
-  --safe-l: env(safe-area-inset-top, 0px);
 }
 .panel-space {
   --gap: clamp(10px, 2.4cqh, 24px);
@@ -94,7 +88,7 @@
   .title-hero-screen .panel-content { width: min(49cqw, 425px); }
 }
 @container game (orientation: portrait) {
-  .game-shell:not(.force-landscape) .title-hero-art { width: min(100cqw, 54cqh); }
+  .game-shell .title-hero-art { width: min(100cqw, 54cqh); }
   .title-hero-screen .panel-space { top: min(68cqw, 37cqh); left: max(14px, var(--safe-l)); }
   .title-hero-screen .panel-content { width: 100%; }
   .title-hero-screen .panel-content > .title-hero-content { width: min(100%, 510px); }
@@ -155,7 +149,6 @@
   padding: var(--safe-t) var(--safe-r) var(--safe-b) var(--safe-l);
   --card-gap: clamp(6px, 1.3cqh, 14px);
 }
-/* Browser gestures can use the other physical axis in forced landscape. */
 .career-shell .hub-list { overflow-y: auto; touch-action: manipulation; overscroll-behavior: contain; }
 .hub-list .shop-category-bar { flex-wrap: wrap; overflow: visible; padding-bottom: 0; }
 .hub-list .shop-category-select, .scorers-table .score-icon { display: none; }
@@ -500,7 +493,7 @@
   .purchase-reveal-card .purchase-perks-grid { grid-template-columns: 1fr; }
 }
 
-/* Native dialogs are sized against the physical viewport even in sideways mode. */
+/* Native dialogs are sized against the viewport. */
 .settings-dialog > .panel-tabs { display: none; }
 .game-options[open], .save-code-dialog[open] {
   max-height: calc(100dvh - 16px);
