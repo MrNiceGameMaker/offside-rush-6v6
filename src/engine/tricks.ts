@@ -247,7 +247,12 @@ export function executeFakeShot(
   const distToGoal = Math.hypot(oppGoalX - user.pos.x, -user.pos.y);
   const oppGk = state.players.find((p) => p.team !== user.team && p.role === 'GK');
   if (oppGk && oppGk.gkDiveTimer <= 0) {
-    if (user.userAttrs) {
+    if (state.coach?.mode === 'dream' && distToGoal <= 20) {
+      // Give the dream's world-class striker a clear opening after a convincing fake.
+      oppGk.gkDiveDir = cutDir.y !== 0 ? -Math.sign(cutDir.y) : user.pos.y >= 0 ? -1 : 1;
+      oppGk.gkDiveTimer = 0.55;
+      oppGk.gkReactionTimer = Math.max(oppGk.gkReactionTimer, 0.68);
+    } else if (user.userAttrs) {
       const tricks = user.userAttrs.tricks; // 1..20
       const gkRead = oppGk.attrs.marking * 0.6 + oppGk.attrs.composure * 0.4; // 1..20
       const maxEffectiveRange = clamp(9.5 + (tricks / 20) * 7.5 - (gkRead / 20) * 3.5, 6.5, 16.5);

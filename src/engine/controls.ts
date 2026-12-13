@@ -486,9 +486,21 @@ export function executeChargedShot(
     aimInputDir = normalize({ x: dir.x, y: cornerBiasY });
   }
 
-  const finalDir = shooter.isUser
+  let finalDir = shooter.isUser
     ? computeMislShotDir(shooter, aimInputDir, deviationRad, state.half, openAssist)
     : normalize(rotate(normalize(dir), deviationRad + botTierError));
+
+  const dreamNearMiss = shooter.isUser && state.coach?.mode === 'dream' && quality === 'wide' &&
+    dir.x * attackSign > 0.25 && (attackSign * HALF_LENGTH - state.ball.pos.x) * attackSign > 0;
+  if (dreamNearMiss) {
+    const distanceToLine = attackSign * HALF_LENGTH - state.ball.pos.x;
+    const aimAtLine = finalDir.x * attackSign > 0.05
+      ? state.ball.pos.y + distanceToLine * finalDir.y / finalDir.x
+      : finalDir.y;
+    const side = Math.sign(aimAtLine) || Math.sign(deviationRad) || 1;
+    const beyondPost = 0.5 + absOffset * 1.6 + pressure * 0.5;
+    finalDir = normalize({ x: distanceToLine, y: side * (HALF_GOAL_WIDTH + beyondPost) - state.ball.pos.y });
+  }
 
   const powerMult = shooter.userAttrs
     ? 0.88 + (shooter.userAttrs.shotPower / 20) * 0.28 // Lv 1: 0.89x -> Lv 20: 1.16x!
@@ -516,7 +528,9 @@ export function executeChargedShot(
       ? 2.4 + clampedPower * 1.65
       : quality === 'good'
         ? 4.0 + clampedPower * 2.4
-        : 7.4 + clampedPower * 3.6 + pressure * 2.5;
+        : dreamNearMiss
+          ? 2.8 + clampedPower * 1.6
+          : 7.4 + clampedPower * 3.6 + pressure * 2.5;
   shooter.facing = finalDir;
   shooter.kickAnimTimer = 0.36;
   shooter.matchShots += 1;
@@ -540,7 +554,7 @@ export function executeChargedShot(
       state.speedLinesTimer = Math.max(state.speedLinesTimer, 0.42);
     }
     state.popups.push({
-      text: quality === 'perfect' ? 'BOOM!!' : quality === 'good' ? 'SHOOT!' : 'WIDE!',
+      text: quality === 'perfect' ? 'BOOM!!' : quality === 'good' ? 'SHOOT!' : dreamNearMiss ? 'JUST WIDE!' : 'WIDE!',
       x: shooter.pos.x,
       y: shooter.pos.y,
       z: 2.5,

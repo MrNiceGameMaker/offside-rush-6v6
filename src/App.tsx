@@ -42,7 +42,7 @@ import { SoundEngine } from './engine/audio';
 import { FIXED_DT, HOME_CLUB } from './engine/constants';
 import { getUserPlayer } from './engine/controls';
 import { GoalReplay } from './engine/goalReplay';
-import { getGoalCelebration } from './engine/goalMoments';
+import { GOAL_IMPACT_SECONDS, getGoalCelebration, goalImpactElapsed } from './engine/goalMoments';
 import { createMatchState, stepMatch } from './engine/matchEngine';
 import { getClubMatchPlan, OPPONENT_PLANS } from './engine/opponentPlans';
 import { CareerReplayRecorder } from './engine/replayArchive';
@@ -439,6 +439,7 @@ function snapshotHud(state: MatchState): HudSnapshot {
     lastScorerName: state.lastScorerName,
     lastScorerTeam: state.lastScorerTeam,
     celebration: getGoalCelebration(state),
+    showingGoalImpact: state.phase === 'goal_scored' && goalImpactElapsed(state) < GOAL_IMPACT_SECONDS,
     venueName: state.config.homeClub?.venueName,
     subBannerText: state.subBannerText,
     userSubbedOff: Boolean(state.stats.userSubbedOff),
@@ -924,10 +925,16 @@ export const App: React.FC = () => {
     saveMuteSetting(MENU_MUSIC_MUTED_KEY, next);
   }, [musicMuted]);
 
+  const resumeAfterGoalReplay = useCallback(() => {
+    const match = stateRef.current;
+    // Let the normal match step handle kickoff, halftime or full time.
+    if (match.phase === 'goal_scored') match.phaseTimer = 0;
+  }, []);
+
   const handleSkipReplay = useCallback(() => {
     goalReplay.stop();
-    setIsReplaying(false);
-  }, [goalReplay]);
+    resumeAfterGoalReplay();
+  }, [goalReplay, resumeAfterGoalReplay]);
 
   const handleToggleBenchSpeed = useCallback(() => {
     setBenchSpeed((prev) => {
@@ -1142,7 +1149,7 @@ export const App: React.FC = () => {
         const canPlay = !matchPaused && !document.hidden;
         if (canPlay && goalReplay.frame) {
           goalReplay.advance(frameMs);
-          if (!goalReplay.frame) setIsReplaying(false);
+          if (!goalReplay.frame) resumeAfterGoalReplay();
         } else if (canPlay) {
           const simMult = state.stats.userSubbedOff ? benchSpeedRef.current : 1;
           accumulator += dt * simMult;
@@ -1187,6 +1194,11 @@ export const App: React.FC = () => {
             if (matchContextRef.current.startsWith('career_') && replayRecorder.record(state, prevPhase)) {
               saveActiveMatch(matchContextRef.current, state);
               lastAutoSave = now;
+            }
+            if (prevPhase !== 'goal_scored' && state.phase === 'goal_scored') setHud(snapshotHud(state));
+            if (prevPhase === 'goal_scored' && state.phase !== 'goal_scored') {
+              setHud(snapshotHud(state));
+              setIsReplaying(false);
             }
             if (goalReplay.recordStep(state, prevPhase, lite ? 30 : 0)) {
               saveActiveMatch(matchContextRef.current, state);
@@ -1250,7 +1262,7 @@ export const App: React.FC = () => {
 
     rafId = requestAnimationFrame(frame);
     return () => cancelAnimationFrame(rafId);
-  }, [screen, showRotatePrompt, matchPaused, goalReplay, replayRecorder, enterAcademy, commitCareer, lite, showTouchControls, settings.vibration]);
+  }, [screen, showRotatePrompt, matchPaused, goalReplay, resumeAfterGoalReplay, replayRecorder, enterAcademy, commitCareer, lite, showTouchControls, settings.vibration]);
 
   return (
     <LandscapeGate blocked={showRotatePrompt}>

@@ -1,3 +1,4 @@
+import { GOAL_IMPACT_SECONDS, goalImpactElapsed } from './goalMoments';
 import type { MatchPhase, MatchState } from './types';
 
 const REPLAY_DURATION_MS = 2500;
@@ -11,6 +12,8 @@ export type GoalReplayFrame = Pick<
   | 'phase'
   | 'phaseTimer'
   | 'lastScorerTeam'
+  | 'lastGoalKind'
+  | 'lastGoalByUser'
   | 'players'
   | 'ball'
   | 'camera'
@@ -27,6 +30,8 @@ function captureFrame(state: MatchState): GoalReplayFrame {
     phase: state.phase,
     phaseTimer: state.phaseTimer,
     lastScorerTeam: state.lastScorerTeam,
+    lastGoalKind: state.lastGoalKind,
+    lastGoalByUser: state.lastGoalByUser,
     players: state.players.map((player) => ({
       ...player,
       pos: { ...player.pos },
@@ -55,6 +60,7 @@ export class GoalReplay {
   private frames: GoalReplayFrame[] = [];
   private frameIndex = -1;
   private elapsedMs = 0;
+  private waitingForImpact = false;
 
   public get frame(): GoalReplayFrame | undefined {
     return this.frames[this.frameIndex];
@@ -66,10 +72,10 @@ export class GoalReplay {
     this.stop();
   }
 
-  /** Returns true when a live step scores a goal eligible for playback. */
+  /** Returns true when the live net impact has played and the replay can start. */
   public recordStep(state: MatchState, previousPhase: MatchPhase, sampleIntervalMs = 0): boolean {
     if (state.coach?.mode === 'practice') return false;
-    if (state.coach?.lesson && this.frames[this.frames.length - 1]?.simTimeMs === state.simTimeMs) {
+    if (state.phase === 'playing' && state.coach?.lesson && this.frames.at(-1)?.simTimeMs === state.simTimeMs) {
       return false;
     }
     const qualifyingGoal =
@@ -83,11 +89,21 @@ export class GoalReplay {
     if (state.phase === 'playing' && !state.stats.userSubbedOff) {
       const latest = this.frames.at(-1);
       if (!latest || state.simTimeMs - latest.simTimeMs >= sampleIntervalMs) this.append(state);
-    } else if (qualifyingGoal && this.frames.length >= 2) {
-      this.append(state);
-      this.frameIndex = 0;
-      this.elapsedMs = 0;
-      return true;
+    } else if (state.phase === 'goal_scored' &&
+      (this.waitingForImpact || (qualifyingGoal && this.frames.length >= 2))) {
+      this.waitingForImpact = true;
+      const ready = goalImpactElapsed(state) >= GOAL_IMPACT_SECONDS;
+      const latest = this.frames.at(-1);
+      if (ready || !latest || state.simTimeMs - latest.simTimeMs >= sampleIntervalMs) {
+        // Keep the shot in the buffer while adding the net's reaction.
+        this.frames.push(captureFrame(state));
+      }
+      if (ready) {
+        this.waitingForImpact = false;
+        this.frameIndex = 0;
+        this.elapsedMs = 0;
+        return true;
+      }
     } else if (this.frames.length > 0) {
       this.stop();
     }
@@ -125,5 +141,6 @@ export class GoalReplay {
     this.frames = [];
     this.frameIndex = -1;
     this.elapsedMs = 0;
+    this.waitingForImpact = false;
   }
 }

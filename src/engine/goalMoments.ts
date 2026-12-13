@@ -1,5 +1,16 @@
 import type { GoalFlavor, MatchState } from './types';
 
+export const GOAL_IMPACT_SECONDS = 0.64;
+
+export function goalCelebrationSeconds(state: Pick<MatchState, 'lastGoalKind' | 'lastGoalByUser'>): number {
+  const clutch = state.lastGoalKind === 'clutch_winner' || state.lastGoalKind === 'clutch_equalizer';
+  return clutch ? 3.1 : state.lastGoalByUser ? 2.4 : 1.9;
+}
+
+export function goalImpactElapsed(state: Pick<MatchState, 'lastGoalKind' | 'lastGoalByUser' | 'phaseTimer'>): number {
+  return Math.max(0, goalCelebrationSeconds(state) - state.phaseTimer);
+}
+
 const MOMENTS: Record<Exclude<GoalFlavor, 'normal'>, { art: string; title: string; color: string }> = {
   power: { art: 'goals/rocket.webp', title: 'ROCKET SHOT!', color: '#fb923c' },
   header: { art: 'goals/header.webp?v=2', title: 'TOWERING HEADER!', color: '#5eead4' },

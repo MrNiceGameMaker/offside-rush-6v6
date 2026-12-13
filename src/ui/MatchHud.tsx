@@ -27,6 +27,7 @@ export interface HudSnapshot extends CoachGoalStats {
   lastScorerName: string | null;
   lastScorerTeam: 'home' | 'away' | null;
   celebration: GoalCelebration | null;
+  showingGoalImpact?: boolean;
   venueName?: string;
   subBannerText?: string | null;
   userSubbedOff?: boolean;
@@ -288,7 +289,7 @@ export const MatchHud: React.FC<MatchHudProps> = ({
         </div>
       )}
 
-      {!replaying && hud.phase === 'goal_scored' && (moment ? (
+      {!replaying && !hud.showingGoalImpact && hud.phase === 'goal_scored' && (moment ? (
         <div className={`manga-goal-splash kind-${moment.flavor}${compactEffects ? ' compact-effects' : ''}`}
           style={{ '--moment-accent': moment.color } as React.CSSProperties}
           key={`${hud.homeScore}-${hud.awayScore}`} role="status">

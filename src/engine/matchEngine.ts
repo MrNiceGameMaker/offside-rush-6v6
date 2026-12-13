@@ -1,3 +1,4 @@
+import { goalCelebrationSeconds } from './goalMoments';
 import { updateAllBotAI } from './ai';
 import {
   attributesFromLegacyTier,
@@ -336,7 +337,7 @@ function updateCamera(state: MatchState, dt: number): void {
   let targetY: number;
   const showLateSave = (state.halftimeSave?.visibleUntilMs ?? 0) > state.simTimeMs;
   const followLastAttempt = state.clockSec <= 0 && (state.firstHalfShot || showLateSave);
-  if (state.stats.userSubbedOff || followLastAttempt) {
+  if (state.phase === 'goal_scored' || state.stats.userSubbedOff || followLastAttempt) {
     targetX = clamp(ball.pos.x * 0.85, -HALF_LENGTH * 0.65, HALF_LENGTH * 0.65);
     targetY = clamp(ball.pos.y * 0.68, -HALF_WIDTH * 0.45, HALF_WIDTH * 0.45);
   } else {
@@ -812,7 +813,7 @@ export function stepMatch(state: MatchState, input: InputState, dt: number): voi
     state.ball.guaranteedGoalShot = false;
     state.kickoffTeam = scoredBy === 'home' ? 'away' : 'home';
     state.phase = 'goal_scored';
-    state.phaseTimer = isClutch ? 3.1 : userScored ? 2.4 : 1.9;
+    state.phaseTimer = goalCelebrationSeconds(state);
     state.cameraShake = isClutch ? 1.35 : 0.9;
     state.speedLinesTimer = isClutch ? 1.8 : 1.1;
     state.goalFlashTimer = isClutch ? 0.72 : 0.48;

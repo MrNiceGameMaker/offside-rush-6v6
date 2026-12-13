@@ -36,6 +36,9 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   onUpdateApp,
   updateStatus,
 }) => {
+  const showRush = !portalFirstPlay && Boolean(onKickoffRush);
+  const showInstall = canInstallApp && Boolean(onInstallApp);
+  const utilityCount = 3 + Number(showRush) + Number(showInstall) + Number(Boolean(onUpdateApp));
   return (
     <div className="title-hero-screen">
       <picture className="title-hero-art">
@@ -77,8 +80,8 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
           </button>
         </div>}
 
-        <div className="hero-utility-row">
-          {!portalFirstPlay && onKickoffRush && (
+        <div className="hero-utility-row" data-button-count={utilityCount}>
+          {showRush && (
             <button type="button" className="secondary-btn compact-btn" onClick={onKickoffRush}>
               ⚡ Kickoff Rush
             </button>
@@ -98,7 +101,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
           >
             ♫ Music {musicMuted ? 'Off' : 'On'}
           </button>
-          {canInstallApp && onInstallApp && (
+          {showInstall && (
             <button type="button" className="secondary-btn compact-btn" onClick={onInstallApp}>
               📲 Install App
             </button>
@@ -108,8 +111,8 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
               ↻ Update Game
             </button>
           )}
-          {updateStatus && <span className="hero-update-status" role="status">{updateStatus}</span>}
         </div>
+        {updateStatus && <span className="hero-update-status" role="status">{updateStatus}</span>}
 
         <div className="hero-controls-strip">
           <div className="hero-ctrl-chip">

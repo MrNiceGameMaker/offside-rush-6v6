@@ -14,6 +14,7 @@ import {
   getSocialImpactSummary,
   getUserClubSquad,
   getUserLeaguePosition,
+  hasTrainingUpgrade,
   LEGEND_FAREWELL_POST_ID,
   sortStandings,
 } from '../career/careerEngine';
@@ -301,6 +302,14 @@ export const CareerHub: React.FC<CareerHubProps> = ({
     (p) => !p.selectedReply && p.replyOptions && p.replyOptions.length > 0,
   ).length;
   const firstInterview = getPendingFirstPressQuestion(career);
+  const trainingAvailable = hasTrainingUpgrade(career);
+  const sponsorOfferAvailable = SPONSOR_BRANDS.some(brand => canSignSponsor(career, brand));
+  const pendingTabAction: Partial<Record<HubTab, string>> = {
+    home: career.pendingTransfers ? 'Contract offers' : undefined,
+    training: trainingAvailable ? 'Upgrades available' : undefined,
+    feed: firstInterview ? 'New interview' : sponsorOfferAvailable ? 'Sponsor available' : unreadFeedReplies ? 'Replies available' : undefined,
+    shop: nextTip(career, 'shop') === 'shopping' ? 'Shop tutorial' : undefined,
+  };
 
   const isEquipped = (itemId: string): boolean => {
     const item = SHOP_ITEMS.find((i) => i.id === itemId);
@@ -471,12 +480,15 @@ export const CareerHub: React.FC<CareerHubProps> = ({
           <button
             key={id}
             type="button"
-            className={`career-tab-btn aaa-tab-btn ${tab === id ? 'active' : ''}`}
+            className={`career-tab-btn aaa-tab-btn ${tab === id ? 'active' : ''}${pendingTabAction[id] ? ' has-tab-action' : ''}`}
+            aria-current={tab === id ? 'page' : undefined}
+            aria-label={pendingTabAction[id] ? `${label}. ${pendingTabAction[id]}` : undefined}
             onClick={() => showTab(id)}
           >
             <small className="tab-idx">{code}</small>
             <span className="tab-full">{label}</span>
             <span className="tab-short">{{ home: 'Play', squad: 'Squad', training: 'Lab', feed: 'Social', shop: 'Shop', profile: 'Dossier' }[id]}</span>
+            {pendingTabAction[id] && <span className="tab-action-marker" aria-hidden="true">!</span>}
             {id === 'home' && career.pendingTransfers && (
               <span className="tab-notify-dot hot">OFFERS!</span>
             )}

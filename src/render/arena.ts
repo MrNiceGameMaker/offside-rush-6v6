@@ -1,3 +1,4 @@
+import { GOAL_IMPACT_SECONDS, goalImpactElapsed } from '../engine/goalMoments';
 import {
   CORNER_RADIUS,
   getOpponentTierProfile,
@@ -570,9 +571,10 @@ function drawBoards(ctx: CanvasRenderingContext2D, p: Projection, venue: Venue, 
 function goalNet(ctx: CanvasRenderingContext2D, p: Projection, dir: number, ripple: number) {
   const u = p.ppm;
   const front = dir * HALF_LENGTH;
-  const back = front + dir * (GOAL_DEPTH + ripple * 0.8);
+  const back = front + dir * (GOAL_DEPTH + ripple * 1.25);
   const bottom = (side: number) => project(p, front, side * HALF_GOAL_WIDTH);
-  const top = (side: number) => project(p, front, side * HALF_GOAL_WIDTH, GOAL_HEIGHT);
+  const top = (side: number) =>
+    project(p, front + dir * ripple * 0.12, side * HALF_GOAL_WIDTH + ripple * 0.15, GOAL_HEIGHT);
   const rear = (side: number) => project(p, back, side * HALF_GOAL_WIDTH);
   const roof = (side: number) =>
     project(p, back - dir * 0.78, side * HALF_GOAL_WIDTH, GOAL_HEIGHT * 0.98);
@@ -597,7 +599,7 @@ function goalNet(ctx: CanvasRenderingContext2D, p: Projection, dir: number, ripp
       ctx.moveTo(s.x, s.y);
       ctx.lineTo(e.x, e.y);
     }
-    ctx.strokeStyle = ripple ? '#fff5aebb' : '#defaff77';
+    ctx.strokeStyle = Math.abs(ripple) > 0.14 ? '#fff5aebb' : '#defaff77';
     ctx.lineWidth = Math.max(0.7, u * 0.041);
     ctx.stroke();
   }
@@ -638,7 +640,9 @@ export function drawArena(
     state.phase === 'goal_scored' && state.lastScorerTeam
       ? getTeamAttackDir(state.lastScorerTeam, state.half)
       : 0;
-  const ripple = 0.5 + Math.sin(state.phaseTimer * 16) * 0.5;
+  const elapsed = goalImpactElapsed(state);
+  const decay = Math.max(0, 1 - elapsed / GOAL_IMPACT_SECONDS);
+  const ripple = scored ? Math.cos(elapsed * 32) * decay : 0;
   goalNet(ctx, p, -1, scored < 0 ? ripple : 0);
   goalNet(ctx, p, 1, scored > 0 ? ripple : 0);
   ctx.restore();

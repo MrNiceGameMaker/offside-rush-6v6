@@ -1,3 +1,7 @@
+import { startDreamGuide } from '../engine/academy';
+import { createFarewellAttributes } from '../engine/attributes';
+import { HALF_GOAL_WIDTH, HALF_LENGTH } from '../engine/constants';
+import { executeFakeShot } from '../engine/tricks';
 import { describe, expect, it } from 'vitest';
 import { chargedTiming, executeChargedShot, getUserPlayer, updateControls } from '../engine/controls';
 import { createMatchState } from '../engine/matchEngine';
@@ -79,4 +83,36 @@ describe('On-pitch shot meter', () => {
       expect(state.events.find((event) => event.type === 'charged_shot')?.quality).toBe(expected);
     },
   );
+});
+
+
+describe('The 30-second farewell match', () => {
+  it('makes the keeper commit after a fake near the box and stay put from midfield', () => {
+    for (const distance of [18, 30]) {
+      const state = createMatchState('trial', { trialDurationSec: 30, userAttrs: createFarewellAttributes() });
+      startDreamGuide(state);
+      const user = getUserPlayer(state);
+      user.pos = { x: HALF_LENGTH - distance, y: 0 };
+      const keeper = state.players.find(player => player.team === 'away' && player.role === 'GK')!;
+      expect(executeFakeShot(state, user, { move: { x: 1, y: 1 }, actionDown: true })).toBe(true);
+      expect(keeper.gkDiveTimer).toBe(distance === 18 ? 0.55 : 0);
+      if (distance === 18) expect(keeper.gkDiveDir).toBe(-1);
+    }
+  });
+
+  it.each([10, 19, 24])('sends a red release just outside the goal from %im', distance => {
+    const state = createMatchState('trial', { trialDurationSec: 30, userAttrs: createFarewellAttributes() });
+    startDreamGuide(state);
+    const user = getUserPlayer(state);
+    user.pos = { x: HALF_LENGTH - distance, y: -3 };
+    state.ball.pos = { x: user.pos.x + 0.8, y: user.pos.y };
+    executeChargedShot(state, user, { x: 1, y: 0.8 }, 0.97, 0.5, 0.3, 0.9);
+    const { ball } = state;
+    const yAtGoal = ball.pos.y + (HALF_LENGTH - ball.pos.x) * ball.vel.y / ball.vel.x;
+    expect(Math.abs(yAtGoal)).toBeGreaterThan(HALF_GOAL_WIDTH);
+    expect(Math.abs(yAtGoal)).toBeLessThan(HALF_GOAL_WIDTH + 2);
+    expect(ball.vz).toBeLessThan(5);
+    expect(ball.guaranteedGoalShot).toBe(false);
+    expect(state.events.find(event => event.type === 'charged_shot')?.quality).toBe('wide');
+  });
 });

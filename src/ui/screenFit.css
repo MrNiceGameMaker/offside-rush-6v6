@@ -68,15 +68,32 @@
 .title-hero-screen .hero-utility-row {
   display: grid;
   width: 100%;
-  grid-template-columns: repeat(3,minmax(0,1fr));
+  grid-template-columns: repeat(6,minmax(0,1fr));
   gap: 7px;
 }
-.hero-utility-row .compact-btn { font-size: clamp(12px, 1.05cqw, 15px); padding: 5px; white-space: normal; min-height: 37px; }
-.hero-utility-row .hero-update-status { grid-column: 1/-1; }
+.hero-utility-row > button { grid-column: span 2; }
+.hero-utility-row[data-button-count="4"] > button { grid-column: span 3; }
+.hero-utility-row[data-button-count="5"] > button:nth-child(4) { grid-column: 2 / span 2; }
+.title-hero-screen { --utility-button-height: 44px; }
+.title-hero-screen .hero-utility-row > button,
+.title-hero-screen .kickoff-rush-launch > button {
+  display: grid;
+  place-items: center;
+  height: var(--utility-button-height);
+  min-height: var(--utility-button-height);
+  max-height: var(--utility-button-height);
+  font-size: clamp(12px, 1.08cqw, 15px) !important;
+  padding: 4px !important;
+  text-align: center;
+  line-height: 1.08;
+  white-space: normal;
+}
+.title-hero-screen .kickoff-rush-launch > button { width: 100%; }
+.title-hero-screen .hero-update-status { margin: 0; }
 @container game (height < 300px) {
   .title-hero-screen .title-hero-content { gap: 4px; }
   .title-hero-screen .hero-utility-row { gap: 4px; }
-  .title-hero-screen .hero-utility-row .compact-btn { min-height: 32px; line-height: 1.1; padding: 3px !important; }
+  .title-hero-screen { --utility-button-height: 34px; }
   .title-hero-screen .hero-cta-panel .hero-play-btn { min-height: 33px !important; padding: 4px !important; }
 }
 @container game (width < 1000px) or (height < 640px) {
@@ -84,15 +101,17 @@
   .title-hero-screen .hero-cta-panel { padding: 7px 10px; gap: 6px; }
   .title-hero-screen .hero-cta-info span:last-child { font-size: 12px; }
   .title-hero-screen .hero-play-btn { padding: 8px !important; font-size: 16px !important; }
-  .title-hero-screen .hero-utility-row .compact-btn { min-height: 36px; font-size: 12px; padding: 4px 3px; }
+  .title-hero-screen .hero-utility-row > button { font-size: 12px !important; }
   .title-hero-screen .panel-content { width: min(49cqw, 425px); }
+}
+@container game (300px <= height < 640px) {
+  .title-hero-screen { --utility-button-height: 40px; }
 }
 @container game (orientation: portrait) {
   .game-shell .title-hero-art { width: min(100cqw, 54cqh); }
   .title-hero-screen .panel-space { top: min(68cqw, 37cqh); left: max(14px, var(--safe-l)); }
   .title-hero-screen .panel-content { width: 100%; }
   .title-hero-screen .panel-content > .title-hero-content { width: min(100%, 510px); }
-  .title-hero-screen .hero-utility-row { grid-template-columns: repeat(2,minmax(0,1fr)); }
 }
 .panel-content .creator-manga-shell {
   width: min(100%,1020px);
@@ -178,6 +197,36 @@
 .career-shell .career-tabs { overflow: visible; justify-content: center; z-index: 3; }
 .career-shell .career-tab-btn { flex: 1; min-width: 0; max-width: 230px; justify-content: center; }
 .tab-short { display: none; }
+.career-shell .aaa-tab-btn.has-tab-action:not(.active) {
+  background: linear-gradient(135deg, #4a2c07, #201a1d 75%) !important;
+  border-color: #ffce48 !important;
+  color: #fff1ba !important;
+  box-shadow: 3px 3px 0 #050814, 0 0 10px #ffae395b;
+}
+.tab-action-marker {
+  position: absolute;
+  right: 3px;
+  top: -5px;
+  display: grid;
+  place-items: center;
+  background: #ffff80;
+  color: #291800;
+  border: 1px solid #181009;
+  border-radius: 50%;
+  width: 17px;
+  height: 17px;
+  font: 900 13px/1 system-ui, sans-serif;
+  transform: skewX(10deg);
+}
+.career-shell .aaa-tab-btn.has-tab-action .tab-notify-dot { margin-right: 5px; }
+@media (prefers-reduced-motion: no-preference) {
+  .aaa-tab-btn.has-tab-action:not(.active) .tab-action-marker {
+    animation: tab-action-glow 1.8s ease-in-out infinite;
+  }
+}
+@keyframes tab-action-glow {
+  50% { box-shadow: 0 0 0 3px #ffce485c, 0 0 9px #ffe28e; }
+}
 .aaa-hub-topbar .career-header-left { min-width: 0; }
 .aaa-hub-topbar .career-resources { flex-wrap: nowrap; flex: none; }
 .hub-menu-screen {

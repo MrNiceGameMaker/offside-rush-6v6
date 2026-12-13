@@ -1,3 +1,4 @@
+import { GOAL_IMPACT_SECONDS } from '../engine/goalMoments';
 import { describe, expect, it } from 'vitest';
 import { FIXED_DT, HALF_LENGTH } from '../engine/constants';
 import { getUserPlayer } from '../engine/controls';
@@ -24,6 +25,22 @@ function setup(beforeGoals: number, awayGoals: number, timeLeft: number) {
   return { replay, state, input };
 }
 
+function playNetImpact(replay: GoalReplay, state: ReturnType<typeof createMatchState>, input: Parameters<typeof stepMatch>[1]) {
+  const startTimer = state.phaseTimer;
+  expect(replay.recordStep(state, 'playing')).toBe(false);
+  expect(replay.frame).toBeUndefined();
+  for (let i = 0; i < Math.ceil(GOAL_IMPACT_SECONDS / FIXED_DT) + 1; i++) {
+    stepMatch(state, input, FIXED_DT);
+    if (replay.recordStep(state, 'goal_scored')) {
+      expect(startTimer - state.phaseTimer).toBeGreaterThanOrEqual(GOAL_IMPACT_SECONDS);
+      expect(startTimer - state.phaseTimer).toBeLessThan(GOAL_IMPACT_SECONDS + FIXED_DT);
+      return;
+    }
+    expect(replay.frame).toBeUndefined();
+  }
+  throw new Error('The replay did not start after the net impact.');
+}
+
 describe('Instant Goal Replay', () => {
   it('plays a late winner from frozen history without changing the live match or its result', () => {
     const { replay, state, input } = setup(1, 1, 3.2);
@@ -36,18 +53,19 @@ describe('Instant Goal Replay', () => {
     state.ball.vel = { x: -24, y: 0 };
     stepMatch(state, input, FIXED_DT);
     expect(state.lastGoalKind).toBe('clutch_winner');
-    expect(replay.recordStep(state, 'playing')).toBe(true);
+    playNetImpact(replay, state, input);
     const start = replay.frame!;
     expect(start.phase).toBe('playing');
     expect(start.ball.pos.x).toBeGreaterThan(-HALF_LENGTH);
-    expect(state.simTimeMs - start.simTimeMs).toBeGreaterThan(1100);
-    expect(state.simTimeMs - start.simTimeMs).toBeLessThan(1200);
+    expect(state.simTimeMs - start.simTimeMs).toBeGreaterThan(1740);
+    expect(state.simTimeMs - start.simTimeMs).toBeLessThan(1840);
 
     const scoreAndTimers = [state.stats.homeScore, state.clockSec, state.phaseTimer, state.simTimeMs];
     replay.advance(1250);
     expect(replay.frame!.simTimeMs).toBeGreaterThan(start.simTimeMs);
     replay.advance(1150);
     expect(replay.frame?.phase).toBe('goal_scored');
+    expect(replay.frame?.phaseTimer).toBeCloseTo(state.phaseTimer);
     replay.advance(100);
     expect(replay.frame).toBeUndefined();
     expect([state.stats.homeScore, state.clockSec, state.phaseTimer, state.simTimeMs]).toEqual(scoreAndTimers);
@@ -70,7 +88,7 @@ describe('Instant Goal Replay', () => {
     stepMatch(state, input, FIXED_DT);
 
     expect(state.lastGoalKind).toBe('hattrick');
-    expect(replay.recordStep(state, 'playing')).toBe(true);
+    playNetImpact(replay, state, input);
     expect(replay.frame?.ball.pos.x).toBe(-HALF_LENGTH + 1.5);
     replay.stop();
     expect(replay.frame).toBeUndefined();
