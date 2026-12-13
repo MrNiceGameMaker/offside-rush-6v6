@@ -34,6 +34,7 @@ body,
 .game-shell {
   position: relative;
   width: 100vw;
+  height: 100%;
   height: 100dvh;
   overflow: hidden;
 }
@@ -237,14 +238,15 @@ body,
 }
 
 .rotate-overlay {
-  position: absolute;
+  position: fixed;
   inset: 0;
-  z-index: 50;
+  z-index: 80;
   background: rgba(7, 11, 24, 0.94);
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 20px;
+  padding: max(20px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right))
+    max(20px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
 }
 
 .rotate-card {
@@ -903,6 +905,10 @@ body,
 /* ───────── IN-APP CSS LANDSCAPE ROTATION (FALLBACK WHEN OS ORIENTATION LOCK IS BLOCKED) ───────── */
 .game-shell.force-landscape {
   position: fixed;
+  top: 50%;
+  left: 50%;
+  width: 100vh;
+  height: 100vw;
   top: 50dvh;
   left: 50dvw;
   width: 100dvh;
@@ -1639,40 +1645,49 @@ body,
 }
 
 @media (orientation: portrait) {
-  .title-hero-screen {
+  .game-shell:not(.force-landscape) .title-hero-screen {
     flex-direction: column;
     align-items: center;
     padding: 0 14px 16px;
   }
-  .title-hero-art {
+  .game-shell:not(.force-landscape) .title-hero-art {
     position: relative;
     inset: auto;
     flex: none;
     width: min(calc(100% + 28px), 980px, 66svh);
   }
-  .title-hero-bg {
+  .game-shell:not(.force-landscape) .title-hero-bg {
     height: auto;
     aspect-ratio: 980 / 693;
   }
-  .title-hero-art::after {
+  .game-shell:not(.force-landscape) .title-hero-art::after {
     background: linear-gradient(0deg, var(--title-hero-background), transparent 12%);
   }
-  .title-hero-content {
+  .game-shell:not(.force-landscape) .title-hero-content {
     flex: none;
     width: min(100%, 32rem);
     align-items: center;
     text-align: center;
   }
-  .title-hero-badges,
-  .hero-utility-row {
+  .game-shell:not(.force-landscape) :is(.title-hero-badges, .hero-utility-row) {
     justify-content: center;
   }
-  .hero-logo-main {
+  .game-shell:not(.force-landscape) .hero-logo-main {
     font-size: clamp(2rem, 9.75vw, 4.75rem);
   }
-  .hero-controls-strip {
+  .game-shell:not(.force-landscape) .hero-controls-strip {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+}
+
+.force-landscape .title-hero-content {
+  width: clamp(17.5rem, 35dvh, 32rem);
+  gap: 7px;
+  padding: 4px;
+}
+
+.force-landscape .hero-tagline {
+  display: none;
 }
 
 @media (max-height: 520px) {

@@ -1,4 +1,5 @@
 import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   acceptTransferChoice,
   applyTrainingUpgrade,
@@ -391,10 +392,14 @@ function detectTouchDevice(): boolean {
   if (typeof window === 'undefined') return false;
   if (CRAZYGAMES_BUILD) return Boolean(window.matchMedia?.('(pointer: coarse)').matches);
   return (
-    window.matchMedia?.('(pointer: coarse)').matches ||
+    window.matchMedia?.('(any-pointer: coarse)').matches ||
     'ontouchstart' in window ||
     navigator.maxTouchPoints > 0
   );
+}
+
+function viewportIsPortrait(): boolean {
+  return window.matchMedia('(orientation: portrait)').matches;
 }
 
 function snapshotHud(state: MatchState): HudSnapshot {
@@ -492,10 +497,12 @@ export const App: React.FC = () => {
   const [muted, setMuted] = useState(() => loadMuteSetting(SFX_MUTED_KEY));
   const [musicMuted, setMusicMuted] = useState(() => loadMuteSetting(MENU_MUSIC_MUTED_KEY));
   const [showTouchControls, setShowTouchControls] = useState<boolean>(() => detectTouchDevice());
-  const [isPortraitMobile, setIsPortraitMobile] = useState<boolean>(false);
-  const [dismissedRotate, setDismissedRotate] = useState<boolean>(false);
+  const [isPortraitMobile, setIsPortraitMobile] = useState(() => detectTouchDevice() && viewportIsPortrait());
+  const [playInPortrait, setPlayInPortrait] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
   const [forceCssLandscape, setForceCssLandscape] = useState<boolean>(false);
+  const showRotatePrompt = !CRAZYGAMES_BUILD && isPortraitMobile && !playInPortrait && !forceCssLandscape;
+  const matchPaused = paused || showRotatePrompt;
   const [benchSpeed, setBenchSpeed] = useState<1 | 3>(3);
   const benchSpeedRef = useRef<1 | 3>(3);
   const [installPrompt, setInstallPrompt] = useState<{ prompt: () => Promise<void> } | null>(null);
@@ -512,21 +519,20 @@ export const App: React.FC = () => {
     const sound = soundRef.current;
     sound.setMusicMuted(loadMuteSetting(MENU_MUSIC_MUTED_KEY));
     sound.setSfxMuted(loadMuteSetting(SFX_MUTED_KEY));
-    const unlock = () => sound.unlock();
-    window.addEventListener('pointerup', unlock, true);
-    window.addEventListener('keydown', unlock, true);
-    return () => {
-      window.removeEventListener('pointerup', unlock, true);
-      window.removeEventListener('keydown', unlock, true);
-      sound.setScene('quiet');
-    };
+    return () => sound.suspend();
   }, []);
 
   useEffect(() => {
+    const sound = soundRef.current;
+    const unlock = (event: Event) => {
+      if (event.isTrusted && !document.hidden && !showRotatePrompt) sound.unlock();
+    };
+    const silence = () => sound.suspend();
     const updateAudioScene = () => {
-      const sound = soundRef.current;
       const inMatch = screen === 'match';
-      if (document.hidden || (inMatch && (paused || (!finalStats && hud.phase === 'fulltime')))) {
+      if (document.hidden) {
+        silence();
+      } else if (showRotatePrompt || (inMatch && (paused || (!finalStats && hud.phase === 'fulltime')))) {
         sound.setScene('quiet');
       } else if (inMatch && !finalStats) {
         sound.setScene('arena', getMatchCrowdSize(
@@ -539,9 +545,19 @@ export const App: React.FC = () => {
       }
     };
     updateAudioScene();
+    window.addEventListener('pointerup', unlock, true);
+    window.addEventListener('keydown', unlock, true);
+    window.addEventListener('pagehide', silence);
+    window.addEventListener('pageshow', updateAudioScene);
     document.addEventListener('visibilitychange', updateAudioScene);
-    return () => document.removeEventListener('visibilitychange', updateAudioScene);
-  }, [screen, paused, hud.phase, finalStats]);
+    return () => {
+      window.removeEventListener('pointerup', unlock, true);
+      window.removeEventListener('keydown', unlock, true);
+      window.removeEventListener('pagehide', silence);
+      window.removeEventListener('pageshow', updateAudioScene);
+      document.removeEventListener('visibilitychange', updateAudioScene);
+    };
+  }, [screen, paused, hud.phase, finalStats, showRotatePrompt]);
 
   const commitCareer = useCallback((next: CareerState) => {
     careerRef.current = next;
@@ -824,11 +840,14 @@ export const App: React.FC = () => {
   }, [screen]);
 
   const enterFullscreenAndLandscape = useCallback(async () => {
+    if (detectTouchDevice() && viewportIsPortrait()) setForceCssLandscape(true);
+    const standalone = window.matchMedia('(display-mode: standalone)').matches ||
+      (navigator as Navigator & { standalone?: boolean }).standalone === true;
     try {
       const el = document.documentElement as HTMLElement & {
         webkitRequestFullscreen?: () => Promise<void>;
       };
-      if (!document.fullscreenElement) {
+      if (!standalone && !document.fullscreenElement) {
         if (el.requestFullscreen) {
           await el.requestFullscreen();
         } else if (el.webkitRequestFullscreen) {
@@ -843,20 +862,13 @@ export const App: React.FC = () => {
       const orient = window.screen.orientation as ScreenOrientation & {
         lock?: (orientation: string) => Promise<void>;
       };
-      if (orient?.lock) {
-        await orient.lock('landscape');
-        setForceCssLandscape(false);
-        setDismissedRotate(true);
-        return;
-      }
+      await orient?.lock?.('landscape');
     } catch {
-      // Fallback to CSS 90deg landscape rotation if orientation lock is unavailable
+      // Some browsers do not allow a native orientation lock.
     }
 
-    if (window.innerHeight > window.innerWidth) {
-      setForceCssLandscape(true);
-      setDismissedRotate(true);
-    }
+    // The viewport can stay upright even when a browser accepts the request.
+    setForceCssLandscape(detectTouchDevice() && viewportIsPortrait());
   }, []);
 
   const handleToggleFullscreen = useCallback(async () => {
@@ -970,8 +982,13 @@ export const App: React.FC = () => {
       e.preventDefault();
       setInstallPrompt(e as unknown as { prompt: () => Promise<void> });
     };
+    const onInstalled = () => setInstallPrompt(null);
     window.addEventListener('beforeinstallprompt', onBeforeInstall);
-    return () => window.removeEventListener('beforeinstallprompt', onBeforeInstall);
+    window.addEventListener('appinstalled', onInstalled);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', onBeforeInstall);
+      window.removeEventListener('appinstalled', onInstalled);
+    };
   }, []);
 
   const handleInstallApp = useCallback(async () => {
@@ -1004,12 +1021,15 @@ export const App: React.FC = () => {
   }, []);
 
   useEffect(() => {
+    const portraitQuery = window.matchMedia('(orientation: portrait)');
     const checkOrientation = () => {
       const touch = detectTouchDevice();
-      const portrait = window.innerHeight > window.innerWidth && window.innerWidth < 900;
-      setIsPortraitMobile(touch && portrait);
+      setIsPortraitMobile(touch && portraitQuery.matches);
       if (touch) setShowTouchControls(true);
-      if (!portrait) setForceCssLandscape(false);
+      if (!portraitQuery.matches) {
+        setForceCssLandscape(false);
+        setPlayInPortrait(false);
+      }
     };
     const onFsChange = () => {
       setIsFullscreen(Boolean(document.fullscreenElement));
@@ -1017,17 +1037,21 @@ export const App: React.FC = () => {
     checkOrientation();
     window.addEventListener('resize', checkOrientation);
     window.addEventListener('orientationchange', checkOrientation);
+    window.addEventListener('pageshow', checkOrientation);
+    portraitQuery.addEventListener?.('change', checkOrientation);
     document.addEventListener('fullscreenchange', onFsChange);
     return () => {
       window.removeEventListener('resize', checkOrientation);
       window.removeEventListener('orientationchange', checkOrientation);
+      window.removeEventListener('pageshow', checkOrientation);
+      portraitQuery.removeEventListener?.('change', checkOrientation);
       document.removeEventListener('fullscreenchange', onFsChange);
     };
   }, []);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (settingsOpen || albumOpen) return;
+      if (showRotatePrompt || settingsOpen || albumOpen) return;
       const target = e.target as HTMLElement | null;
       if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) {
         return;
@@ -1059,6 +1083,7 @@ export const App: React.FC = () => {
       touchMoveRef.current = { x: 0, y: 0 };
     };
 
+    if (showRotatePrompt) onBlur();
     window.addEventListener('keydown', onKeyDown, { passive: false });
     window.addEventListener('keyup', onKeyUp);
     window.addEventListener('blur', onBlur);
@@ -1067,7 +1092,7 @@ export const App: React.FC = () => {
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', onBlur);
     };
-  }, [handleTouchAction, handleTogglePause, screen, settingsOpen, albumOpen]);
+  }, [handleTouchAction, handleTogglePause, screen, settingsOpen, albumOpen, showRotatePrompt]);
 
   useEffect(() => {
     if (screen !== 'match') return;
@@ -1120,10 +1145,11 @@ export const App: React.FC = () => {
         goalReplay.followMatch(state);
         if (previousReplayFrame && !goalReplay.frame) setIsReplaying(false);
 
-        if (screen === 'match' && !paused && goalReplay.frame) {
+        const canPlay = !matchPaused && !document.hidden;
+        if (canPlay && goalReplay.frame) {
           goalReplay.advance(frameMs);
           if (!goalReplay.frame) setIsReplaying(false);
-        } else if (screen === 'match' && !paused) {
+        } else if (canPlay) {
           const simMult = state.stats.userSubbedOff ? benchSpeedRef.current : 1;
           accumulator += dt * simMult;
           while (accumulator >= FIXED_DT) {
@@ -1230,10 +1256,11 @@ export const App: React.FC = () => {
 
     rafId = requestAnimationFrame(frame);
     return () => cancelAnimationFrame(rafId);
-  }, [screen, paused, goalReplay, replayRecorder, enterAcademy, commitCareer, lite, showTouchControls, settings.vibration]);
+  }, [screen, matchPaused, goalReplay, replayRecorder, enterAcademy, commitCareer, lite, showTouchControls, settings.vibration]);
 
   return (
-    <div className={`game-shell ${forceCssLandscape ? 'force-landscape' : ''}${CRAZYGAMES_BUILD ? ' crazygames-shell' : ''}`}>
+    <div inert={showRotatePrompt}
+      className={`game-shell ${forceCssLandscape ? 'force-landscape' : ''}${CRAZYGAMES_BUILD ? ' crazygames-shell' : ''}`}>
       <canvas ref={canvasRef} className="pitch-canvas" />
       <MangaClickJuice sound={soundRef.current} />
 
@@ -1266,7 +1293,7 @@ export const App: React.FC = () => {
             onSkipToFulltime={handleSkipToFulltime}
           />
 
-          {showTouchControls && hud.phase === 'playing' && !paused && !isReplaying && !hud.userSubbedOff &&
+          {showTouchControls && hud.phase === 'playing' && !matchPaused && !isReplaying && !hud.userSubbedOff &&
             !(hud.coach?.mode === 'practice' && !hud.coach.lesson) && (
             <MobileControls
               key={forceCssLandscape ? 'rotated' : 'upright'}
@@ -1282,7 +1309,7 @@ export const App: React.FC = () => {
               onQuickBurst={handleQuickBurst}
             />
           )}
-          {hud.coach && hud.phase === 'playing' && !paused && !isReplaying && (
+          {hud.coach && hud.phase === 'playing' && !matchPaused && !isReplaying && (
             <CoachHud coach={hud.coach} touch={showTouchControls} stamina={hud.userStamina}
               onSkip={() => matchContextRef.current === 'academy' && hud.coach?.mode !== 'practice'
                 ? enterAcademy('menu') : changeLesson(skipLesson)}
@@ -1306,6 +1333,7 @@ export const App: React.FC = () => {
           onCareer={handleOpenCareer}
           onKickoffRush={startKickoffRush}
           portalFirstPlay={CRAZYGAMES_BUILD}
+          landscapeLayout={forceCssLandscape}
           onImportSave={() => setSaveImportOpen(true)}
           musicMuted={musicMuted}
           onToggleMusic={handleToggleMusic}
@@ -1513,40 +1541,31 @@ export const App: React.FC = () => {
         </Suspense>
       )}
 
-      {!CRAZYGAMES_BUILD && screen === 'match' && isPortraitMobile && !dismissedRotate && !forceCssLandscape && (
-        <div className="rotate-overlay">
+      {showRotatePrompt && createPortal(
+        <div className="rotate-overlay" role="dialog" aria-modal="true" aria-labelledby="rotate-title">
           <div className="rotate-card">
-            <div className="rotate-icon">📱↻</div>
-            <h2>Play in Fullscreen Landscape</h2>
-            <p>Tap below to enter Fullscreen and rotate automatically — no need to unlock phone rotation!</p>
+            <div className="rotate-icon" aria-hidden="true">📱↻</div>
+            <h2 id="rotate-title">Turn your phone sideways</h2>
+            <p>Rotate your device for a wider pitch. If rotation is locked, tap Play Sideways.</p>
             <div className="cta-row">
               <button
                 type="button"
                 className="primary-btn"
                 onClick={enterFullscreenAndLandscape}
               >
-                ⛶ Fullscreen &amp; Rotate Landscape
-              </button>
-              <button
-                type="button"
-                className="secondary-btn"
-                onClick={() => {
-                  setForceCssLandscape(true);
-                  setDismissedRotate(true);
-                }}
-              >
-                ↻ Rotate In-App
+                ↻ Play Sideways
               </button>
               <button
                 type="button"
                 className="ghost-btn"
-                onClick={() => setDismissedRotate(true)}
+                onClick={() => setPlayInPortrait(true)}
               >
-                Play Portrait
+                Continue Upright
               </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   );

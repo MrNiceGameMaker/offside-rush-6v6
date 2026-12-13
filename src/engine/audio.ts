@@ -67,6 +67,11 @@ export class SoundEngine {
     if (firstInteraction) this.syncCrowd();
   }
 
+  public suspend(): void {
+    this.unlocked = false;
+    this.setScene('quiet');
+  }
+
   public setScene(scene: AudioScene, crowdSize = 0.35): void {
     if (this.scene === scene && (scene !== 'arena' || this.crowdSize === crowdSize)) return;
     this.scene = scene;

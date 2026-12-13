@@ -24,17 +24,36 @@ self.addEventListener('activate', event => {
   })());
 });
 
+function isGamePage(response) {
+  return response?.ok && response.headers.get('content-type')?.startsWith('text/html');
+}
+
+async function openGame(request, retry) {
+  const cache = await caches.open(CACHE_NAME);
+  const shell = await cache.match(shellUrl);
+  const hasShell = isGamePage(shell);
+  if (hasShell && !retry) return shell;
+
+  const current = await fetch(request, { cache: 'reload' }).catch(() => undefined);
+  if (isGamePage(current)) return current;
+  return hasShell ? shell : Response.error();
+}
+
 self.addEventListener('fetch', event => {
   const { request } = event;
   const url = new URL(request.url);
   if (request.method !== 'GET' || url.origin !== scope.origin || !url.pathname.startsWith(scope.pathname)) return;
 
   const appLaunch = request.mode === 'navigate' && (url.pathname === scope.pathname || url.pathname === legacyPath);
-  if (appLaunch || startupUrls.has(url.href)) {
-    const resource = appLaunch ? shellUrl : request.url;
+  if (appLaunch) {
+    event.respondWith(openGame(request, url.searchParams.get('retry') === '1'));
+    return;
+  }
+
+  if (startupUrls.has(url.href)) {
     event.respondWith((async () => {
       const cache = await caches.open(CACHE_NAME);
-      return (await cache.match(resource)) ?? fetch(resource);
+      return (await cache.match(request)) ?? fetch(request);
     })());
     return;
   }
