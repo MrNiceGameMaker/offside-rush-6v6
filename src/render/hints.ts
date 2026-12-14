@@ -84,7 +84,7 @@ export function drawUserHints(ctx: CanvasRenderingContext2D, p: Projection, stat
   const ctrl = state.controls;
   const feet = project(p, user.pos.x, user.pos.y);
   const u = Math.max(9, user.radius * p.ppm * feet.scale * 1.28);
-  const head = feet.y - u * 4.8;
+  const head = feet.y - u * 5.15;
   if (isShotFocusActive(state)) {
     const dir = getShotFocusAim(state, user);
     const { pos, z } = state.ball;

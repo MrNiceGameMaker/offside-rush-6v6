@@ -12,6 +12,8 @@ const startupAssets = [
   'assets/goal-giant-celebration.webp',
   'assets/goal-giant-celebration-mobile.webp',
   'assets/world-cup-trophy.webp',
+  'assets/match-faces.webp',
+  'assets/match-turns.webp',
   'fonts/game.css',
   'fonts/chakra-petch-600-latin.woff2',
   'fonts/chakra-petch-700-latin.woff2',

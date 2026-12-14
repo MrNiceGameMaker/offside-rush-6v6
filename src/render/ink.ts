@@ -7,7 +7,7 @@ const outlines = new Map<string, Path2D>();
 export function ink(
   ctx: CanvasRenderingContext2D,
   path: string,
-  paint: string,
+  paint: string | CanvasGradient,
   weight = 0,
   edge = INK,
 ) {

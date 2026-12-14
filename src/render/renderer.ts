@@ -401,7 +401,7 @@ function drawMarkers(ctx: CanvasRenderingContext2D, p: Projection, state: MatchS
     const { x, y, scale } = project(p, pl.pos.x, pl.pos.y);
     const u = playerSize(p, pl, scale);
     const power = pl.isUser && (state.controls.shotMeter.active || state.controls.aerialQte.active);
-    const offset = pl.aerialTimer > 0 ? 5.75 : pl.tackleTimer > 0 ? 3 : 4.55;
+    const offset = pl.aerialTimer > 0 ? 6.1 : pl.tackleTimer > 0 ? 3.5 : 5.05;
     const bottom = y - u * offset;
     const size = Math.max(5, u * (pl.isUser ? 0.46 : 0.33));
     if (!power) {

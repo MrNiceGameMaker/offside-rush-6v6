@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
-import { drawPortrait, Face } from '../render/portraits';
+import type { Face } from '../render/portraits';
+import { drawPlayerHead, whenMatchFacesReady } from '../render/playerHead';
 
 export type Striker = Face & { name: string; number: number; trim: string };
 
@@ -19,13 +20,19 @@ export function StrikerPanel({
   useEffect(() => {
     const ctx = portrait.current?.getContext('2d');
     if (!ctx) return;
-    ctx.clearRect(0, 0, 192, 176);
-    ctx.save();
-    ctx.translate(106, 169);
-    ctx.scale(0.84, 0.84);
-    ctx.lineJoin = 'round';
-    drawPortrait(ctx, { hairColor, hairStyle, skinTone }, shooting ? 1 : 0, trim);
-    ctx.restore();
+    let active = true;
+    const paint = () => {
+      if (!active) return;
+      ctx.clearRect(0, 0, 192, 176);
+      ctx.save();
+      ctx.translate(hairStyle === 'floppy' ? 112 : 96, 174);
+      ctx.lineJoin = 'round';
+      drawPlayerHead(ctx, { hairColor, hairStyle, skinTone }, trim, shooting ? 'effort' : 'side', 170);
+      ctx.restore();
+    };
+    paint();
+    void whenMatchFacesReady().then(paint);
+    return () => { active = false; };
   }, [hairColor, hairStyle, skinTone, shooting, trim]);
 
   const color = stamina < 30 ? '#ff5f75' : stamina < 60 ? '#ffd333' : '#58f7b4';
