@@ -5,7 +5,7 @@ import { createFarewellAttributes } from '../engine/attributes';
 import { HALF_GOAL_WIDTH, HALF_LENGTH } from '../engine/constants';
 import { executeFakeShot } from '../engine/tricks';
 import { describe, expect, it } from 'vitest';
-import { chargedTiming, executeChargedShot, getUserPlayer, updateControls } from '../engine/controls';
+import { chargedTiming, executeChargedShot, getShotFocusAim, getUserPlayer, updateControls } from '../engine/controls';
 import { createMatchState } from '../engine/matchEngine';
 import { computeShotWindow } from '../engine/targeting';
 import { createProjection, project } from '../render/projection';
@@ -90,7 +90,7 @@ describe('On-pitch shot meter', () => {
     state.ball.ownerId = user.id;
     const move = { x: 1, y: 0 };
     updateControls(state, { move, actionDown: true }, 250);
-    const release = computeShotWindow(user, state.players, move, state.half, state.config.userTier, 4);
+    const release = computeShotWindow(user, state.players, getShotFocusAim(state, user), state.half, state.config.userTier, 4);
     expect(state.controls.shotMeter.active).toBe(true);
     expect(state.controls.shotMeter.sweetSpotWidth).toBe(release.sweetSpotWidth);
   });

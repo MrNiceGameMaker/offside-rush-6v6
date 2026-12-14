@@ -10,7 +10,7 @@ interface MobileControlsProps {
   actionLabel: ControlState['actionLabel'];
   isShooting: boolean;
   coachingHold?: boolean;
-  shotPower: number;
+  shotTime: number;
   onMoveChange: (v: Vec2) => void;
   onActionChange: (action: TouchAction) => void;
   onQuickBurst: (dir: Vec2) => void;
@@ -39,7 +39,7 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
   actionLabel,
   isShooting,
   coachingHold,
-  shotPower,
+  shotTime,
   onMoveChange,
   onActionChange,
   onQuickBurst,
@@ -153,7 +153,7 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
   const direction = stick?.direction ?? NEUTRAL_MOVE;
   const isAerial = actionLabel === 'Header' || actionLabel === 'Bicycle';
   const ringCircumference = 2 * Math.PI * 48;
-  const ringOffset = ringCircumference * (1 - Math.min(1, Math.max(0, shotPower)));
+  const ringOffset = ringCircumference * (1 - Math.min(1, Math.max(0, shotTime)));
 
   return (
     <div className={`mobile-controls ${moveSide === 'right' ? 'move-on-right' : ''}`}>
@@ -176,6 +176,7 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
               : undefined
           }
         >
+          {isShooting && <span className="joystick-aim-label">↑ ↓ AIM</span>}
           <div
             className="joystick-knob"
             style={{ left: `${50 + 29 * direction.x}%`, top: `${50 + 29 * direction.y}%` }}
@@ -218,7 +219,7 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
                 cy="54"
                 r="48"
                 fill="none"
-                stroke="#facc15"
+                stroke={shotTime < 0.25 ? '#ff6259' : '#79edff'}
                 strokeWidth="6"
                 strokeLinecap="round"
                 strokeDasharray={ringCircumference}

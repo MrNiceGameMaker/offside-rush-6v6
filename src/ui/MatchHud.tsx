@@ -22,7 +22,7 @@ export interface HudSnapshot extends CoachGoalStats {
   awayScore: number;
   actionLabel: ControlState['actionLabel'];
   isShooting: boolean;
-  shotPower: number;
+  shotTime: number;
   userStamina: number;
   lastScorerName: string | null;
   lastScorerTeam: 'home' | 'away' | null;
@@ -348,7 +348,7 @@ export const MatchHud: React.FC<MatchHudProps> = ({
       {!replaying && !showTouchControls && hud.phase === 'playing' && !hud.userSubbedOff && (
         <div className={`desktop-action-pill ${hud.isShooting ? 'shooting' : ''}`}>
           <span className="keycap">SPACE</span>
-          <span className="action-text">{hud.isShooting ? 'Release' : hud.actionLabel}</span>
+          <span className="action-text">{hud.isShooting ? 'Release · ↑ ↓ Aim' : hud.actionLabel}</span>
         </div>
       )}
       {kickoffBrief && !paused && hud.phase === 'playing' && hud.clockSec > 37 && (

@@ -1,8 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { updateAllBotAI } from '../engine/ai';
 import { FIXED_DT, getTeamAttackDir, HALF_GOAL_WIDTH, HALF_LENGTH, HALF_WIDTH } from '../engine/constants';
-import { executeAerialFinish, executeChargedShot, executePass, executeQuickShot, getUserPlayer, updateControls } from '../engine/controls';
+import {
+  cancelShotFocus, executeAerialFinish, executeChargedShot, executePass, executeQuickShot,
+  getShotFocusAim, getUserPlayer, isShotFocusActive, updateControls,
+} from '../engine/controls';
 import { checkCoachSubstitutions, createMatchState, stepMatch } from '../engine/matchEngine';
+import { dist, normalize } from '../engine/math';
 import { movePlayerTowardVelocity, updateBallPhysics } from '../engine/physics';
 import { computeShotWindow, findPassTarget } from '../engine/targeting';
 import { executeFakeShot, updateUserTricks } from '../engine/tricks';
@@ -1385,5 +1389,97 @@ describe('Section 7 — 180ms Single-Button Control System', () => {
     playUntilGoal(state);
     expect(state.stats.homeScore).toBe(1);
     expect(Math.abs(state.ball.pos.y)).toBeLessThan(HALF_GOAL_WIDTH);
+  });
+});
+
+describe('Slow-motion shot aiming', () => {
+  const hold = { ...idle, actionDown: true };
+
+  function openShotScenario(airHeight = 0, assisted = false) {
+    const state = createMatchState('full', { guaranteedFirstShotGoal: assisted });
+    for (const player of state.players) {
+      player.pos = { x: -12 - player.number, y: player.team === 'home' ? -14 : 14 };
+    }
+    const user = getUserPlayer(state);
+    user.pos = { x: 21, y: 0 };
+    user.vel = { x: 4, y: 0 };
+    user.facing = { x: 1, y: 0 };
+    Object.assign(state.ball, {
+      ownerId: airHeight ? null : user.id,
+      pos: { x: 23.5, y: 0.3 },
+      vel: { x: 12, y: 3 },
+      z: airHeight,
+      vz: -2.5,
+      pickupCooldown: 0,
+    });
+    return { state, user };
+  }
+
+  it.each([[0, 'charged_shot'], [0.88, 'aerial_header'], [1.85, 'aerial_bicycle']] as const)(
+    'plants the player, preserves contact, and steers a %s m ball through the displayed arrow',
+    (height, eventType) => {
+      const { state, user } = openShotScenario(height);
+      for (let i = 0; i < 15 && !isShotFocusActive(state); i++) stepMatch(state, hold, FIXED_DT);
+      expect(isShotFocusActive(state)).toBe(true);
+
+      const contact = structuredClone(state.ball.pos);
+      const planted = { ...user.pos };
+      const startAim = getShotFocusAim(state, user);
+      for (let i = 0; i < 15; i++) {
+        stepMatch(state, { move: { x: 0, y: -1 }, actionDown: true }, FIXED_DT);
+      }
+
+      expect(state.ball.pos).toEqual(contact);
+      expect(state.ball.z).toBe(height);
+      expect(user.pos).toEqual(planted);
+      expect(user.vel).toEqual({ x: 0, y: 0 });
+      if (height) expect(dist(planted, contact)).toBeLessThan(1.11);
+      const aim = getShotFocusAim(state, user);
+      expect(aim.y).toBeLessThan(startAim.y - 0.05);
+      const meter = height ? state.controls.aerialQte : state.controls.shotMeter;
+      meter.cursor = 0.5;
+      stepMatch(state, { move: { x: 1, y: 0 }, actionDown: false }, FIXED_DT);
+      expect(state.events).toContainEqual(expect.objectContaining({ type: eventType, quality: 'perfect' }));
+      expect(isShotFocusActive(state)).toBe(false);
+      expect(normalize(state.ball.vel).y).toBeCloseTo(aim.y, 1);
+      expect(state.ball.pos.x).toBeGreaterThan(contact.x);
+      expect(user.pos).toEqual(planted);
+
+      for (let i = 0; i < 45; i++) {
+        stepMatch(state, { move: { x: -1, y: 0 }, actionDown: false }, FIXED_DT);
+      }
+      expect(user.pos.x).toBeLessThan(planted.x);
+    },
+  );
+
+  it.each([[0, 'charged_shot'], [1.85, 'aerial_bicycle']] as const)(
+    'plays one weak shot on timeout at height %s and saves the opening goal assist for a deliberate shot',
+    (height, eventType) => {
+      const { state, user } = openShotScenario(height, true);
+      for (let i = 0; i < 120 && state.stats.userShots === 0; i++) stepMatch(state, hold, FIXED_DT);
+      expect(isShotFocusActive(state)).toBe(false);
+      expect(state.events).toContainEqual(expect.objectContaining({ type: eventType, quality: 'wide' }));
+      expect(state.popups.some(popup => popup.text === 'TOO LATE!')).toBe(true);
+      expect(Math.hypot(state.ball.vel.x, state.ball.vel.y)).toBeLessThan(22);
+      expect(state.ball.guaranteedGoalShot).toBe(false);
+
+      stepMatch(state, hold, FIXED_DT);
+      stepMatch(state, idle, FIXED_DT);
+      expect(state.stats.userShots).toBe(1);
+      expect(state.assistedGoalHalf).toBeNull();
+      executeQuickShot(state, user, { x: 1, y: 0 });
+      expect(state.ball.guaranteedGoalShot).toBe(true);
+    },
+  );
+
+  it('lets an interrupted aerial ball continue without firing a shot', () => {
+    const { state, user } = openShotScenario(1.85);
+    stepMatch(state, hold, FIXED_DT);
+    const contact = { ...state.ball.pos };
+    cancelShotFocus(state);
+    stepMatch(state, idle, FIXED_DT);
+    expect(state.stats.userShots).toBe(0);
+    expect(user.aerialMove).toBe('none');
+    expect(state.ball.pos.x).toBeGreaterThan(contact.x);
   });
 });

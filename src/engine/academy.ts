@@ -15,10 +15,6 @@ const STILL = { x: 0, y: 0 };
 const FORWARD = { x: 1, y: 0 };
 const neutral: InputState = { move: STILL, actionDown: false };
 
-export function isGuidedShot(coach: CoachState | undefined) {
-  return coach?.lesson === 'shoot' || coach?.lesson === 'bicycle' || coach?.lesson === 'header';
-}
-
 function createCoach(mode: CoachState['mode']): CoachState {
   return { mode, lesson: null, phase: 'prompt', attempts: 0, elapsed: 0, learned: [], medals: [] };
 }
@@ -292,7 +288,7 @@ function shootingLesson(state: MatchState, coach: CoachState, input: InputState,
   }
   if (coach.phase === 'prompt') phase(coach, 'trying');
   const pace = coach.attempts ? 0.32 : 0.58;
-  updateControls(state, { move: STILL, actionDown: true }, dt * 1000 * pace);
+  updateControls(state, input, dt * 1000 * pace);
   if (meter.active && meter.cursor >= 0.5) {
     meter.cursor = 0.5;
     phase(coach, 'release');

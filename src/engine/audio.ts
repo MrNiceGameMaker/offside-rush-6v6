@@ -5,6 +5,8 @@ import { GameEvent, GoalFlavor, MatchPhase, Vec2 } from './types';
 
 type AudioScene = 'menu' | 'arena' | 'quiet';
 
+const SHOT_FOCUS_PLAYBACK_RATE = 0.58;
+
 interface CrowdClips {
   terrace: AudioBuffer;
   stadium: AudioBuffer;
@@ -47,12 +49,14 @@ export class SoundEngine {
   private effects: GainNode | null = null;
   private impacts = new Map<MatchImpact, AudioBuffer>();
   private lastImpact = new Map<MatchImpact, number>();
+  private playingImpacts = new Map<AudioBufferSourceNode, number>();
   private crowd: CrowdAudio | null = null;
   private crowdClips: Partial<CrowdClips> = {};
   private loadingCrowd = false;
   private crowdRetryAfter = 0;
   private crowdSize = 0.35;
   private crowdPressure = 0;
+  private shotFocus = false;
   private music: HTMLAudioElement | null = null;
   private scene: AudioScene = 'quiet';
   private unlocked = false;
@@ -75,10 +79,25 @@ export class SoundEngine {
   public setScene(scene: AudioScene, crowdSize = 0.35): void {
     if (this.scene === scene && (scene !== 'arena' || this.crowdSize === crowdSize)) return;
     this.scene = scene;
+    if (scene !== 'arena') this.setShotFocus(false);
     this.crowdSize = crowdSize;
     this.crowdPressure = 0;
     this.syncMusic();
     this.syncCrowd();
+  }
+
+  public setShotFocus(active: boolean): void {
+    const focusing = this.scene === 'arena' && active;
+    if (this.shotFocus === focusing) return;
+    this.shotFocus = focusing;
+    this.updateCrowdPitch();
+    if (this.ctx) {
+      const rate = focusing ? SHOT_FOCUS_PLAYBACK_RATE : 1;
+      for (const [source, baseRate] of this.playingImpacts) {
+        source.playbackRate.setTargetAtTime(baseRate * rate, this.ctx.currentTime, 0.055);
+      }
+    }
+    if (focusing && this.unlocked) this.playImpact('swish', 0.28, 0);
   }
 
   public setMusicMuted(muted: boolean): void {
@@ -177,6 +196,7 @@ export class SoundEngine {
     if (terrace && !this.crowd.terrace) this.crowd.terrace = startCrowdLoop(ctx, terrace, this.crowd.output);
     if (stadium && !this.crowd.stadium) this.crowd.stadium = startCrowdLoop(ctx, stadium, this.crowd.output);
     this.updateCrowdMix();
+    this.updateCrowdPitch();
   }
 
   public updateCrowd(ball: Vec2, playing: boolean): void {
@@ -201,6 +221,14 @@ export class SoundEngine {
     const stadium = (0.02 + 0.42 * this.crowdSize ** 1.45) * (1 + 0.72 * this.crowdPressure);
     this.crowd.terrace?.level.gain.setTargetAtTime(terrace, now, 0.24);
     this.crowd.stadium?.level.gain.setTargetAtTime(stadium, now, 0.24);
+  }
+
+  private updateCrowdPitch(): void {
+    if (!this.crowd || !this.ctx) return;
+    const rate = this.shotFocus ? SHOT_FOCUS_PLAYBACK_RATE : 1;
+    const now = this.ctx.currentTime;
+    this.crowd.terrace?.source.playbackRate.setTargetAtTime(rate, now, 0.075);
+    this.crowd.stadium?.source.playbackRate.setTargetAtTime(rate, now, 0.075);
   }
 
   private cheerForGoal(): void {
@@ -265,10 +293,15 @@ export class SoundEngine {
     const source = ctx.createBufferSource();
     const gain = ctx.createGain();
     source.buffer = buffer;
-    source.playbackRate.value = 1 + Math.sin(variant * 0.034) * 0.085;
+    const baseRate = 1 + Math.sin(variant * 0.034) * 0.085;
+    source.playbackRate.value = baseRate * (this.shotFocus ? SHOT_FOCUS_PLAYBACK_RATE : 1);
+    this.playingImpacts.set(source, baseRate);
     gain.gain.value = volume;
     source.connect(gain).connect(this.effectsBus(ctx));
-    source.addEventListener('ended', () => gain.disconnect(), { once: true });
+    source.addEventListener('ended', () => {
+      this.playingImpacts.delete(source);
+      gain.disconnect();
+    }, { once: true });
     source.start();
   }
 

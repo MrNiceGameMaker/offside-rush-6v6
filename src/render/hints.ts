@@ -1,6 +1,5 @@
-import { getTeamAttackDir, HALF_LENGTH } from '../engine/constants';
-import { aerialTiming, chargedTiming, getUserPlayer } from '../engine/controls';
-import { clamp, normalize, rotate } from '../engine/math';
+import { aerialTiming, chargedTiming, getShotFocusAim, getUserPlayer, isGuidedShot, isShotFocusActive, shotFocusRemaining } from '../engine/controls';
+import { clamp } from '../engine/math';
 import type { MatchState } from '../engine/types';
 import { drawQuad, INK, project, Projection, Y_SQUASH } from './projection';
 
@@ -20,7 +19,9 @@ function timingMeter(
   const cursor = qte.active ? qte.cursor : meter.cursor;
   const length = clamp(p.ppm * 6.4, 104, 166);
   const h = clamp(p.ppm * 0.75, 13, 18);
-  const label = state.coach?.phase === 'trying' ? 'HOLD' : 'RELEASE';
+  const guided = isGuidedShot(state.coach);
+  const label = guided ? state.coach?.phase === 'trying' ? 'HOLD' : 'RELEASE' : 'RELEASE ON GREEN';
+  const remaining = shotFocusRemaining(state);
   const top = Math.max(p.width < 1000 ? 92 : 120, y - h - 2);
   // At the far board there may only be room beside the player.
   const offset = top + h > y + 5 ? (x < p.width / 2 ? 1 : -1) * (length / 2 + p.ppm * 1.6) : 0;
@@ -30,7 +31,7 @@ function timingMeter(
   ctx.translate(left, top);
   ctx.fillStyle = INK;
   ctx.beginPath();
-  ctx.roundRect(-4, -4, length + 8, h + 9, 6);
+  ctx.roundRect(-4, -4, length + 8, h + (guided ? 9 : 15), 6);
   ctx.fill();
   ctx.fillStyle = '#f3425e';
   ctx.fillRect(0, 0, length, h);
@@ -40,6 +41,12 @@ function timingMeter(
   ] as const) {
     ctx.fillStyle = color;
     ctx.fillRect((center - range) * length, 0, range * 2 * length, h);
+  }
+  if (!guided) {
+    ctx.fillStyle = '#263957';
+    ctx.fillRect(0, h + 5, length, 3);
+    ctx.fillStyle = remaining < 0.25 ? '#ff6259' : '#79edff';
+    ctx.fillRect(0, h + 5, length * remaining, 3);
   }
   ctx.fillStyle = '#ffffff40';
   ctx.fillRect(0, 0, length, h * 0.35);
@@ -78,38 +85,41 @@ export function drawUserHints(ctx: CanvasRenderingContext2D, p: Projection, stat
   const feet = project(p, user.pos.x, user.pos.y);
   const u = Math.max(9, user.radius * p.ppm * feet.scale * 1.28);
   const head = feet.y - u * 4.8;
-  const qte = ctrl.aerialQte;
-  if (qte.active) {
-    const attackSign = getTeamAttackDir(user.team, state.half);
-    const toGoal = normalize({ x: attackSign * HALF_LENGTH - user.pos.x, y: -user.pos.y });
-    const dir = normalize(rotate(toGoal, qte.aimAngleOffset));
-    const end = project(p, user.pos.x + dir.x * 11, user.pos.y + dir.y * 11, 0.8);
-    ctx.save();
-    ctx.translate(end.x, end.y);
-    ctx.rotate(Math.atan2(end.y - feet.y, end.x - feet.x));
-    ctx.beginPath();
-    ctx.moveTo(-Math.hypot(end.x - feet.x, end.y - feet.y) + 1.7 * u, 0);
-    ctx.lineTo(-12, 0);
-    ctx.setLineDash([9, 5]);
-    ctx.strokeStyle = '#ffdf25';
-    ctx.lineWidth = 4;
-    ctx.stroke();
-    ctx.setLineDash([]);
-    drawQuad(
-      ctx,
-      [
-        { x: -19, y: -9 },
-        { x: 2, y: 0 },
-        { x: -19, y: 9 },
-        { x: -14, y: 0 },
-      ],
-      '#ffdf25',
-      INK,
-      2,
-    );
-    ctx.restore();
-  }
-  if (ctrl.shotMeter.active || qte.active) {
+  if (isShotFocusActive(state)) {
+    const dir = getShotFocusAim(state, user);
+    const { pos, z } = state.ball;
+    const start = project(p, pos.x, pos.y, z);
+    const target = project(p, pos.x + dir.x * 10, pos.y + dir.y * 10, z);
+    const dx = target.x - start.x;
+    const dy = target.y - start.y;
+    const maxX = dx > 0 ? p.width - 16 - start.x : start.x - 16;
+    const maxY = dy > 0 ? p.height - 16 - start.y : start.y - 16;
+    const fit = clamp(Math.min(maxX / Math.max(1, Math.abs(dx)), maxY / Math.max(1, Math.abs(dy))), 0, 1);
+    const length = Math.hypot(dx, dy) * fit;
+    if (length > 24) {
+      ctx.save();
+      ctx.translate(start.x, start.y);
+      ctx.rotate(Math.atan2(dy, dx));
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(Math.min(15, length * 0.2), 0);
+      ctx.lineTo(length - 9, 0);
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 7;
+      ctx.stroke();
+      ctx.setLineDash([8, 4]);
+      ctx.strokeStyle = '#7af5ff';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      ctx.setLineDash([]);
+      drawQuad(ctx, [
+        { x: length - 17, y: -9 },
+        { x: length, y: 0 },
+        { x: length - 17, y: 9 },
+        { x: length - 12, y: 0 },
+      ], '#edfdff', INK, 2);
+      ctx.restore();
+    }
     timingMeter(ctx, p, state, feet.x, head);
     return;
   }

@@ -277,6 +277,7 @@ export interface ShotMeterState {
   power: number;
   /** Normalized pressure/difficulty factor (0 = easy, 1 = very tough) */
   difficulty: number;
+  aimY?: number;
 }
 
 export interface ControlState {
@@ -285,6 +286,7 @@ export interface ControlState {
   holdElapsedMs: number;
   cancelledByLoss: boolean;
   shotMeter: ShotMeterState;
+  shotRecoverySec?: number;
   passPreview: PassTargetPreview;
   /** Label shown on action button / HUD */
   actionLabel: 'Pass' | 'Quick Shot' | 'Shoot' | 'Call' | 'Tackle' | 'Header' | 'Bicycle' | 'Action';
@@ -311,7 +313,7 @@ export interface ControlState {
     maxDuration: number;
     cursor: number;
     cursorDir: 1 | -1;
-    aimAngleOffset: number;
+    aimY?: number;
   };
 }
 

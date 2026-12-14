@@ -21,7 +21,7 @@ import { clamp, dist, dot, length, normalize, rotate, scale, sub } from './math'
 import { MATCH_DIFFICULTIES } from './difficulty';
 import { computeShotWindow, findPassTarget } from './targeting';
 import { executeFakeShot } from './tricks';
-import { ControlState, InputState, MatchDifficulty, MatchState, Player, Vec2 } from './types';
+import { CoachState, ControlState, InputState, MatchDifficulty, MatchState, Player, Vec2 } from './types';
 
 export function createInitialControlState(): ControlState {
   return {
@@ -62,7 +62,6 @@ export function createInitialControlState(): ControlState {
       maxDuration: 1.45,
       cursor: 0.1,
       cursorDir: 1,
-      aimAngleOffset: 0,
     },
   };
 }
@@ -74,6 +73,92 @@ export function getUserPlayer(state: MatchState): Player {
     state.players[0];
   if (!user) throw new Error('No user-controlled player found');
   return user;
+}
+
+const SHOT_FOCUS_MS = 1450;
+export const SHOT_FOCUS_TIME_SCALE = 0.14;
+
+export function isGuidedShot(coach: CoachState | undefined): boolean {
+  return coach?.lesson === 'shoot' || coach?.lesson === 'bicycle' || coach?.lesson === 'header';
+}
+
+export function isShotFocusActive(state: MatchState): boolean {
+  return state.phase === 'playing' && !state.stats.userSubbedOff &&
+    (state.controls.shotMeter.active || state.controls.aerialQte.active);
+}
+
+export function shotFocusRemaining(state: MatchState): number {
+  const { aerialQte, holdElapsedMs } = state.controls;
+  if (isGuidedShot(state.coach)) return 1;
+  return aerialQte.active
+    ? clamp(aerialQte.timer / aerialQte.maxDuration, 0, 1)
+    : clamp(1 - (holdElapsedMs - state.config.passHoldThresholdMs) / SHOT_FOCUS_MS, 0, 1);
+}
+
+function defaultShotAimY(state: MatchState, user: Player): number {
+  const keeper = state.players.find(p => p.team !== user.team && p.role === 'GK');
+  return keeper ? (keeper.pos.y >= 0 ? -1 : 1) * HALF_GOAL_WIDTH * 0.54 : 0;
+}
+
+export function getShotFocusAim(state: MatchState, user: Player): Vec2 {
+  const meter = state.controls.aerialQte.active ? state.controls.aerialQte : state.controls.shotMeter;
+  const aimY = meter.aimY ?? defaultShotAimY(state, user);
+  const attackSign = getTeamAttackDir(user.team, state.half);
+  return normalize({
+    x: attackSign * Math.max(1, HALF_LENGTH - state.ball.pos.x * attackSign),
+    y: aimY - state.ball.pos.y,
+  });
+}
+
+function getLateStrikeAim(state: MatchState, user: Player, dir: Vec2): Vec2 {
+  const sign = getTeamAttackDir(user.team, state.half);
+  const distance = Math.max(1, HALF_LENGTH - state.ball.pos.x * sign);
+  const targetY = state.ball.pos.y + distance * dir.y / Math.max(0.05, dir.x * sign);
+  const outsidePost = (Math.sign(targetY) || 1) * (HALF_GOAL_WIDTH + 2.4);
+  return normalize({ x: sign * distance, y: outsidePost - state.ball.pos.y });
+}
+
+function steerShot(state: MatchState, user: Player, input: InputState, dtMs: number): void {
+  const meter = state.controls.aerialQte.active ? state.controls.aerialQte : state.controls.shotMeter;
+  const limit = HALF_GOAL_WIDTH + 1.2;
+  const currentY = meter.aimY ?? defaultShotAimY(state, user);
+  meter.aimY = Math.abs(input.move.y) >= INPUT_DEADZONE
+    ? clamp(currentY + input.move.y * dtMs * 0.012, -limit, limit)
+    : currentY;
+}
+
+function resetShotHold(ctrl: ControlState): void {
+  ctrl.isHoldingBallAction = false;
+  ctrl.holdElapsedMs = 0;
+  ctrl.shotMeter.active = false;
+  ctrl.shotMeter.power = 0;
+  ctrl.shotMeter.aimY = undefined;
+}
+
+export function cancelShotFocus(state: MatchState): void {
+  const ctrl = state.controls;
+  resetShotHold(ctrl);
+  if (ctrl.aerialQte.active) {
+    ctrl.aerialQte.active = false;
+    const user = getUserPlayer(state);
+    user.aerialMove = 'none';
+    user.aerialTimer = 0;
+  }
+  ctrl.prevActionDown = false;
+  ctrl.oneTouchBufferTimer = 0;
+}
+
+function plantForShot(user: Player): void {
+  user.vel = { x: 0, y: 0 };
+  user.trick.active = 'none';
+  user.trick.timer = 0;
+  user.tackleTimer = 0;
+}
+
+function finishUserShot(state: MatchState, shooter: Player, recoverySec: number): void {
+  if (!shooter.isUser) return;
+  plantForShot(shooter);
+  state.controls.shotRecoverySec = recoverySec;
 }
 
 function getReleaseDirection(user: Player, input: InputState, half: 1 | 2): Vec2 {
@@ -350,6 +435,7 @@ export function executeQuickShot(
   state.ball.vz = 3.1 + pressure * 2.2;
   shooter.facing = aimDir;
   shooter.kickAnimTimer = 0.32;
+  finishUserShot(state, shooter, 0.19);
   shooter.matchShots += 1;
 
   const oppGk = state.players.find((p) => p.team !== shooter.team && p.role === 'GK');
@@ -418,6 +504,8 @@ export function executeChargedShot(
   sweetSpotCenter: number,
   sweetSpotWidth: number,
   power: number,
+  focused = false,
+  timedOut = false,
 ): void {
   const halfSweet = sweetSpotWidth / 2;
   const offset = cursor - sweetSpotCenter;
@@ -425,13 +513,15 @@ export function executeChargedShot(
   const attackSign = getTeamAttackDir(shooter.team, state.half);
   const distToGoal = Math.hypot(attackSign * HALF_LENGTH - shooter.pos.x, -shooter.pos.y);
   const { pressure, clampedPower, isOverpoweredUnderPressure, perfect } =
-    chargedTiming(shooter, state.players, sweetSpotWidth, power);
+    chargedTiming(shooter, state.players, sweetSpotWidth, timedOut ? 0.12 : power);
   const rangeVariance = 1 + clamp((distToGoal - 20) / 22, 0, 1.15);
 
   let quality: 'perfect' | 'good' | 'wide' = 'perfect';
   let deviationRad = 0;
 
-  if (isOverpoweredUnderPressure && absOffset > perfect) {
+  if (timedOut) {
+    quality = 'wide';
+  } else if (isOverpoweredUnderPressure && absOffset > perfect) {
     quality = 'wide';
     const sign = offset >= 0 ? 1 : -1;
     deviationRad = sign * (0.34 + pressure * 0.28 + (clampedPower - 0.72) * 0.65);
@@ -479,18 +569,20 @@ export function executeChargedShot(
 
   const oppGkForAim = state.players.find((p) => p.team !== shooter.team && p.role === 'GK');
   let aimInputDir = dir;
-  if (shooter.isUser && quality === 'perfect' && oppGkForAim && distToGoal < 25) {
+  if (!focused && shooter.isUser && quality === 'perfect' && oppGkForAim && distToGoal < 25) {
     // If user didn't strongly pick a corner, curve away from GK's position into the open corner!
     const gkSide = oppGkForAim.pos.y >= 0 ? -1 : 1;
     const cornerBiasY = Math.abs(dir.y) > 0.35 ? dir.y : gkSide * 0.78;
     aimInputDir = normalize({ x: dir.x, y: cornerBiasY });
   }
 
-  let finalDir = shooter.isUser
-    ? computeMislShotDir(shooter, aimInputDir, deviationRad, state.half, openAssist)
-    : normalize(rotate(normalize(dir), deviationRad + botTierError));
+  let finalDir = timedOut
+    ? getLateStrikeAim(state, shooter, dir)
+    : shooter.isUser
+      ? computeMislShotDir(shooter, aimInputDir, deviationRad, state.half, focused ? 0 : openAssist)
+      : normalize(rotate(normalize(dir), deviationRad + botTierError));
 
-  const dreamNearMiss = shooter.isUser && state.coach?.mode === 'dream' && quality === 'wide' &&
+  const dreamNearMiss = !timedOut && shooter.isUser && state.coach?.mode === 'dream' && quality === 'wide' &&
     dir.x * attackSign > 0.25 && (attackSign * HALF_LENGTH - state.ball.pos.x) * attackSign > 0;
   if (dreamNearMiss) {
     const distanceToLine = attackSign * HALF_LENGTH - state.ball.pos.x;
@@ -510,7 +602,7 @@ export function executeChargedShot(
     (CHARGED_SHOT_MIN_SPEED +
       (CHARGED_SHOT_MAX_SPEED - CHARGED_SHOT_MIN_SPEED) * clampedPower) *
     powerMult *
-    perfectSpeedBoost;
+    perfectSpeedBoost * (timedOut ? 0.57 : 1);
 
   state.ball.ownerId = null;
   state.ball.lastTouchId = shooter.id;
@@ -524,7 +616,7 @@ export function executeChargedShot(
   state.ball.vel = scale(finalDir, speed);
   // Green-zone shots rocket cleanly under the crossbar; pressured/overpowered wide shots sky way over!
   state.ball.vz =
-    quality === 'perfect'
+    timedOut ? 1.8 : quality === 'perfect'
       ? 2.4 + clampedPower * 1.65
       : quality === 'good'
         ? 4.0 + clampedPower * 2.4
@@ -533,13 +625,14 @@ export function executeChargedShot(
           : 7.4 + clampedPower * 3.6 + pressure * 2.5;
   shooter.facing = finalDir;
   shooter.kickAnimTimer = 0.36;
+  finishUserShot(state, shooter, 0.24);
   shooter.matchShots += 1;
 
   const oppGk = oppGkForAim;
-  if (maybeApplyGuaranteedFirstShotGoal(state, shooter, oppGk)) {
+  if (!timedOut && maybeApplyGuaranteedFirstShotGoal(state, shooter, oppGk)) {
     quality = 'perfect';
     state.ball.lastShotKind = 'power';
-  } else if (oppGk && distToGoal < 22) {
+  } else if (!timedOut && oppGk && distToGoal < 22) {
     const gkTier = oppGk.team === 'home' ? state.config.homeTier : state.config.opponentTier;
     // Lower-tier GKs react noticeably slower; green-zone rockets add extra reaction stun!
     const baseDelay = gkTier === 1 ? 0.26 : gkTier === 2 ? 0.19 : gkTier === 3 ? 0.12 : 0.07;
@@ -554,7 +647,7 @@ export function executeChargedShot(
       state.speedLinesTimer = Math.max(state.speedLinesTimer, 0.42);
     }
     state.popups.push({
-      text: quality === 'perfect' ? 'BOOM!!' : quality === 'good' ? 'SHOOT!' : dreamNearMiss ? 'JUST WIDE!' : 'WIDE!',
+      text: timedOut ? 'TOO LATE!' : quality === 'perfect' ? 'BOOM!!' : quality === 'good' ? 'SHOOT!' : dreamNearMiss ? 'JUST WIDE!' : 'WIDE!',
       x: shooter.pos.x,
       y: shooter.pos.y,
       z: 2.5,
@@ -588,7 +681,7 @@ export function executeChargedShot(
     if (state.stats.userPassesAttempted === 0 || state.stats.userShots > state.stats.userPassesAttempted + 1) {
       state.userSelfishness = clamp(state.userSelfishness + 18, 0, 100);
     }
-    state.controls.lastUserKickTimeMs = state.simTimeMs;
+    state.controls.lastUserKickTimeMs = timedOut ? -9999 : state.simTimeMs;
     state.controls.lastUserKickDir = finalDir;
     if (quality === 'perfect') {
       state.stats.userRating = clamp(state.stats.userRating + 0.12, 4.0, 10.0);
@@ -641,6 +734,7 @@ export function executeAerialFinish(
   kind: 'header' | 'jump_header' | 'bicycle',
   qteOverrideDir?: Vec2,
   qteQuality?: 'perfect' | 'good' | 'wide',
+  timedOut = false,
 ): void {
   const attackSign = getTeamAttackDir(user.team, state.half);
 
@@ -652,6 +746,7 @@ export function executeAerialFinish(
     user.aerialDuration = 0.44;
     user.aerialTimer = user.aerialDuration;
     user.kickAnimTimer = 0.3;
+    finishUserShot(state, user, user.aerialDuration);
 
     if (mate) {
       executePass(state, user, mate);
@@ -697,24 +792,22 @@ export function executeAerialFinish(
   const openCornerY = oppGk ? (oppGk.pos.y >= 0 ? -(HALF_GOAL_WIDTH - 0.45) : HALF_GOAL_WIDTH - 0.45) : 0;
   const toOppCorner = normalize({ x: attackSign * HALF_LENGTH - user.pos.x, y: openCornerY - user.pos.y });
   const toOppGoal = normalize({ x: attackSign * HALF_LENGTH - user.pos.x, y: -user.pos.y });
-  const quality = qteQuality ?? 'perfect';
-  // Green-zone bicycle kicks & headers bend dead-eye into the open corner away from the keeper!
-  const chosenDir =
-    quality === 'perfect' && kind === 'bicycle'
-      ? toOppCorner
-      : qteOverrideDir ?? (quality === 'perfect' ? toOppCorner : toOppGoal);
+  let quality = timedOut ? 'wide' : (qteQuality ?? 'perfect');
+  const chosenDir = qteOverrideDir ?? (quality === 'perfect' ? toOppCorner : toOppGoal);
   const spread = quality === 'perfect' ? 0 : quality === 'good' ? 0.05 : 0.22;
-  const strikeDir = computeMislShotDir(user, chosenDir, spread, state.half, quality === 'wide' ? 0.2 : 0.92);
+  const assist = qteOverrideDir ? 0 : quality === 'wide' ? 0.2 : 0.92;
+  const strikeDir = timedOut ? getLateStrikeAim(state, user, chosenDir)
+    : computeMislShotDir(user, chosenDir, spread, state.half, assist);
   const powerMult = user.userAttrs ? 0.88 + (user.userAttrs.shotPower / 20) * 0.28 : 1.0;
   const speedBase = (kind === 'bicycle' ? 36.5 : 29.5) * powerMult;
-  const speed = quality === 'perfect' ? speedBase * 1.12 : quality === 'good' ? speedBase * 0.96 : speedBase * 0.7;
+  const speed = timedOut ? speedBase * 0.38 : quality === 'perfect' ? speedBase * 1.12 : quality === 'good' ? speedBase * 0.96 : speedBase * 0.7;
 
   user.aerialMove = kind;
   user.aerialDuration = kind === 'bicycle' ? 0.58 : 0.46;
   user.aerialTimer = user.aerialDuration;
   user.facing = strikeDir;
   user.kickAnimTimer = 0.36;
-  user.vel = scale(strikeDir, kind === 'header' ? 6.8 : 2.4);
+  finishUserShot(state, user, user.aerialDuration);
 
   if (state.ball.passTargetId) {
     const crosser = state.players.find(p => p.id === state.ball.lastTouchId && p.team === user.team && p.id !== user.id);
@@ -730,9 +823,11 @@ export function executeAerialFinish(
   state.ball.guaranteedGoalShot = false;
   state.ball.lastShotKind = kind === 'bicycle' ? 'bicycle' : 'header';
   state.ball.vel = scale(strikeDir, speed);
-  state.ball.vz = quality === 'wide' ? 5.5 : kind === 'header' ? -1.5 : 1.7;
+  state.ball.vz = timedOut ? 1.4 : quality === 'wide' ? 5.5 : kind === 'header' ? -1.5 : 1.7;
 
-  if (!maybeApplyGuaranteedFirstShotGoal(state, user, oppGk) && oppGk) {
+  if (!timedOut && maybeApplyGuaranteedFirstShotGoal(state, user, oppGk)) {
+    quality = 'perfect';
+  } else if (!timedOut && oppGk) {
     // Green-zone overhead bicycle kicks (especially off rebounds!) stun the keeper so they almost always score!
     const aerialStun =
       kind === 'bicycle'
@@ -752,7 +847,7 @@ export function executeAerialFinish(
   state.speedLinesTimer = Math.max(state.speedLinesTimer, kind === 'bicycle' ? 0.62 : 0.4);
 
   state.popups.push({
-    text: kind === 'bicycle' ? 'OVERHEAD!!' : 'HEADER!!',
+    text: timedOut ? 'TOO LATE!' : kind === 'bicycle' ? 'OVERHEAD!!' : 'HEADER!!',
     x: user.pos.x,
     y: user.pos.y,
     z: 2.8,
@@ -783,7 +878,7 @@ export function executeAerialFinish(
     type: kind === 'bicycle' ? 'aerial_bicycle' : 'aerial_header',
     actorId: user.id,
     team: user.team,
-    quality: 'perfect',
+    quality,
     time: state.simTimeMs,
   });
 }
@@ -840,17 +935,8 @@ export function updateControls(
   if (ctrl.aerialQte.active) {
     const qte = ctrl.aerialQte;
     const realDt = dtMs / 1000;
-    qte.timer -= realDt;
-
-    // Steer the aiming arrow smoothly toward the left/right corner of the OPPONENT'S goal
-    if (Math.abs(input.move.y) > 0.12) {
-      const attackSign = getTeamAttackDir(user.team, state.half);
-      qte.aimAngleOffset = clamp(
-        qte.aimAngleOffset + input.move.y * attackSign * realDt * 1.45,
-        -0.46,
-        0.46,
-      );
-    }
+    if (!isGuidedShot(state.coach)) qte.timer -= realDt;
+    if (!releasedThisTick) steerShot(state, user, input, dtMs);
 
     // Advance timing bar cursor
     qte.cursor += qte.cursorDir * 1.45 * timingProfile.meterSpeed * realDt;
@@ -862,18 +948,14 @@ export function updateControls(
       qte.cursorDir = 1;
     }
 
-    // Hold to aim and release on green, just like a ground shot.
-    if (releasedThisTick || qte.timer <= 0) {
-      const attackSign = getTeamAttackDir(user.team, state.half);
-      const toGoal = normalize({ x: attackSign * HALF_LENGTH - user.pos.x, y: -user.pos.y });
-      const aimedDir = normalize(rotate(toGoal, qte.aimAngleOffset));
+    const timedOut = qte.timer <= 0;
+    if (releasedThisTick || timedOut) {
+      const aimedDir = getShotFocusAim(state, user);
       const err = Math.abs(qte.cursor - 0.5);
       const timing = aerialTiming(user, state.config.difficulty);
-      const quality: 'perfect' | 'good' | 'wide' =
-        err <= timing.perfect ? 'perfect' : err <= timing.good ? 'good' : 'wide';
-      const kind = qte.kind;
+      const quality = err <= timing.perfect ? 'perfect' : err <= timing.good ? 'good' : 'wide';
       qte.active = false;
-      executeAerialFinish(state, user, input, kind, aimedDir, quality);
+      executeAerialFinish(state, user, input, qte.kind, aimedDir, quality, timedOut);
     }
 
     ctrl.actionLabel = qte.kind === 'bicycle' ? 'Bicycle' : 'Header';
@@ -883,11 +965,8 @@ export function updateControls(
 
   // 1. Cancel active hold immediately if ball was lost while holding
   if (ctrl.isHoldingBallAction && !userHasBall) {
-    ctrl.isHoldingBallAction = false;
-    ctrl.holdElapsedMs = 0;
+    resetShotHold(ctrl);
     ctrl.cancelledByLoss = true;
-    ctrl.shotMeter.active = false;
-    ctrl.shotMeter.power = 0;
     state.events.push({
       type: 'action_cancelled',
       actorId: user.id,
@@ -947,6 +1026,7 @@ export function updateControls(
       dist(user.pos, state.ball.pos) < 8.0;
 
     if (canFakeShot && executeFakeShot(state, user, input)) {
+      ctrl.shotRecoverySec = 0;
       ctrl.prevActionDown = input.actionDown;
       return;
     }
@@ -967,11 +1047,18 @@ export function updateControls(
         maxDuration: 1.45 / timingProfile.meterSpeed,
         cursor: 0.08,
         cursorDir: 1,
-        aimAngleOffset: 0,
       };
+      // Plant within striking distance while keeping the ball at its interception point.
+      const delta = sub(state.ball.pos, user.pos);
+      const gap = length(delta);
+      if (gap > 1.1) {
+        const step = scale(delta, (gap - 1.1) / gap);
+        user.pos = { x: user.pos.x + step.x, y: user.pos.y + step.y };
+      }
+      plantForShot(user);
       user.aerialMove = aerialOption;
       user.aerialDuration = 0.55;
-      user.aerialTimer = 0.55;
+      user.aerialTimer = 0.46;
     } else if (aerialOption === 'jump_header') {
       executeAerialFinish(state, user, input, 'jump_header');
     } else if (
@@ -1007,7 +1094,13 @@ export function updateControls(
   if (ctrl.isHoldingBallAction && input.actionDown && userHasBall) {
     ctrl.holdElapsedMs += dtMs;
 
-    const aimDir = getReleaseDirection(user, input, state.half);
+    const chargeMs = ctrl.holdElapsedMs - state.config.passHoldThresholdMs;
+    if (chargeMs >= 0) {
+      if (!ctrl.shotMeter.active) plantForShot(user);
+      ctrl.shotMeter.active = true;
+      steerShot(state, user, input, Math.min(dtMs, chargeMs));
+    }
+    const aimDir = ctrl.shotMeter.active ? getShotFocusAim(state, user) : getReleaseDirection(user, input, state.half);
     const { difficulty, sweetSpotWidth } = computeShotWindow(
       user,
       state.players,
@@ -1019,9 +1112,7 @@ export function updateControls(
     ctrl.shotMeter.difficulty = difficulty;
     ctrl.shotMeter.sweetSpotWidth = sweetSpotWidth * timingProfile.shotWindow;
 
-    if (ctrl.holdElapsedMs >= state.config.passHoldThresholdMs) {
-      ctrl.shotMeter.active = true;
-      const chargeMs = ctrl.holdElapsedMs - state.config.passHoldThresholdMs;
+    if (ctrl.shotMeter.active) {
       ctrl.shotMeter.power = clamp(chargeMs / 520, 0.12, 1);
 
       // Oscillate cursor smoothly across [0..1]
@@ -1038,7 +1129,8 @@ export function updateControls(
   }
 
   // 5. Handle button release
-  if (releasedThisTick) {
+  const timedOut = ctrl.shotMeter.active && shotFocusRemaining(state) <= 0;
+  if (releasedThisTick || timedOut) {
     if (ctrl.isHoldingBallAction && userHasBall) {
       const releaseDir = getReleaseDirection(user, input, state.half);
       const threshold = state.config.passHoldThresholdMs;
@@ -1057,32 +1149,22 @@ export function updateControls(
           executeQuickShot(state, user, releaseDir);
         }
       } else {
-        // >= 180ms: Charged Shot even if a teammate is standing in that direction
-        const { sweetSpotWidth } = computeShotWindow(
-          user,
-          state.players,
-          releaseDir,
-          state.half,
-          state.config.userTier,
-          state.config.userUpgrades?.finishing ?? 0,
-        );
         executeChargedShot(
           state,
           user,
-          releaseDir,
+          getShotFocusAim(state, user),
           ctrl.shotMeter.cursor,
           ctrl.shotMeter.sweetSpotCenter,
-          sweetSpotWidth * timingProfile.shotWindow,
+          ctrl.shotMeter.sweetSpotWidth,
           ctrl.shotMeter.power,
+          true,
+          timedOut,
         );
       }
     }
 
-    ctrl.isHoldingBallAction = false;
-    ctrl.holdElapsedMs = 0;
+    resetShotHold(ctrl);
     ctrl.cancelledByLoss = false;
-    ctrl.shotMeter.active = false;
-    ctrl.shotMeter.power = 0;
   }
 
   // 6. Contextual action button label for HUD / mobile button

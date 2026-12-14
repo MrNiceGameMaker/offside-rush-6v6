@@ -19,8 +19,8 @@ import {
   HALF_WIDTH,
   PLAYER_RADIUS,
 } from './constants';
-import { createInitialControlState, getUserPlayer, updateControls } from './controls';
-import { isGuidedShot, stepCoach } from './academy';
+import { createInitialControlState, getUserPlayer, isGuidedShot, isShotFocusActive, SHOT_FOCUS_TIME_SCALE, updateControls } from './controls';
+import { stepCoach } from './academy';
 import { clamp, lerp } from './math';
 import {
   resolvePlayerCollisionsAndBounds,
@@ -125,6 +125,7 @@ function createTeamPlayers(
 }
 
 function positionForKickoff(state: MatchState, kickoffTeam: TeamSide): void {
+  state.controls.shotRecoverySec = 0;
   for (const p of state.players) {
     const dir = getTeamAttackDir(p.team, state.half);
     // Keep players in their own half for kickoff
@@ -359,7 +360,6 @@ function updateCamera(state: MatchState, dt: number): void {
  */
 function shouldExtendForActiveAttack(state: MatchState): boolean {
   if (state.addedTimeSec >= 12) return false;
-  if (state.controls.aerialQte.active) return true;
 
   const ball = state.ball;
   const owner = ball.ownerId ? state.players.find((p) => p.id === ball.ownerId) ?? null : null;
@@ -385,13 +385,14 @@ function shouldExtendForActiveAttack(state: MatchState): boolean {
 const HALFTIME_SAVE_DISPLAY_SEC = 0.20;
 
 function shouldExtendPeriod(state: MatchState): boolean {
+  if (isShotFocusActive(state)) return true;
   if (state.ball.guaranteedGoalShot && state.ball.ownerId === null) return true;
 
   if (state.config.mode === 'full' && state.half === 1) {
     const save = state.halftimeSave;
     if (save && state.simTimeMs < save.visibleUntilMs) return true;
     if (save?.secured) return false;
-    if (state.firstHalfShot || state.controls.aerialQte.active) return true;
+    if (state.firstHalfShot) return true;
     if (
       state.controls.isHoldingBallAction &&
       state.players.some((player) => player.isUser && player.id === state.ball.ownerId)
@@ -579,7 +580,11 @@ export function stepMatch(state: MatchState, input: InputState, dt: number): voi
   const retrying = state.coach?.attempts && state.coach.lesson &&
     (state.coach.mode === 'practice' || state.coach.lesson === 'burst');
   // Keep the cross in the replay history while the coach is waiting for a shot.
-  if (!isGuidedShot(state.coach)) state.simTimeMs += retrying ? dtMs * 0.55 : dtMs;
+  const focusing = isShotFocusActive(state);
+  const effectsDt = focusing ? dt * SHOT_FOCUS_TIME_SCALE : dt;
+  if (!isGuidedShot(state.coach)) {
+    state.simTimeMs += effectsDt * 1000 * (retrying ? 0.55 : 1);
+  }
   state.events.length = 0;
 
   if (state.phase === 'goal_scored') {
@@ -634,15 +639,12 @@ export function stepMatch(state: MatchState, input: InputState, dt: number): voi
   }
 
   if (state.coach && stepCoach(state, input, dt)) {
-    updateParticles(state, dt);
-    updateCamera(state, dt);
+    updateParticles(state, effectsDt);
+    updateCamera(state, effectsDt);
     return;
   }
 
-  // Advance match clock (with +ET stoppage time if a dangerous attack is still alive!)
-  if (state.clockSec > 0) {
-    state.clockSec = Math.max(0, state.clockSec - dt);
-  }
+  state.clockSec = Math.max(0, state.clockSec - dt);
   if (state.clockSec <= 0) {
     if (shouldExtendPeriod(state)) {
       state.addedTimeSec += dt;
@@ -655,32 +657,30 @@ export function stepMatch(state: MatchState, input: InputState, dt: number): voi
   const user = getUserPlayer(state);
   const userOnPitch = !state.stats.userSubbedOff && user.isUser;
 
-  // 1. Controls (180ms pass/shot state machine + Slow-Motion Aerial QTE) & skill-move tricks
-  if (userOnPitch) {
-    updateControls(state, input, dtMs);
-  }
-  const simDt = userOnPitch && state.controls.aerialQte.active ? dt * 0.14 : dt;
-  if (userOnPitch) {
-    updateUserTricks(state, user, input, simDt);
+  if (userOnPitch) updateControls(state, input, dtMs);
+  if (isShotFocusActive(state)) {
+    // Keep the strike point fixed while the real-time aiming window runs.
+    updateParticles(state, dt * SHOT_FOCUS_TIME_SCALE);
+    updateCamera(state, dt * SHOT_FOCUS_TIME_SCALE);
+    return;
   }
 
-  // 2. Movement & AI (slowed to 0.14x during dramatic Aerial Header / Bicycle QTE!)
-  // Holding Space while moving off the ball lets keyboard players walk/jog and conserve/recover stamina!
   if (userOnPitch) {
-    const holdWalk =
-      input.actionDown &&
-      state.ball.ownerId !== user.id &&
-      user.tackleTimer <= 0 &&
-      !state.controls.aerialQte.active;
-    updateUserMovement(state, user, input.move, simDt, holdWalk);
+    const recovery = state.controls.shotRecoverySec ?? 0;
+    if (recovery > 0) {
+      state.controls.shotRecoverySec = Math.max(0, recovery - dt);
+    } else {
+      updateUserTricks(state, user, input, dt);
+      // Holding the action button off the ball lets the player jog and recover stamina.
+      const holdWalk = input.actionDown && state.ball.ownerId !== user.id && user.tackleTimer <= 0;
+      updateUserMovement(state, user, input.move, dt, holdWalk);
+    }
   }
-  updateAllBotAI(state, simDt);
-
-  // 3. Timers, tackles, collisions, particles, and ball physics
-  updatePlayerTimersAndTackles(state, simDt);
+  updateAllBotAI(state, dt);
+  updatePlayerTimersAndTackles(state, dt);
   resolvePlayerCollisionsAndBounds(state.players);
-  updateParticles(state, simDt);
-  const scoredBy = updateBallPhysics(state, simDt);
+  updateParticles(state, dt);
+  const scoredBy = updateBallPhysics(state, dt);
   if (state.config.mode === 'full' && state.half === 1) {
     trackFirstHalfShot(state);
   }
@@ -690,12 +690,12 @@ export function stepMatch(state: MatchState, input: InputState, dt: number): voi
     state.stats.userDistanceM = user.distanceRunM;
     const gx = clamp(Math.floor(((user.pos.x + HALF_LENGTH) / (HALF_LENGTH * 2)) * 6), 0, 5);
     const gy = clamp(Math.floor(((user.pos.y + HALF_WIDTH) / (HALF_WIDTH * 2)) * 4), 0, 3);
-    state.stats.userHeatGrid[gy * 6 + gx] += simDt;
+    state.stats.userHeatGrid[gy * 6 + gx] += dt;
 
     if (state.ball.ownerId === user.id) {
-      state.userHoldTimeSec += simDt;
+      state.userHoldTimeSec += dt;
       if (state.userHoldTimeSec > 3.2) {
-        state.userSelfishness = clamp(state.userSelfishness + simDt * 8.5, 0, 100);
+        state.userSelfishness = clamp(state.userSelfishness + dt * 8.5, 0, 100);
       }
     } else {
       state.userHoldTimeSec = 0;

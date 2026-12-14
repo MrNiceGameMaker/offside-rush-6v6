@@ -41,7 +41,7 @@ import { CoachHud, TrickGift } from './ui/Academy';
 import { createFarewellAttributes, getUserOverallRating } from './engine/attributes';
 import { SoundEngine } from './engine/audio';
 import { FIXED_DT, HOME_CLUB } from './engine/constants';
-import { getUserPlayer } from './engine/controls';
+import { cancelShotFocus, getUserPlayer, isShotFocusActive, shotFocusRemaining } from './engine/controls';
 import { GoalReplay } from './engine/goalReplay';
 import { GOAL_IMPACT_SECONDS, getGoalCelebration, goalImpactElapsed } from './engine/goalMoments';
 import { createMatchState, stepMatch } from './engine/matchEngine';
@@ -207,6 +207,7 @@ function loadActiveMatch(career: CareerState | null): SavedActiveMatch | null {
       const usedOpeningShot = state.stats.userShots > 0 && !state.ball.guaranteedGoalShot;
       state.assistedGoalHalf = usedOpeningShot ? (isDebut ? 1 : state.half) : null;
     }
+    cancelShotFocus(state);
     resumeLesson(state);
     return parsed;
   } catch {
@@ -442,8 +443,8 @@ function snapshotHud(state: MatchState): HudSnapshot {
     homeScore: state.stats.homeScore,
     awayScore: state.stats.awayScore,
     actionLabel: cue ?? state.controls.actionLabel,
-    isShooting: state.controls.shotMeter.active || state.controls.aerialQte.active,
-    shotPower: state.controls.aerialQte.active ? state.controls.aerialQte.cursor : state.controls.shotMeter.power,
+    isShooting: isShotFocusActive(state),
+    shotTime: shotFocusRemaining(state),
     userRating: state.stats.userRating,
     userPassesCompleted: state.stats.userPassesCompleted,
     userShots: state.stats.userShots,
@@ -837,7 +838,14 @@ export const App: React.FC = () => {
   }, [finalStats, career, commitCareer]);
 
   const handleTogglePause = useCallback(() => {
-    if (!paused) resumeLesson(stateRef.current);
+    if (!paused) {
+      const match = stateRef.current;
+      cancelShotFocus(match);
+      resumeLesson(match);
+      keysRef.current.delete('Space');
+      touchActionRef.current.down = false;
+      touchActionRef.current.edges.length = 0;
+    }
     setPaused((prev) => {
       const next = !prev;
       if (next && stateRef.current.phase !== 'fulltime') {
@@ -912,13 +920,8 @@ export const App: React.FC = () => {
       if ((touch.down || touch.edges.length) && !keysRef.current.has('Space')) {
         // An interrupted touch should discard a charge instead of releasing a shot.
         const match = stateRef.current;
-        match.controls.isHoldingBallAction = false;
-        if (match.controls.aerialQte.active) {
-          match.controls.aerialQte.active = false;
-          const user = getUserPlayer(match);
-          user.aerialMove = 'none';
-          user.aerialTimer = 0;
-        }
+        cancelShotFocus(match);
+        soundRef.current.setShotFocus(false);
         resumeLesson(match);
       }
       touch.edges.length = 0;
@@ -928,7 +931,7 @@ export const App: React.FC = () => {
 
   const handleQuickBurst = useCallback((dir: Vec2) => {
     const state = stateRef.current;
-    if (state.phase !== 'playing') return;
+    if (state.phase !== 'playing' || isShotFocusActive(state) || (state.controls.shotRecoverySec ?? 0) > 0) return;
     const guide = state.coach;
     if ((guide?.lesson || guide?.mode === 'practice') &&
         (guide.lesson !== 'burst' || guide.waitForNeutral || guide.phase !== 'trying')) return;
@@ -1103,7 +1106,11 @@ export const App: React.FC = () => {
     };
 
     const onBlur = () => {
-      if (keysRef.current.has('Space')) resumeLesson(stateRef.current);
+      if (keysRef.current.has('Space')) {
+        cancelShotFocus(stateRef.current);
+        resumeLesson(stateRef.current);
+      }
+      soundRef.current.setShotFocus(false);
       keysRef.current.clear();
       handleTouchAction('cancel');
       touchMoveRef.current = { x: 0, y: 0 };
@@ -1112,11 +1119,14 @@ export const App: React.FC = () => {
     if (showRotatePrompt) onBlur();
     window.addEventListener('keydown', onKeyDown, { passive: false });
     window.addEventListener('keyup', onKeyUp);
+    const onVisibilityChange = () => { if (document.hidden) onBlur(); };
     window.addEventListener('blur', onBlur);
+    document.addEventListener('visibilitychange', onVisibilityChange);
     return () => {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', onBlur);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
     };
   }, [handleTouchAction, handleTogglePause, screen, settingsOpen, albumOpen, showRotatePrompt]);
 
@@ -1187,6 +1197,7 @@ export const App: React.FC = () => {
             const input = readInput();
             if (reviewing && !prevLesson) input.actionDown = false;
             stepMatch(state, input, FIXED_DT);
+            soundRef.current.setShotFocus(isShotFocusActive(state));
             if (inLab) {
               // A replayed tutorial has no fixture, rewards or effect on career stats.
               if (state.phase === 'fulltime' || (reviewing && state.phase === 'playing' &&
@@ -1331,7 +1342,7 @@ export const App: React.FC = () => {
               actionLabel={hud.actionLabel}
               coachingHold={hud.coach?.phase === 'trying' && hud.isShooting}
               isShooting={hud.isShooting}
-              shotPower={hud.shotPower}
+              shotTime={hud.shotTime}
               onMoveChange={handleTouchMove}
               onActionChange={handleTouchAction}
               onQuickBurst={handleQuickBurst}

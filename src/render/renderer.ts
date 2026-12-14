@@ -1,6 +1,6 @@
 import { drawUserHints } from './hints';
 import { TRICK_BOOTS } from '../engine/constants';
-import { getUserPlayer } from '../engine/controls';
+import { getUserPlayer, isShotFocusActive, shotFocusRemaining } from '../engine/controls';
 import type { GoalReplayFrame } from '../engine/goalReplay';
 import { clamp } from '../engine/math';
 import { MatchState, Particle, Player } from '../engine/types';
@@ -616,6 +616,51 @@ function drawCinemaVignette(
   }
 }
 
+function drawShotFocus(ctx: CanvasRenderingContext2D, p: Projection, state: MatchState, lite: boolean): void {
+  const { width, height } = p;
+  const { pos, z } = state.ball;
+  const ball = project(p, pos.x, pos.y, z);
+  const radius = Math.min(width, height);
+  const underPressure = shotFocusRemaining(state) < 0.24;
+
+  const wash = ctx.createRadialGradient(ball.x, ball.y, radius * 0.12, ball.x, ball.y, Math.hypot(width, height) * 0.57);
+  wash.addColorStop(0, '#10245100');
+  wash.addColorStop(0.55, '#10245182');
+  wash.addColorStop(1, '#090d25ec');
+  ctx.fillStyle = wash;
+  ctx.fillRect(0, 0, width, height);
+
+  ctx.save();
+  ctx.translate(ball.x, ball.y);
+  const rays = lite ? 22 : 44;
+  const span = Math.hypot(width, height);
+  const drift = state.simTimeMs * 0.00022;
+  for (let i = 0; i < rays; i++) {
+    const angle = i * Math.PI * 2 / rays + Math.sin(i * 71) * 0.06 + drift;
+    const inner = radius * (0.36 + (i % 5) * 0.08);
+    const outer = span * (0.36 + (i % 3) * 0.15);
+    const x = Math.cos(angle);
+    const y = Math.sin(angle);
+    ctx.beginPath();
+    ctx.moveTo(inner * x, inner * y);
+    ctx.lineTo(outer * x - y * 2.3, outer * y + x * 2.3);
+    ctx.lineTo(outer * x + y * 2.3, outer * y - x * 2.3);
+    ctx.fillStyle = i % 4 ? '#69b9ff27' : '#d9fbff95';
+    ctx.fill();
+  }
+
+  const ring = clamp(p.ppm * 0.78, 9, 23);
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = underPressure ? '#ff8665' : '#adf8ff';
+  for (let i = 0; i < 4; i++) {
+    const angle = drift * -3 + i * Math.PI / 2;
+    ctx.beginPath();
+    ctx.arc(0, 0, ring, angle, angle + 0.75);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
 export function renderMatch(
   ctx: CanvasRenderingContext2D,
   width: number,
@@ -628,12 +673,13 @@ export function renderMatch(
   if (width <= 0 || height <= 0) return;
   const state = replayFrame ? { ...liveState, ...replayFrame } : liveState;
   const replay = !!replayFrame;
+  const focusing = !replay && isShotFocusActive(state);
   const proj = createProjection(width, height, state, replay);
   drawArena(ctx, proj, state, crowdSize, lite);
   if (state.speedLinesTimer > 0) drawMangaSpeedLines(ctx, proj, state);
   if (!replay) {
     drawTrainingMarkers(ctx, proj, state);
-    if (!state.coach?.lesson) drawPassTargetIndicators(ctx, proj, state);
+    if (!focusing && !state.coach?.lesson) drawPassTargetIndicators(ctx, proj, state);
   }
 
   const players = state.players.slice().sort((a, b) => a.pos.y - b.pos.y);
@@ -641,6 +687,7 @@ export function renderMatch(
   for (const pl of players) drawPlayerEntity(ctx, proj, pl, state, replay);
   drawParticles(ctx, proj, lite ? state.particles.slice(0, 12) : state.particles);
   drawNearRail(ctx, proj);
+  if (focusing) drawShotFocus(ctx, proj, state, lite);
   if (!replay) drawMarkers(ctx, proj, state);
   drawComicPopups(ctx, proj, state);
   if (!replay) drawUserHints(ctx, proj, state);
