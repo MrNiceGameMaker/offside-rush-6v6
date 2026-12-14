@@ -4,7 +4,8 @@ import { MatchClubVisual, OpponentTier, Player } from '../engine/types';
 
 import { INK } from './projection';
 import { ink } from './ink';
-import { drawPortrait } from './portraits';
+import { drawPlayerHead } from './playerHead';
+import { playerMaterial, type PlayerMaterial } from './playerMaterials';
 
 interface RigPose {
   /** Pelvis offset in units of `u` relative to ground contact (0, 0) */
@@ -304,37 +305,52 @@ function computeAnimePose(
   };
 }
 
-// Limbs are drawn in local joint coordinates (100 units per rig unit).
-// A shared edge at the knee and elbow keeps the cel silhouette continuous.
+interface KitMaterials {
+  shirt: PlayerMaterial;
+  shorts: PlayerMaterial;
+  socks: PlayerMaterial;
+  trim: PlayerMaterial;
+  boots: PlayerMaterial;
+  skin: PlayerMaterial;
+}
+
+// These contour and light planes share the same local joint space. The player
+// keeps their kit and silhouette through the full range of animation poses.
 function leg(
   ctx: CanvasRenderingContext2D,
   angle: number,
   bend: number,
   pitch: number,
-  pl: Player,
-  shorts: string,
-  socks: string,
+  m: KitMaterials,
   far: boolean,
+  detailed: boolean,
 ) {
-  const shin = angle - bend;
+  const { shorts, socks, skin, trim, boots } = m;
   ctx.save();
-  ctx.translate(far ? -16 : 15, 0);
+  ctx.translate(far ? -16 : 17, 0);
+  ctx.scale(far ? 0.89 : 1, 1);
   ctx.rotate(-angle);
-  ink(ctx, 'M-20 31 L20 31 L17 69 Q0 88 -16 70Z', pl.skinTone, 8);
-  ink(ctx, 'M-18 40 L21 40 L16 56 L-18 64Z', '#55223755');
-  ink(ctx, 'M-30 -5 L25 -6 L28 46 Q9 56 -30 47Z', shorts, 9);
-  ink(ctx, 'M-26 -4 L-5 10 L-18 42 L-24 42Z', '#13152e58');
-  ink(ctx, 'M-29 2 L-22 2 L-22 41 L-28 42Z', '#f3fbff');
-  ctx.translate(0, 68);
+  ink(ctx, 'M-20 33 Q5 26 23 36 L18 68 Q17 83 11 90 L-9 91 Q-19 87 -19 75Z', far ? skin.shade : skin.base, 4.5);
+  ink(ctx, 'M-19 41 L-2 45 L-7 63 L-2 79 L-9 91 Q-18 86 -18 70Z', skin.shade);
+  if (!far) ink(ctx, 'M5 48 L18 46 L14 64 L6 74 L0 72 L4 65Z', skin.light);
+  ink(ctx, 'M-29 -10 Q-8 -17 22 -11 Q29 5 29 44 Q9 58 -25 49 Q-33 23 -29 -10Z', far ? shorts.middle : shorts.base, 5);
+  ink(ctx, 'M-26 -4 L-7 -5 L-15 24 L-13 45 L-25 48 Q-29 28 -26 -4Z M-5 48 L12 43 L27 40 L26 46 Q11 53 -12 50Z', shorts.deep);
+  ink(ctx, 'M-24 0 L-19 0 L-21 21 L-17 45 L-21 45 L-25 23Z', trim.middle);
+  if (detailed && !far) ink(ctx, 'M-7 5 L13 -6 L23 1 L22 16 L5 16 L12 11Z M4 39 L22 23 L17 36 L27 33 L25 38Z', shorts.light);
+
+  ctx.translate(0, 84);
   ctx.rotate(bend);
-  ink(ctx, 'M-19 1 L20 1 Q23 18 12 69 L-14 69 Q-25 29 -19 1Z', socks, 8);
-  ink(ctx, 'M-17 4 L-1 4 L-8 62 L-14 64Z', '#1016345c');
-  ink(ctx, 'M-17 9 L17 9 L16 17 L-17 17Z', '#fff');
-  ctx.translate(0, 68);
-  ctx.rotate(shin * 0.35 + pitch);
-  ink(ctx, 'M-18 -5 L7 -6 Q17 -12 26 -3 L42 3 Q52 8 48 18 L-21 18Z', pl.bootColor, 8);
-  ink(ctx, 'M-21 9 L42 10 L44 14 L-21 14Z M-11 -2 L7 5 L23 -3 L10 10Z', '#08142f80');
-  ink(ctx, 'M16 -4 L24 -1 L15 5 L7 4Z', '#fff');
+  ink(ctx, 'M-15 3 Q2 -2 16 5 Q18 22 13 43 L8 76 L-11 77 L-16 49 Q-23 27 -15 3Z', far ? socks.middle : socks.base, 4.5);
+  ink(ctx, 'M-14 5 L-3 5 L-6 34 L-2 68 L-9 76 L-16 47 Q-20 23 -14 5Z', socks.deep);
+  ink(ctx, 'M-14 10 Q1 14 15 10 L15 16 Q3 20 -15 16Z M-16 21 Q-2 25 15 21 L14 24 Q0 29 -17 25Z', far ? trim.middle : trim.rim);
+  if (detailed && !far) ink(ctx, 'M5 33 L12 31 L8 53 L3 61Z', socks.light);
+
+  ctx.translate(0, 74);
+  ctx.rotate((angle - bend) * 0.38 + pitch);
+  ink(ctx, 'M-14 -8 L7 -9 Q12 -2 23 1 L36 4 Q45 7 44 15 L36 19 L-16 19 L-19 14Z', far ? boots.middle : boots.base, 4.5);
+  ink(ctx, 'M-16 12 L-2 13 L24 10 L43 12 L43 16 L34 18 L-16 17Z', boots.deep);
+  ink(ctx, 'M2 3 L15 1 L20 3 L8 8Z', far ? boots.light : boots.rim);
+  if (detailed) ink(ctx, 'M-9 17 L-3 17 L-4 22 L-10 22Z M25 16 L31 16 L31 20 L24 20Z', INK);
   ctx.restore();
 }
 
@@ -342,50 +358,78 @@ function arm(
   ctx: CanvasRenderingContext2D,
   angle: number,
   bend: number,
-  pl: Player,
-  kit: string,
+  m: KitMaterials,
+  keeper: boolean,
   far: boolean,
+  detailed: boolean,
 ) {
+  const { shirt, skin, trim } = m;
   ctx.save();
+  ctx.scale(far ? 0.87 : 1, 1);
   ctx.rotate(-angle);
-  ctx.translate(0, 52);
+  ink(ctx, 'M-17 20 L19 21 Q21 40 12 60 Q3 68 -10 61 L-16 49Z', far ? skin.shade : skin.base, 4.5);
+  ink(ctx, 'M-16 31 L1 29 L-4 47 L2 56 L-7 63 L-12 57Z', skin.shade);
+  if (detailed && !far) ink(ctx, 'M8 32 L16 30 L13 47 L6 51Z', skin.light);
+
+  ctx.save();
+  ctx.translate(0, 56);
   ctx.rotate(bend);
-  ink(ctx, 'M-16 -17 L14 -17 L15 43 L-14 46Z', pl.skinTone, 8);
-  ink(ctx, 'M-12 -12 L-1 -7 L-6 36 L-12 42Z', '#63253c55');
-  ctx.translate(0, 49);
-  if (pl.role === 'GK') {
-    ink(ctx, 'M-20 -15 L16 -20 L20 1 Q40 6 19 20 L-8 28 Q-34 24 -20 -15Z', '#fafcff', 8);
-    ink(ctx, 'M-17 -9 L14 -13 L14 -4 L-17 1Z M-13 8 L12 4 L-6 19Z', '#1f96ea');
+  ink(ctx, 'M-12 -11 Q4 -16 13 -5 Q17 9 9 25 L7 45 L-10 46 Q-16 31 -16 15Z', far ? skin.shade : skin.base, 4);
+  ink(ctx, 'M-12 -5 L-4 -8 L-4 18 L0 36 L-9 45 L-13 33 L-15 16Z', skin.shade);
+  if (keeper) {
+    ink(ctx, 'M-12 36 L8 34 L13 37 L17 36 L22 40 L15 48 L14 58 Q9 68 -8 64 Q-19 61 -16 50Z', '#eff7ff', 4);
+    ink(ctx, 'M-14 39 L10 36 L12 43 L-14 48Z M-9 58 L2 61 L10 58 L8 63 L-5 63Z', trim.base);
   } else {
-    ink(ctx, 'M-15 -10 Q11 -28 17 -5 Q22 7 9 14 L-11 13 Q-24 7 -15 -10Z', pl.skinTone, 7);
-    ink(ctx, 'M-13 1 L3 9 L-9 10Z', '#721d3888');
+    ink(ctx, 'M-11 39 Q-5 35 7 38 L13 43 L12 51 L6 57 L-8 58 L-14 51Z', far ? skin.shade : skin.base, 3.8);
+    if (detailed) ink(ctx, 'M-10 49 L-4 46 L5 48 L7 53 L-6 55Z', skin.shade);
   }
-  ctx.translate(0, -49);
-  ctx.rotate(-bend);
-  ctx.translate(0, -52);
-  ink(ctx, 'M-25 4 Q-21 -28 12 -17 Q25 -11 24 4 L21 41 Q0 49 -23 41Z', kit, 8);
-  ink(ctx, 'M-21 -2 L-3 -12 L-12 25 L-20 38Z', '#15204963');
-  ink(ctx, 'M-19 28 L18 30 L17 37 L-19 36Z M-10 -13 Q15 -17 19 5 L12 4Z', far ? '#a8c6ec' : '#fff');
+  ctx.restore();
+
+  ink(ctx, 'M-22 -12 Q-15 -27 5 -25 Q23 -25 25 -4 L20 31 Q1 38 -22 31 Q-27 6 -22 -12Z', far ? shirt.middle : shirt.base, 5);
+  ink(ctx, 'M-22 2 Q-13 -13 -3 -13 L-9 3 L-11 20 L-3 32 L-22 31 Q-24 16 -22 2Z', shirt.shade);
+  ink(ctx, 'M-14 -18 Q5 -29 17 -16 L15 -11 Q3 -20 -13 -12Z M-21 23 Q0 29 20 25 L19 29 Q0 35 -21 30Z', far ? trim.middle : trim.rim);
+  if (detailed && !far) ink(ctx, 'M5 -8 L20 -4 L18 9 L10 11 L13 2Z', shirt.light);
   ctx.restore();
 }
 
-function jersey(ctx: CanvasRenderingContext2D, pl: Player, kit: string, stripe: string, left: boolean) {
-  ink(ctx, 'M-41 2 L-55 -80 Q-59 -109 -12 -108 L37 -102 Q61 -97 56 -70 L44 2 Q0 12 -41 2Z', kit, 9);
-  ink(ctx, 'M-37 -3 L-49 -73 L-12 -81 L-19 -37 L1 -10 L-12 -6Z', '#0b144e66');
-  ink(ctx, 'M-5 -96 L47 -81 L46 -61 L-16 -76Z M33 -6 L47 -70 L49 -52 L41 -3Z', stripe);
-  ink(ctx, 'M-39 -89 L-15 -103 L17 -81 L42 -98 L49 -87 L16 -70Z M-29 -7 L14 -12 L6 -5Z', '#ffffffde');
-  if (pl.isUser) ink(ctx, 'M-45 -79 L-32 -87 L-30 -51 L-43 -47Z', '#ffda29');
+function jersey(
+  ctx: CanvasRenderingContext2D,
+  player: Player,
+  m: KitMaterials,
+  left: boolean,
+  rear: boolean,
+  detailed: boolean,
+) {
+  const { shirt, trim, skin } = m;
+  ink(ctx, 'M-41 3 Q-46 -24 -55 -61 Q-62 -101 -49 -117 Q-33 -131 -10 -130 L25 -125 Q60 -126 57 -96 L50 -66 Q46 -33 40 -4 Q15 12 -41 3Z', shirt.base, 5.6);
+  ink(ctx, rear
+    ? 'M-47 -108 L-30 -114 L-34 -66 L-20 -52 L-24 -21 L-15 -10 L-39 1 L-48 -29 L-53 -65Z M34 -110 L52 -107 L51 -69 L44 -55 L41 -79Z'
+    : 'M-48 -113 L-25 -115 L-10 -102 L-28 -76 L-16 -62 L-24 -42 L-13 -16 L17 -11 L-10 4 L-39 1 L-46 -27 L-54 -67Z M42 -112 L53 -100 L48 -74 L36 -64 L41 -82Z', shirt.shade);
+  ink(ctx, 'M-44 -103 L-36 -102 L-40 -71 L-31 -39 L-37 -13 L-24 -1 L-39 -1 L-47 -32 L-51 -63Z M-6 -10 L15 -15 L34 -10 L22 -3 L-9 3Z', shirt.deep);
+  ink(ctx, rear
+    ? 'M-39 -117 L-25 -123 L-12 -117 L22 -117 L42 -112 L32 -104 L9 -108 L-18 -107Z'
+    : 'M-44 -115 L-26 -123 L-10 -116 L10 -102 L0 -97 L-17 -107 L-32 -104 L-47 -103Z M20 -111 L27 -122 L44 -117 L52 -110 L45 -105 L34 -110Z', trim.base);
+  ink(ctx, 'M-43 -117 L-26 -124 L-13 -119 L-31 -116 L-47 -106Z M-43 -72 L-36 -29 L-39 -20 L-47 -55Z', shirt.rim);
+  ink(ctx, 'M-18 -121 Q-17 -129 -14 -143 L13 -140 L18 -124 L26 -120 L11 -108 L-4 -110Z', skin.base, 3.2);
+  ink(ctx, 'M-17 -126 L-13 -142 L-3 -142 L2 -132 L16 -128 L15 -118 L8 -113 L-3 -115Z', skin.shade);
+  ink(ctx, rear ? 'M-17 -122 Q-1 -111 24 -121 L27 -116 Q0 -105 -19 -116Z'
+    : 'M-20 -121 L0 -110 L8 -110 L24 -123 L29 -119 L10 -104 L-1 -104 L-24 -116Z', trim.deep);
+  if (detailed) {
+    ink(ctx, 'M-10 -96 L14 -92 L31 -99 L39 -86 L31 -79 L17 -83 L-3 -83Z M31 -29 L40 -48 L39 -34 L32 -16 L15 -11 L26 -21 L13 -20Z', shirt.light);
+    ink(ctx, 'M-26 -54 L-9 -44 L-19 -45 L-14 -34 L-25 -41Z M-11 -20 L9 -25 L18 -26 L10 -20 L-9 -16Z M27 -13 L39 -22 L37 -14 L25 -7Z', shirt.middle);
+  }
+
   ctx.save();
-  ctx.translate(13, -40);
+  ctx.translate(rear ? 2 : 8, rear ? -57 : -55);
   if (left) ctx.scale(-1, 1);
-  ctx.font = 'bold 58px Impact, Arial, sans-serif';
+  ctx.font = 'bold 52px Impact, Arial, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.lineWidth = 10;
+  ctx.lineWidth = 6.5;
   ctx.strokeStyle = INK;
-  ctx.fillStyle = '#fff';
-  ctx.strokeText(String(pl.number), 0, 0, 57);
-  ctx.fillText(String(pl.number), 0, 0, 57);
+  ctx.fillStyle = '#f7faff';
+  ctx.strokeText(String(player.number), 0, 0, 57);
+  ctx.fillText(String(player.number), 0, 0, 57);
   ctx.restore();
 }
 
@@ -407,42 +451,53 @@ export function drawArticulatedAnimePlayer(
   const facingLeft = player.facing.x < -0.06;
 
   const awayProfile = getOpponentTierProfile(opponentTier);
-  const club =
-    player.team === 'home' ? (homeClubOverride ?? HOME_CLUB) : (awayClubOverride ?? awayProfile);
-  const jerseyMain =
-    player.recoveryTimer > 0.06 ? '#64748b' : player.role === 'GK' ? club.gkColor : club.primary;
-
-  const shorts = player.role === 'GK' ? '#101830' : club.shorts;
-  const socks = player.role === 'GK' ? club.gkColor : club.socks;
+  const club = player.team === 'home'
+    ? (homeClubOverride ?? HOME_CLUB) : (awayClubOverride ?? awayProfile);
+  const keeper = player.role === 'GK';
+  const shirtColor = player.recoveryTimer > 0.06 ? '#64748b' : keeper ? club.gkColor : club.primary;
+  const material: KitMaterials = {
+    shirt: playerMaterial(shirtColor),
+    shorts: playerMaterial(keeper ? '#101830' : club.shorts),
+    socks: playerMaterial(keeper ? club.gkColor : club.socks),
+    trim: playerMaterial(keeper ? '#e4f5ff' : club.stripe),
+    boots: playerMaterial(player.bootColor),
+    skin: playerMaterial(player.skinTone, true),
+  };
+  const rear = player.facing.y < -0.7 && player.aerialTimer <= 0;
+  const detailed = u >= 10;
+  const scale = u * 0.011;
   ctx.save();
   ctx.translate(screenX, screenY);
-  ctx.scale((facingLeft ? -u : u) / 100, u / 100);
+  ctx.scale(facingLeft ? -scale : scale, scale);
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
-  ctx.translate(pose.pelvisX * 100, pose.pelvisY * 100 - 6);
-  const sx = Math.sin(pose.torsoAngle) * 96;
-  const sy = -Math.cos(pose.torsoAngle) * 96;
+  ctx.translate(pose.pelvisX * 100, pose.pelvisY * 116 - 6);
+
+  const dx = Math.sin(pose.torsoAngle);
+  const dy = -Math.cos(pose.torsoAngle);
+  const shoulderWidth = 42 + 4 * Math.abs(player.facing.y);
   ctx.save();
-  ctx.translate(sx + 40, sy + 16);
-  arm(ctx, pose.shoulderBack, pose.elbowBack, player, jerseyMain, true);
+  ctx.translate(dx * 103 + shoulderWidth, dy * 103);
+  arm(ctx, pose.shoulderBack, pose.elbowBack, material, keeper, true, detailed);
   ctx.restore();
 
-  leg(ctx, pose.hipBack, pose.kneeBack, pose.footBack, player, shorts, socks, true);
-  ink(ctx, 'M-39 -19 L39 -19 L40 18 L-38 20Z', shorts, 8);
-  leg(ctx, pose.hipFront, pose.kneeFront, pose.footFront, player, shorts, socks, false);
+  leg(ctx, pose.hipBack, pose.kneeBack, pose.footBack, material, true, detailed);
+  ink(ctx, 'M-36 -19 L34 -19 L37 15 Q10 29 -34 20Z', material.shorts.middle, 5);
+  leg(ctx, pose.hipFront, pose.kneeFront, pose.footFront, material, false, detailed);
+
   ctx.save();
   ctx.rotate(pose.torsoAngle);
-  jersey(ctx, player, jerseyMain, player.role === 'GK' ? '#ffffff66' : club.stripe, facingLeft);
+  jersey(ctx, player, material, facingLeft, rear, detailed);
   ctx.restore();
 
   ctx.save();
-  ctx.translate(sx - 42, sy + 16);
-  arm(ctx, pose.shoulderFront, pose.elbowFront, player, jerseyMain, false);
+  ctx.translate(dx * 107 - shoulderWidth, dy * 107 + 3);
+  arm(ctx, pose.shoulderFront, pose.elbowFront, material, keeper, false, detailed);
   ctx.restore();
 
-  ctx.translate(sx + 6, sy - 2);
+  ctx.translate(dx * 138 + (rear ? 1 : 7), dy * 138 - 2);
   ctx.rotate(pose.torsoAngle + pose.headNod);
-  ctx.scale(1.02, 1.02);
-  drawPortrait(ctx, player, pose.effort, club.stripe);
+  ctx.scale(0.88, 0.88);
+  drawPlayerHead(ctx, player, material.skin, material.trim, pose.effort, rear, detailed);
   ctx.restore();
 }
