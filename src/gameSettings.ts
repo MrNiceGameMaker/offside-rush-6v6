@@ -1,6 +1,12 @@
 import type { MatchDifficulty } from './engine/types';
 
-export interface GameSettings {
+export interface AudioVolumes {
+  musicVolume: number;
+  crowdVolume: number;
+  effectsVolume: number;
+}
+
+export interface GameSettings extends AudioVolumes {
   moveSide: 'left' | 'right';
   sensitivity: 'low' | 'normal' | 'high';
   vibration: boolean;
@@ -15,6 +21,9 @@ export const DEFAULT_SETTINGS: GameSettings = {
   vibration: true,
   graphics: 'full',
   difficulty: 'standard',
+  musicVolume: 100,
+  crowdVolume: 100,
+  effectsVolume: 100,
 };
 
 export const JOYSTICK_TRAVEL: Record<GameSettings['sensitivity'], number> = {
@@ -22,6 +31,12 @@ export const JOYSTICK_TRAVEL: Record<GameSettings['sensitivity'], number> = {
   normal: 48,
   high: 34,
 };
+
+function readVolume(value: unknown): number {
+  return typeof value === 'number' && Number.isFinite(value)
+    ? Math.max(0, Math.min(100, Math.round(value)))
+    : 100;
+}
 
 export function loadGameSettings(): GameSettings {
   try {
@@ -32,6 +47,9 @@ export function loadGameSettings(): GameSettings {
       vibration: saved.vibration !== false,
       graphics: saved.graphics === 'lite' ? 'lite' : 'full',
       difficulty: saved.difficulty === 'rookie' || saved.difficulty === 'elite' ? saved.difficulty : 'standard',
+      musicVolume: readVolume(saved.musicVolume),
+      crowdVolume: readVolume(saved.crowdVolume),
+      effectsVolume: readVolume(saved.effectsVolume),
     };
   } catch {
     return { ...DEFAULT_SETTINGS };

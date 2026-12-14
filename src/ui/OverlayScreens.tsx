@@ -9,8 +9,6 @@ interface TitleScreenProps {
   hasCareerSave: boolean;
   careerLabel: string | null;
   onCareer: () => void;
-  onKickoffRush?: () => void;
-  portalFirstPlay?: boolean;
   onImportSave: () => void;
   onOpenSettings: () => void;
   musicMuted: boolean;
@@ -25,8 +23,6 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   hasCareerSave,
   careerLabel,
   onCareer,
-  onKickoffRush,
-  portalFirstPlay = false,
   onImportSave,
   onOpenSettings,
   musicMuted,
@@ -36,9 +32,8 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   onUpdateApp,
   updateStatus,
 }) => {
-  const showRush = !portalFirstPlay && Boolean(onKickoffRush);
   const showInstall = canInstallApp && Boolean(onInstallApp);
-  const utilityCount = 3 + Number(showRush) + Number(showInstall) + Number(Boolean(onUpdateApp));
+  const utilityCount = 3 + Number(showInstall) + Number(Boolean(onUpdateApp));
   return (
     <div className="title-hero-screen">
       <picture className="title-hero-art">
@@ -64,28 +59,14 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
           Goal <span>Giant</span>
         </h1>
 
-        {portalFirstPlay && onKickoffRush ? (
-          <div className="hero-cta-panel kickoff-rush-launch">
-            <button type="button" className="manga-cta-btn quick-play-btn" onClick={onKickoffRush}>
-              ⚡ PLAY 45-SECOND MATCH
-            </button>
-            <button type="button" className="secondary-btn compact-btn" onClick={onCareer}>
-              {hasCareerSave ? 'Continue Career' : 'Start Career'}
-            </button>
-          </div>
-        ) : <div className="hero-cta-panel">
+        <div className="hero-cta-panel">
           {hasCareerSave && careerLabel && <div className="hero-cta-info"><span>{careerLabel}</span></div>}
           <button type="button" className="manga-cta-btn hero-play-btn" onClick={onCareer}>
-            {hasCareerSave ? '⚡ CONTINUE CAREER!' : '⚡ START YOUR LEGEND!'}
+            {hasCareerSave ? '⚡ CONTINUE CAREER!' : '⚡ START CAREER'}
           </button>
-        </div>}
+        </div>
 
         <div className="hero-utility-row" data-button-count={utilityCount}>
-          {showRush && (
-            <button type="button" className="secondary-btn compact-btn" onClick={onKickoffRush}>
-              ⚡ Kickoff Rush
-            </button>
-          )}
           <button type="button" className="secondary-btn compact-btn" onClick={onImportSave}>
             Import Save Code
           </button>
@@ -155,33 +136,6 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
     </div>
   );
 };
-
-export function KickoffRushResult({ stats, onAgain, onCareer, onExit, hasCareer }: {
-  stats: MatchStats;
-  onAgain: () => void;
-  onCareer: () => void;
-  onExit: () => void;
-  hasCareer: boolean;
-}) {
-  const won = stats.homeScore > stats.awayScore;
-  const title = won ? 'VICTORY!' : stats.homeScore < stats.awayScore ? 'FULL TIME' : 'DRAW!';
-  return (
-    <div className="manga-intro-backdrop kickoff-rush-result">
-      <img src={won ? './assets/goals/winner.webp' : './assets/goal-giant-celebration.webp'} alt="" className="manga-intro-bg" />
-      <div className="manga-intro-vignette" />
-      <FitPanel><section className="ft-manga-card kickoff-rush-card" aria-label="45-second match result">
-        <h2>{title}</h2>
-        <strong className="ft-score-digits">{stats.homeScore}–{stats.awayScore}</strong>
-        <p>{stats.userGoals} {stats.userGoals === 1 ? 'goal' : 'goals'} · {stats.userAssists} {stats.userAssists === 1 ? 'assist' : 'assists'}</p>
-        <button type="button" className="manga-cta-btn" onClick={onAgain}>PLAY AGAIN</button>
-        <div className="cta-row">
-          <button type="button" className="secondary-btn" onClick={onCareer}>{hasCareer ? 'Continue Career' : 'Start Career'}</button>
-          <button type="button" className="ghost-btn" onClick={onExit}>Title</button>
-        </div>
-      </section></FitPanel>
-    </div>
-  );
-}
 
 const MVP_SPLASH_MS = 2_000;
 

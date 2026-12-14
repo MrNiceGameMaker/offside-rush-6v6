@@ -42,7 +42,6 @@ interface MatchHudProps {
   muted: boolean;
   replaying: boolean;
   compactEffects?: boolean;
-  kickoffBrief?: string;
   paused?: boolean;
   isFullscreen?: boolean;
   showTouchControls: boolean;
@@ -72,7 +71,6 @@ export const MatchHud: React.FC<MatchHudProps> = ({
   muted,
   replaying,
   compactEffects = false,
-  kickoffBrief,
   paused = false,
   isFullscreen = false,
   showTouchControls,
@@ -96,7 +94,7 @@ export const MatchHud: React.FC<MatchHudProps> = ({
   const awayColor = hud.awayColor ?? awayClub.primary;
   const awayGoal = hud.lastScorerTeam === 'away';
   const moment = hud.celebration;
-  const activity = kickoffBrief ? 'Kickoff Rush' : onExitToMenu ? 'Training' : 'Match';
+  const activity = onExitToMenu ? 'Training' : 'Match';
 
   return (
     <div className="hud-layer">
@@ -148,6 +146,7 @@ export const MatchHud: React.FC<MatchHudProps> = ({
 
         <div className="hud-actions">
           <MatchButton label={muted ? 'Unmute Sound' : 'Mute Sound'} icon={muted ? 'muted' : 'sound'} onClick={onToggleMute} />
+          {onOpenSettings && <MatchButton label="Game Options" icon="settings" onClick={onOpenSettings} />}
           {onToggleFullscreen && (
             <MatchButton label={isFullscreen ? 'Exit Fullscreen' : 'Fullscreen & Landscape'}
               icon={isFullscreen ? 'collapse' : 'expand'} onClick={onToggleFullscreen} />
@@ -349,12 +348,6 @@ export const MatchHud: React.FC<MatchHudProps> = ({
         <div className={`desktop-action-pill ${hud.isShooting ? 'shooting' : ''}`}>
           <span className="keycap">SPACE</span>
           <span className="action-text">{hud.isShooting ? 'Release · ↑ ↓ Aim' : hud.actionLabel}</span>
-        </div>
-      )}
-      {kickoffBrief && !paused && hud.phase === 'playing' && hud.clockSec > 37 && (
-        <div className="kickoff-rush-hint">
-          <strong>{kickoffBrief}</strong><br />
-          {showTouchControls ? 'Joystick to move · Tap to pass · Hold to shoot' : 'WASD or arrows to move · Tap Space to pass · Hold Space to shoot'}
         </div>
       )}
     </div>

@@ -2,6 +2,7 @@ import { HALF_LENGTH, PENALTY_AREA_LENGTH, PENALTY_AREA_WIDTH } from './constant
 import { clamp } from './math';
 import { makeImpactSamples, type MatchImpact } from './matchSounds';
 import { GameEvent, GoalFlavor, MatchPhase, Vec2 } from './types';
+import type { AudioVolumes } from '../gameSettings';
 
 type AudioScene = 'menu' | 'arena' | 'quiet';
 
@@ -58,10 +59,14 @@ export class SoundEngine {
   private crowdPressure = 0;
   private shotFocus = false;
   private music: HTMLAudioElement | null = null;
+  private musicOutput: GainNode | null = null;
   private scene: AudioScene = 'quiet';
   private unlocked = false;
   private muted = false;
   private musicMuted = false;
+  private musicVolume = 1;
+  private crowdVolume = 1;
+  private effectsVolume = 1;
 
   public unlock(): void {
     const firstInteraction = !this.unlocked;
@@ -107,8 +112,34 @@ export class SoundEngine {
 
   public setSfxMuted(muted: boolean): void {
     this.muted = muted;
-    if (this.effects && this.ctx) this.effects.gain.setTargetAtTime(muted ? 0 : 1, this.ctx.currentTime, 0.018);
+    this.updateEffectsVolume();
     this.syncCrowd();
+  }
+
+  public setVolumes({ musicVolume, crowdVolume, effectsVolume }: AudioVolumes): void {
+    this.musicVolume = clamp(musicVolume / 100, 0, 1);
+    this.crowdVolume = clamp(crowdVolume / 100, 0, 1);
+    this.effectsVolume = clamp(effectsVolume / 100, 0, 1);
+    this.updateEffectsVolume();
+    if (this.crowd && this.ctx) {
+      this.crowd.output.gain.setTargetAtTime(this.crowdVolume, this.ctx.currentTime, 0.06);
+    }
+    this.updateMusicVolume();
+  }
+
+  private updateEffectsVolume(): void {
+    if (this.effects && this.ctx) {
+      this.effects.gain.setTargetAtTime(this.muted ? 0 : this.effectsVolume, this.ctx.currentTime, 0.018);
+    }
+  }
+
+  private updateMusicVolume(): void {
+    const level = 0.32 * this.musicVolume;
+    if (this.musicOutput && this.ctx) {
+      this.musicOutput.gain.setTargetAtTime(level, this.ctx.currentTime, 0.03);
+    } else if (this.music) {
+      this.music.volume = level;
+    }
   }
 
   private syncMusic(): void {
@@ -121,7 +152,15 @@ export class SoundEngine {
       this.music.preload = 'none';
       this.music.src = './assets/audio/arena-ignition.mp3?v=2';
       this.music.loop = true;
-      this.music.volume = 0.32;
+      // A Web Audio gain also works on mobile browsers that control the
+      // media element's hardware volume independently.
+      const ctx = this.ensureContext();
+      if (ctx) {
+        this.musicOutput = ctx.createGain();
+        this.musicOutput.gain.value = 0.32 * this.musicVolume;
+        ctx.createMediaElementSource(this.music).connect(this.musicOutput).connect(ctx.destination);
+      }
+      this.updateMusicVolume();
     }
     if (this.music.paused) {
       // Browsers may require another interaction before playback can begin.
@@ -130,7 +169,7 @@ export class SoundEngine {
   }
 
   private ensureContext(): AudioContext | null {
-    if (this.muted || typeof window === 'undefined' || document.hidden) return null;
+    if (typeof window === 'undefined' || document.hidden) return null;
     if (!this.ctx) {
       const AudioCtx =
         window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
@@ -191,7 +230,7 @@ export class SoundEngine {
       output.gain.value = 0;
       output.connect(ctx.destination);
       this.crowd = { output };
-      output.gain.setTargetAtTime(1, ctx.currentTime, 0.16);
+      output.gain.setTargetAtTime(this.crowdVolume, ctx.currentTime, 0.16);
     }
     if (terrace && !this.crowd.terrace) this.crowd.terrace = startCrowdLoop(ctx, terrace, this.crowd.output);
     if (stadium && !this.crowd.stadium) this.crowd.stadium = startCrowdLoop(ctx, stadium, this.crowd.output);
@@ -250,6 +289,7 @@ export class SoundEngine {
     volume: number,
     delay = 0,
   ): void {
+    if (this.muted || this.effectsVolume === 0) return;
     const ctx = this.ensureContext();
     if (!ctx) return;
 
@@ -272,12 +312,14 @@ export class SoundEngine {
   private effectsBus(ctx: AudioContext): GainNode {
     if (!this.effects) {
       this.effects = ctx.createGain();
+      this.effects.gain.value = this.effectsVolume;
       this.effects.connect(ctx.destination);
     }
     return this.effects;
   }
 
   private playImpact(impact: MatchImpact, volume: number, variant: number): void {
+    if (this.muted || this.effectsVolume === 0) return;
     const ctx = this.ensureContext();
     if (!ctx) return;
     const now = ctx.currentTime;

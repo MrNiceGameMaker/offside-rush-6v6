@@ -1390,59 +1390,6 @@ body,
   font-family: 'Russo One', 'Chakra Petch', sans-serif !important;
 }
 
-.kickoff-rush-launch {
-  gap: 0.55rem;
-}
-
-.kickoff-rush-launch .quick-play-btn {
-  width: 100%;
-  min-height: 46px;
-}
-
-.kickoff-rush-hint {
-  position: absolute;
-  z-index: 12;
-  bottom: 15%;
-  left: 50%;
-  transform: translateX(-50%);
-  width: max-content;
-  max-width: 90%;
-  padding: 0.36rem 0.65rem;
-  border: 1px solid #61c6fb;
-  border-radius: 0.35rem;
-  background: #091124ed;
-  color: #f8fafc;
-  pointer-events: none;
-  text-align: center;
-  font-size: clamp(0.72rem, 2vw, 0.96rem);
-}
-
-.kickoff-rush-result {
-  overflow: auto;
-  padding: 1rem;
-}
-
-.kickoff-rush-card {
-  text-align: center;
-  width: min(25rem, 100%);
-  display: grid;
-  gap: 0.5rem;
-}
-
-.kickoff-rush-card h2,
-.kickoff-rush-card p {
-  margin: 0;
-}
-
-.kickoff-rush-card h2 {
-  color: #facc15;
-  font: italic clamp(1.4rem, 5vw, 2.45rem) 'Russo One', system-ui, sans-serif;
-}
-
-.kickoff-rush-card .cta-row {
-  justify-content: center;
-}
-
 .crazygames-shell :is(.hud-layer, .mobile-controls, .pitch-canvas) {
   -webkit-touch-callout: none;
   -webkit-user-select: none;
@@ -2258,6 +2205,20 @@ body,
 
 .creator-title-group {
   min-width: 0;
+}
+
+.creator-menu-btn {
+  margin-top: 5px;
+  border: 0;
+  padding: 5px 0;
+  background: transparent;
+  color: #b6d8f2;
+  font: 700 0.8rem 'Chakra Petch', sans-serif;
+  cursor: pointer;
+}
+
+.creator-menu-btn:hover {
+  color: #fff;
 }
 
 .creator-manga-title {

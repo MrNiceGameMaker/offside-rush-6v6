@@ -1,13 +1,14 @@
 import { FitPanel } from './PanelLayout';
 import React, { useState } from 'react';
 import { getClub, STARTING_CLUB_ID } from '../career/clubs';
-import { WORLD_COUNTRIES } from '../career/countries';
+import { DEFAULT_PLAYER_NATIONALITY, WORLD_COUNTRIES } from '../career/countries';
 import { PlayerProfile } from '../career/types';
 import { Player } from '../engine/types';
 import { BootsShowcaseCard, MangaPlayerPortrait } from './MangaPlayerPortrait';
 
 interface CharacterCreatorProps {
   onComplete: (profile: PlayerProfile) => void;
+  onMainMenu: () => void;
 }
 
 const SKIN_TONES = [
@@ -44,10 +45,10 @@ const BOOT_COLORS = [
   { hex: '#f8fafc', label: 'Pure White' },
 ];
 
-export const CharacterCreator: React.FC<CharacterCreatorProps> = ({ onComplete }) => {
+export const CharacterCreator: React.FC<CharacterCreatorProps> = ({ onComplete, onMainMenu }) => {
   const [name, setName] = useState('');
   const [nameError, setNameError] = useState(false);
-  const [nationality, setNationality] = useState('🇮🇱 Israel');
+  const [nationality, setNationality] = useState(DEFAULT_PLAYER_NATIONALITY);
   const [number, setNumber] = useState(10);
   const [skinTone, setSkinTone] = useState(SKIN_TONES[1].hex);
   const [hairStyle, setHairStyle] = useState<Player['hairStyle']>('spiky');
@@ -99,6 +100,7 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({ onComplete }
           <div className="creator-top-bar">
             <div className="creator-title-group">
               <h1 className="creator-manga-title">CREATE PLAYER</h1>
+              <button type="button" className="creator-menu-btn" onClick={onMainMenu}>← Main Menu</button>
             </div>
 
             {/* Live-recoloring Signature Boots card tucked neatly in the top-right corner! */}

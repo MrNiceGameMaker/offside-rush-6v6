@@ -60,9 +60,10 @@ const DREAM_REPORTS = [
 interface FarewellMontageProps {
   profile: PlayerProfile;
   onStartFinale: () => void;
+  optionsOpen: boolean;
 }
 
-export function FarewellMontage({ profile, onStartFinale }: FarewellMontageProps) {
+export function FarewellMontage({ profile, onStartFinale, optionsOpen }: FarewellMontageProps) {
   const [reportIndex, setReportIndex] = useState(0);
   const [paused, setPaused] = useState(false);
   const report = DREAM_REPORTS[reportIndex];
@@ -78,13 +79,13 @@ export function FarewellMontage({ profile, onStartFinale }: FarewellMontageProps
   }, [reportIndex]);
 
   useEffect(() => {
-    if (paused || isLast) return;
+    if (paused || isLast || optionsOpen) return;
 
     const timer = window.setTimeout(() => {
       setReportIndex(current => current === reportIndex ? current + 1 : current);
     }, REPORT_DURATION_MS);
     return () => window.clearTimeout(timer);
-  }, [isLast, paused, reportIndex]);
+  }, [isLast, optionsOpen, paused, reportIndex]);
 
   return (
     <MangaStoryPage
@@ -119,7 +120,7 @@ export function FarewellMontage({ profile, onStartFinale }: FarewellMontageProps
               onClick={() => setReportIndex(i)}
             >
               {i + 1}
-              {i === reportIndex && !paused && !isLast && (
+              {i === reportIndex && !paused && !isLast && !optionsOpen && (
                 <span
                   className="story-report-time"
                   style={{ animationDuration: `${REPORT_DURATION_MS}ms` }}

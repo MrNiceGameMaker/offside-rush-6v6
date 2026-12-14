@@ -2,7 +2,7 @@ import { PanelTabs } from './PanelLayout';
 import { useEffect, useRef, useState } from 'react';
 import { MATCH_DIFFICULTIES } from '../engine/difficulty';
 import type { MatchDifficulty } from '../engine/types';
-import type { GameSettings } from '../gameSettings';
+import type { AudioVolumes, GameSettings } from '../gameSettings';
 import './gameOptions.css';
 
 interface GameOptionsProps {
@@ -15,8 +15,14 @@ interface GameOptionsProps {
   onClose: () => void;
 }
 
+const volumeControls: Array<[keyof AudioVolumes, string]> = [
+  ['musicVolume', 'Menu music'],
+  ['crowdVolume', 'Stadium crowd'],
+  ['effectsVolume', 'Sound effects'],
+];
+
 export function GameOptions({ settings, musicMuted, sfxMuted, onChange, onToggleMusic, onToggleSfx, onClose }: GameOptionsProps) {
-  const [page, setPage] = useState<'touch' | 'audio' | 'game'>('touch');
+  const [page, setPage] = useState<'touch' | 'audio' | 'game'>('audio');
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const node = dialog.current;
@@ -59,14 +65,25 @@ export function GameOptions({ settings, musicMuted, sfxMuted, onChange, onToggle
       </fieldset>
       <fieldset>
         <legend>Audio</legend>
-        <label>
-          Music
-          <input type="checkbox" checked={!musicMuted} onChange={onToggleMusic} />
-        </label>
-        <label>
-          Sound effects
-          <input type="checkbox" checked={!sfxMuted} onChange={onToggleSfx} />
-        </label>
+        {volumeControls.map(([key, label]) => (
+          <div className="audio-volume-row" key={key}>
+            <label htmlFor={key}>{label}</label>
+            <input id={key} type="range" min={0} max={100} value={settings[key]}
+              aria-valuetext={`${settings[key]}%`}
+              onChange={event => change(key, event.currentTarget.valueAsNumber)} />
+            <output htmlFor={key}>{settings[key]}%</output>
+          </div>
+        ))}
+        <div className="audio-mute-toggles">
+          <label>
+            Mute music
+            <input type="checkbox" checked={musicMuted} onChange={onToggleMusic} />
+          </label>
+          <label>
+            Mute game sound
+            <input type="checkbox" checked={sfxMuted} onChange={onToggleSfx} />
+          </label>
+        </div>
       </fieldset>
       <fieldset>
         <legend>Display &amp; difficulty</legend>

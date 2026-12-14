@@ -57,9 +57,10 @@ interface ImportProps {
   hasCareer: boolean;
   onImport: (career: CareerState) => boolean;
   onClose: () => void;
+  onOpenSettings: () => void;
 }
 
-export function CareerSaveImport({ hasCareer, onImport, onClose }: ImportProps) {
+export function CareerSaveImport({ hasCareer, onImport, onClose, onOpenSettings }: ImportProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [code, setCode] = useState('');
   const [preview, setPreview] = useState<CareerState>();
@@ -113,7 +114,10 @@ export function CareerSaveImport({ hasCareer, onImport, onClose }: ImportProps) 
     <dialog ref={dialog} className="save-code-dialog" aria-labelledby="save-import-heading"
       onCancel={event => { event.preventDefault(); onClose(); }}>
       <form onSubmit={submit}>
-        <h2 id="save-import-heading">Import Save Code</h2>
+        <div className="game-options-head">
+          <h2 id="save-import-heading">Import Save Code</h2>
+          <button className="ghost-btn compact-btn" type="button" onClick={onOpenSettings}>Options</button>
+        </div>
         {!preview ? (
           <>
             <label htmlFor="paste-save-code">Paste the code from your other device</label>

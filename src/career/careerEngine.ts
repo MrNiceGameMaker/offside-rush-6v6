@@ -1,5 +1,6 @@
 import { TRICK_BOOTS, TRICK_BOOTS_ID } from '../engine/constants';
 import { recordRivalMeeting } from './rivalry';
+import { DEFAULT_PLAYER_NATIONALITY } from './countries';
 import {
   createRookieUserAttributes,
   getAgeAttributeCap,
@@ -940,7 +941,7 @@ export function createNewCareer(
   const profile: PlayerProfile = {
     name: customName,
     age: 16,
-    nationality: '🇮🇱 Israel',
+    nationality: DEFAULT_PLAYER_NATIONALITY,
     number: 9,
     skinTone: '#f1c29b',
     hairStyle: 'spiky',

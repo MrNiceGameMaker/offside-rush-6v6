@@ -29,6 +29,11 @@
   font: italic 1.45rem 'Russo One', system-ui, sans-serif;
 }
 
+.game-options-head-actions {
+  display: flex;
+  gap: 0.35rem;
+}
+
 .game-options fieldset {
   display: grid;
   gap: 0.55rem;
@@ -61,4 +66,60 @@
   background: #090d16;
   color: inherit;
   font: inherit;
+}
+
+.audio-volume-row {
+  display: grid;
+  grid-template-columns: minmax(6.6rem, 1fr) minmax(4rem, 1.4fr) 3.1rem;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: clamp(0.8rem, 2vw, 1rem);
+}
+
+.audio-volume-row input {
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+}
+
+.audio-volume-row output {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.audio-mute-toggles {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.8rem;
+  margin-top: 0.2rem;
+  font-size: 0.8rem;
+}
+
+.audio-mute-toggles label {
+  gap: 0.35rem;
+}
+
+.audio-mute-toggles input {
+  min-height: 22px;
+}
+
+.screen-options {
+  position: absolute;
+  top: max(9px, env(safe-area-inset-top));
+  right: max(9px, env(safe-area-inset-right));
+  z-index: 80;
+}
+
+.screen-options .match-button {
+  display: grid;
+  width: clamp(40px, 6cqh, 50px);
+  height: clamp(40px, 6cqh, 50px);
+  place-items: center;
+  padding: 0;
+  color: #fff9e6;
+  border: 2px solid #719cd5;
+  border-radius: 0.55rem;
+  background: #101c35;
+  box-shadow: 0 3px #070d20;
 }

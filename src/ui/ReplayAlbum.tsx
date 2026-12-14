@@ -8,7 +8,7 @@ import { applyReplaySample, replayLength } from '../engine/replayArchive';
 import { renderMatch } from '../render/renderer';
 import './careerFeatures.css';
 
-function ClipPlayer({ clip, lite }: { clip: CareerReplay; lite: boolean }) {
+function ClipPlayer({ clip, lite, optionsOpen }: { clip: CareerReplay; lite: boolean; optionsOpen: boolean }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const playhead = useRef(0);
   const [playing, setPlaying] = useState(true);
@@ -62,12 +62,12 @@ function ClipPlayer({ clip, lite }: { clip: CareerReplay; lite: boolean }) {
       if (playhead.current < duration) frame = requestAnimationFrame(advance);
       else setPlaying(false);
     };
-    if (playing) frame = requestAnimationFrame(advance);
+    if (playing && !optionsOpen) frame = requestAnimationFrame(advance);
     return () => {
       resize.disconnect();
       cancelAnimationFrame(frame);
     };
-  }, [clip, lite, match, playing, restartCount]);
+  }, [clip, lite, match, optionsOpen, playing, restartCount]);
 
   const restart = () => {
     playhead.current = 0;
@@ -88,10 +88,12 @@ function ClipPlayer({ clip, lite }: { clip: CareerReplay; lite: boolean }) {
   );
 }
 
-export default function ReplayAlbum({ clips, lite, onClose, onRemove }: {
+export default function ReplayAlbum({ clips, lite, optionsOpen, onClose, onOpenSettings, onRemove }: {
   clips: CareerReplay[];
   lite: boolean;
+  optionsOpen: boolean;
   onClose: () => void;
+  onOpenSettings: () => void;
   onRemove: (id: string) => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -108,7 +110,10 @@ export default function ReplayAlbum({ clips, lite, onClose, onRemove }: {
     <dialog ref={dialog} className="game-options replay-album" aria-labelledby="replay-album-title" onCancel={onClose}>
       <div className="game-options-head">
         <h2 id="replay-album-title">Replay Album</h2>
-        <button className="ghost-btn compact-btn" type="button" onClick={onClose}>Done</button>
+        <div className="game-options-head-actions">
+          <button className="ghost-btn compact-btn" type="button" onClick={onOpenSettings}>Options</button>
+          <button className="ghost-btn compact-btn" type="button" onClick={onClose}>Done</button>
+        </div>
       </div>
       {selected ? (
         <>
@@ -117,7 +122,7 @@ export default function ReplayAlbum({ clips, lite, onClose, onRemove }: {
             <strong>{REPLAY_LABELS[selected.kind]}{selected.winner ? ' · Match Winner' : ''}</strong>
             <span>{selected.homeClub?.short ?? 'HOME'} {selected.score[0]}–{selected.score[1]} {selected.awayClub?.short ?? 'AWAY'}</span>
           </div>
-          <ClipPlayer key={selected.id} clip={selected} lite={lite} />
+          <ClipPlayer key={selected.id} clip={selected} lite={lite} optionsOpen={optionsOpen} />
         </>
       ) : clips.length ? (
         <PagedList label="Replays" items={clips} count={roomy ? 6 : 2}>

@@ -75,8 +75,7 @@
 .hero-utility-row[data-button-count="4"] > button { grid-column: span 3; }
 .hero-utility-row[data-button-count="5"] > button:nth-child(4) { grid-column: 2 / span 2; }
 .title-hero-screen { --utility-button-height: 44px; }
-.title-hero-screen .hero-utility-row > button,
-.title-hero-screen .kickoff-rush-launch > button {
+.title-hero-screen .hero-utility-row > button {
   display: grid;
   place-items: center;
   height: var(--utility-button-height);
@@ -88,7 +87,6 @@
   line-height: 1.08;
   white-space: normal;
 }
-.title-hero-screen .kickoff-rush-launch > button { width: 100%; }
 .title-hero-screen .hero-update-status { margin: 0; }
 @container game (height < 300px) {
   .title-hero-screen .title-hero-content { gap: 4px; }

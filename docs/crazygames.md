@@ -2,11 +2,11 @@
 
 ## Build and upload
 
-Run `npm run build:crazygames`. Package the contents of `dist-crazygames`, with `index.html` at the ZIP root. The separate `npm run build` command builds the original browser-installable game.
+Run `npm run build:crazygames`. In the Developer Portal, choose **Select folder** and upload `dist-crazygames`, which contains `index.html` and its assets. An archive is useful for transferring the build between devices. The separate `npm run build` command builds the original browser-installable game.
 
 The portal build targets Basic Launch without an SDK. Keep it under 50 MB and 1,500 files. A build under 20 MB is eligible for the size criterion on the mobile homepage. The build script checks the file count, the Basic Launch size cap, relative entry-page URLs and the absence of active installation components. [Technical requirements](https://docs.crazygames.com/requirements/technical/)
 
-In the portal build, the main title action starts a match in one tap. CrazyGames supplies fullscreen and orientation. Choose landscape in the submission settings. The game provides keyboard controls and touch controls, an English interface, and separate music and effects controls. Career progress is saved in the browser, and save codes can be copied between devices. [Gameplay requirements](https://docs.crazygames.com/requirements/gameplay/)
+The opening artwork and progress bar appear for at least three seconds. New players then land in the character creator with England selected. The career opening starts after the player creates a profile. Returning players can continue their career from the title or resume an active match. CrazyGames supplies fullscreen and orientation. Choose landscape in the submission settings. The game provides keyboard and touch controls, an English interface, and independent volume sliders for music, stadium crowd and sound effects. Options are available from the character creator, menus and matches. Career progress is saved in the browser, and save codes can be copied between devices. [Gameplay requirements](https://docs.crazygames.com/requirements/gameplay/)
 
 Full Launch has additional SDK requirements, including gameplay lifecycle events and platform audio settings. Basic Launch runs without monetization. [Launch requirements](https://docs.crazygames.com/requirements/intro/) · [Advertising requirements](https://docs.crazygames.com/requirements/ads/)
 
@@ -14,7 +14,7 @@ Full Launch has additional SDK requirements, including gameplay lifecycle events
 
 **Title** Goal Giant
 
-**Description** Play fast 6v6 indoor football. Turn rebounds off the boards into goals, time spectacular bicycle kicks, or take on a 45-second Kickoff Rush. In Career, start as a 16-year-old rookie and rise through four divisions. Meet your rival, upgrade your skills and revisit your best goals in the Replay Album.
+**Description** Play fast 6v6 indoor football. Turn rebounds off the boards into goals and time spectacular bicycle kicks. Create your player, start as a 16-year-old rookie and rise through four divisions. Meet your rival, upgrade your skills and revisit your best goals in the Replay Album.
 
 **Controls** Move with WASD or the arrow keys. Tap Space to pass or take a quick shot, and hold Space to charge a shot. Press P to pause. On mobile, drag the joystick to move and tap or hold the action side of the screen. Joystick side, sensitivity and sound are adjustable in Options.
 

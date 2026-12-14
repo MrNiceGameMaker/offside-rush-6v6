@@ -1,3 +1,5 @@
+export const DEFAULT_PLAYER_NATIONALITY = '🏴󠁧󠁢󠁥󠁮󠁧󠁿 England';
+
 /** Complete alphabetical list of countries & FIFA football nations for the Character Creator dropdown */
 export const WORLD_COUNTRIES: string[] = [
   '🇦🇫 Afghanistan',
@@ -53,7 +55,7 @@ export const WORLD_COUNTRIES: string[] = [
   '🇪🇨 Ecuador',
   '🇪🇬 Egypt',
   '🇸🇻 El Salvador',
-  '🏴󠁧󠁢󠁥󠁮󠁧󠁿 England',
+  DEFAULT_PLAYER_NATIONALITY,
   '🇬🇶 Equatorial Guinea',
   '🇪🇷 Eritrea',
   '🇪🇪 Estonia',
