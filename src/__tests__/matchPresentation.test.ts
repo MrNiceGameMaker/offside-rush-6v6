@@ -1,3 +1,4 @@
+import { internationalArenaTheme } from '../engine/arenaTheme';
 import { WORLD_CUP_TROPHY_HEIGHT, WORLD_CUP_TROPHY_SPOT } from '../render/worldCupDecor';
 import { startDreamGuide } from '../engine/academy';
 import { createFarewellAttributes } from '../engine/attributes';
@@ -8,6 +9,14 @@ import { chargedTiming, executeChargedShot, getUserPlayer, updateControls } from
 import { createMatchState } from '../engine/matchEngine';
 import { computeShotWindow } from '../engine/targeting';
 import { createProjection, project } from '../render/projection';
+
+describe('Competition arenas', () => {
+  it('gives each event in the international cycle its own venue', () => {
+    const cycle = ['continental-cup', 'nations-league', 'super-cup', 'world-cup-final'];
+    expect([1, 2, 3, 4].map(season => internationalArenaTheme(season))).toEqual(cycle);
+    expect([5, 6, 7, 8].map(season => internationalArenaTheme(season))).toEqual(cycle);
+  });
+});
 
 describe('Match framing', () => {
   it.each([
@@ -50,7 +59,9 @@ describe('Match framing', () => {
       const trophy = project(camera, WORLD_CUP_TROPHY_SPOT.x, WORLD_CUP_TROPHY_SPOT.y);
       const ball = project(camera, state.ball.pos.x, state.ball.pos.y, state.ball.z);
       expect(trophy.y - WORLD_CUP_TROPHY_HEIGHT * camera.ppm).toBeGreaterThan(18);
-      expect(trophy.x).toBeGreaterThan(width * 0.5);
+      const halfwayLine = project(camera, 0, 0);
+      expect(trophy.x).toBeCloseTo(halfwayLine.x);
+      expect(trophy.x).toBeGreaterThan(camera.ppm * 3);
       expect(trophy.x).toBeLessThan(width - camera.ppm * 3);
       expect(ball.y).toBeGreaterThan(trophy.y);
       expect(ball.y).toBeLessThan(height - 10);

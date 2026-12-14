@@ -1,3 +1,4 @@
+import type { ArenaTheme } from './arenaTheme';
 import type { ReplayRecording } from './replayArchive';
 
 export type TeamSide = 'home' | 'away';
@@ -416,7 +417,7 @@ export interface MatchClubVisual {
   leagueId?: 'div4' | 'div3' | 'div2' | 'div1';
   venueName?: string;
   venueSeed?: number;
-  arenaTheme?: 'world-cup-final';
+  arenaTheme?: ArenaTheme;
 }
 
 export interface MatchUserProfileOverride {

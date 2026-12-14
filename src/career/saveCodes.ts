@@ -1,3 +1,4 @@
+import { ARENA_THEMES } from '../engine/arenaTheme';
 import { USER_ATTRIBUTE_KEYS } from '../engine/attributes';
 import { MAX_REPLAY_FRAMES, REPLAY_FRAME_SIZE, REPLAY_PLAYERS } from '../engine/replayArchive';
 import { CAREER_SAVE_VERSION, migrateCareerSave } from './careerEngine';
@@ -109,7 +110,7 @@ const lastMatchReward = shape({
 const replayClub = shape({
   name: text, short: text, primary: text, stripe: text, shorts: text, socks: text, gkColor: text,
   leagueId: optional(leagueId), venueName: optional(text), venueSeed: optional(count),
-  arenaTheme: optional(oneOf(['world-cup-final'])),
+  arenaTheme: optional(oneOf(ARENA_THEMES)),
 });
 const replayPlayer = shape({
   name: text, number: count, skinTone: text, hairStyle: oneOf(['spiky', 'swept', 'band', 'buzz', 'floppy']),

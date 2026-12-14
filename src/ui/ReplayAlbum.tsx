@@ -1,3 +1,4 @@
+import { internationalArenaTheme } from '../engine/arenaTheme';
 import { PagedList, useRoomyLayout } from './PanelLayout';
 import { useEffect, useRef, useState } from 'react';
 import { REPLAY_ALBUM_LIMIT, REPLAY_LABELS, type CareerReplay } from '../career/replayAlbum';
@@ -13,7 +14,14 @@ function ClipPlayer({ clip, lite }: { clip: CareerReplay; lite: boolean }) {
   const [playing, setPlaying] = useState(true);
   const [restartCount, setRestartCount] = useState(0);
   const [match] = useState(() => {
-    const state = createMatchState('full', { homeClub: clip.homeClub, awayClub: clip.awayClub });
+    const homeClub = clip.homeClub && { ...clip.homeClub };
+    if (homeClub && !homeClub.arenaTheme) {
+      // Old clips have a competition, but no stored theme. International cups are played after the previous season.
+      if (clip.competition === 'cup') homeClub.arenaTheme = 'arena-cup';
+      if (clip.competition === 'champions') homeClub.arenaTheme = 'champions-league';
+      if (clip.competition === 'international') homeClub.arenaTheme = internationalArenaTheme(clip.season - 1);
+    }
+    const state = createMatchState('full', { homeClub, awayClub: clip.awayClub });
     state.players.forEach((player, index) => Object.assign(player, clip.players[index]));
     return state;
   });

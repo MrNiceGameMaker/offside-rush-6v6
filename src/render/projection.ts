@@ -26,7 +26,9 @@ export function createProjection(
   replay = false,
 ): Projection {
   const compact = width < 960 || height < 520;
-  const worldFinal = state.config.homeClub?.arenaTheme === 'world-cup-final';
+  const venue = state.config.homeClub;
+  const worldFinal = venue?.arenaTheme === 'world-cup-final';
+  const themedVenue = Boolean(venue?.arenaTheme || venue?.leagueId);
   const user = state.players.find((player) => player.isUser);
   const trackUser =
     !replay &&
@@ -40,9 +42,9 @@ export function createProjection(
   const scale = replay
     ? Math.min(width / 32, height / 20)
     : worldFinal
-      ? Math.min(width / (compact ? 53 : 66), height / 36)
+      ? Math.min(width / (compact ? 53 : 66), height / 37)
       : compact
-        ? Math.min(width / 45, height / 23)
+        ? Math.min(width / 45, height / (themedVenue ? 29 : 23))
         : Math.min(width / 60, height / 33);
 
   // Reserve room for the score strip, the player marker and a high cross. Widen
@@ -56,8 +58,15 @@ export function createProjection(
   const shortWorldFinal = compact && worldFinal && !replay;
   const cy = height * (shortWorldFinal ? 0.625 : compact ? 0.56 : 0.59);
   const followX = replay ? ball.pos.x * 0.6 + state.camera.x * 0.4 : state.camera.x;
-  const followY = replay ? ball.pos.y * 0.67 + state.camera.y * 0.33
-    : worldFinal ? state.camera.y * 0.68 - (compact ? 5 : 3.2) : state.camera.y;
+  let followY = state.camera.y;
+  if (replay) {
+    followY = ball.pos.y * 0.67 + followY * 0.33;
+  } else if (worldFinal) {
+    const standHeadroom = width < 700 ? 8.2 : compact ? 6.5 : 3.2;
+    followY = followY * 0.68 - standHeadroom;
+  } else if (compact && themedVenue) {
+    followY -= 1.5;
+  }
   const camY = clamp(
     followY,
     bottom - (height - cy) / (maxScale * Y_SQUASH),

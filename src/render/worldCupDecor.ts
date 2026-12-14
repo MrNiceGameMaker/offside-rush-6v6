@@ -1,7 +1,7 @@
 import { HALF_WIDTH } from '../engine/constants';
 import { drawQuad, project, type Projection } from './projection';
 
-export const WORLD_CUP_TROPHY_SPOT = { x: 28, y: -HALF_WIDTH - 3.1 };
+export const WORLD_CUP_TROPHY_SPOT = { x: 0, y: -HALF_WIDTH - 2.9 };
 export const WORLD_CUP_TROPHY_HEIGHT = 5.8;
 
 let trophy: HTMLImageElement | undefined;

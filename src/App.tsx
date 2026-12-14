@@ -1,3 +1,4 @@
+import { internationalArenaTheme } from './engine/arenaTheme';
 import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { LandscapeGate } from './ui/LandscapeGate';
 import {
@@ -186,6 +187,18 @@ function loadActiveMatch(career: CareerState | null): SavedActiveMatch | null {
       parsed.context = 'farewell_finale';
       if (state.config.homeClub) state.config.homeClub.arenaTheme = 'world-cup-final';
     }
+    const venue = state.config.homeClub;
+    if (venue && !venue.arenaTheme) {
+      if (parsed.context === 'career_league' && career) {
+        venue.arenaTheme = career.leagueId;
+      }
+      if (parsed.context === 'career_cup') venue.arenaTheme = 'arena-cup';
+      if (parsed.context === 'career_cl') venue.arenaTheme = 'champions-league';
+      const intl = career?.internationalTournament;
+      if (parsed.context === 'career_intl' && intl) {
+        venue.arenaTheme = internationalArenaTheme(intl.season, intl.isWorldCup);
+      }
+    }
     if (parsed.context === 'career_league' && state.config.guaranteedFirstShotGoal === true &&
         state.assistedGoalHalf === undefined) {
       // Older active matches only stored the original match-wide allowance.
@@ -211,13 +224,13 @@ function clearActiveMatch(): void {
   }
 }
 
-function buildVenueName(club: ClubInfo): string {
+function buildVenueName(club: ClubInfo, league = club.leagueId): string {
   const suffix =
-    club.leagueId === 'div1'
+    league === 'div1'
       ? 'Mega-Dome'
-      : club.leagueId === 'div2'
+      : league === 'div2'
         ? 'City Arena'
-        : club.leagueId === 'div3'
+        : league === 'div3'
           ? 'Indoor Hall'
           : 'Community Cage';
   return `${club.name} ${suffix}`;
@@ -235,6 +248,7 @@ function toClubVisual(
     style: club.style,
     leagueId: host.leagueId,
     venueName: buildVenueName(host),
+    arenaTheme: host.leagueId,
     venueSeed: host.rosterSeed,
     ...(kitOverride ?? club.kit),
   };
@@ -319,11 +333,15 @@ function buildCareerMatchConfig(
 
   const homeVisual = toClubVisual(club, undefined, venueClub);
   const awayVisual = toClubVisual(opp, resolvedAwayKit, venueClub);
-  if (clOpponentId) {
-    homeVisual.venueName = 'Champions League Mega-Dome';
-    awayVisual.venueName = 'Champions League Mega-Dome';
-    homeVisual.leagueId = 'div1';
-    awayVisual.leagueId = 'div1';
+  // Clubs keep their identities when promoted. The fixture's current division sets the arena.
+  const arenaTheme = clOpponentId ? 'champions-league' : cupOpponentId ? 'arena-cup' : career.leagueId;
+  const venueName = clOpponentId ? 'Champions League Mega-Dome'
+    : cupOpponentId ? 'Arena Cup Stadium' : buildVenueName(venueClub, career.leagueId);
+  for (const visual of [homeVisual, awayVisual]) {
+    visual.venueName = venueName;
+    visual.arenaTheme = arenaTheme;
+    if (clOpponentId) visual.leagueId = 'div1';
+    if (!specialOppId) visual.leagueId = career.leagueId;
   }
   const awayRoster = getClubRosterAttributes(opp.id);
 
@@ -355,6 +373,7 @@ function buildInternationalMatchConfig(career: CareerState): Partial<MatchConfig
   const homeClubInfo = nationalTeamToClubInfo(userNat);
   const oppClubInfo = getClub(intl.opponent!.id);
   const resolvedAwayKit = resolveContrastingAwayKit(homeClubInfo.kit, oppClubInfo.kit);
+  const arenaTheme = internationalArenaTheme(intl.season, intl.isWorldCup);
   const venueLabel = intl.isWorldCup
     ? 'World Cup Mega-Dome'
     : `${intl.title} Mega-Dome`;
@@ -363,12 +382,14 @@ function buildInternationalMatchConfig(career: CareerState): Partial<MatchConfig
     ...toClubVisual(homeClubInfo, undefined, homeClubInfo),
     leagueId: 'div1',
     venueName: venueLabel,
+    arenaTheme,
     venueSeed: 700 + intl.season,
   };
   const awayVisual: MatchClubVisual = {
     ...toClubVisual(oppClubInfo, resolvedAwayKit, homeClubInfo),
     leagueId: 'div1',
     venueName: venueLabel,
+    arenaTheme,
     venueSeed: 700 + intl.season,
   };
   const awayRoster = getClubRosterAttributes(oppClubInfo.id);
