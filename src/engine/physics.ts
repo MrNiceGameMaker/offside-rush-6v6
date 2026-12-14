@@ -20,7 +20,7 @@ import {
   TACKLE_SPEED,
   WALL_RESTITUTION,
 } from './constants';
-import { add, clamp, dist, dot, length, normalize, scale, sub } from './math';
+import { add, clamp, dist, dot, length, normalize, rotate, scale, sub } from './math';
 import { Ball, MatchState, Player, TeamSide, Vec2 } from './types';
 
 export function movePlayerTowardVelocity(
@@ -28,6 +28,7 @@ export function movePlayerTowardVelocity(
   desiredVel: Vec2,
   dt: number,
   hasBall: boolean,
+  inputFacing?: Vec2,
 ): void {
   // Full speed even in the red zone (>0%); ONLY when stamina hits 0% does speed drop by HALF (0.50x)!
   const fatigueScale = player.stamina <= 0.01 ? 0.5 : 1.0;
@@ -87,8 +88,10 @@ export function movePlayerTowardVelocity(
       player.stamina = Math.min(100, player.stamina + lightRec);
     }
   }
-  if (actualSpeed > 0.45) {
-    player.stridePhase += actualSpeed * dt * 2.15;
+  if (actualSpeed > 0.45) player.stridePhase += actualSpeed * dt * 2.15;
+  if (inputFacing) {
+    player.facing = turnTowardInput(player.facing, inputFacing, dt);
+  } else if (actualSpeed > 0.45) {
     const dir = normalize(player.vel);
     const turnRate = player.isUser ? 19 : 15;
     player.facing = normalize({
@@ -96,6 +99,18 @@ export function movePlayerTowardVelocity(
       y: player.facing.y + (dir.y - player.facing.y) * Math.min(1, dt * turnRate),
     });
   }
+}
+
+function turnTowardInput(facing: Vec2, inputFacing: Vec2, dt: number): Vec2 {
+  const alignment = dot(facing, inputFacing);
+  const cross = facing.x * inputFacing.y - facing.y * inputFacing.x;
+  // A half-turn has two equal paths. For a horizontal reversal, turn through
+  // the front view in both directions.
+  const angle = alignment < 0 && Math.abs(cross) < 1e-6
+    ? (facing.x < 0 ? -Math.PI : Math.PI)
+    : Math.atan2(cross, alignment);
+  const maxTurn = 8 * Math.PI * dt;
+  return Math.abs(angle) <= maxTurn ? inputFacing : rotate(facing, Math.sign(angle) * maxTurn);
 }
 
 /**
@@ -173,7 +188,11 @@ export function updateUserMovement(
     const dir = normalize(moveInput);
     const walkCap = holdWalk && !hasBall ? 0.56 : 1.0;
     const desired = scale(dir, user.maxSpeed * clampedMag * walkCap);
-    movePlayerTowardVelocity(user, desired, dt, hasBall);
+    // Plant the foot on a cut and carry through any sideways momentum.
+    // Facing follows the input from this tick, even while speed builds again.
+    const opposingSpeed = dot(user.vel, dir);
+    if (opposingSpeed < 0) user.vel = sub(user.vel, scale(dir, opposingSpeed));
+    movePlayerTowardVelocity(user, desired, dt, hasBall, dir);
   } else {
     movePlayerTowardVelocity(user, { x: 0, y: 0 }, dt, hasBall);
   }

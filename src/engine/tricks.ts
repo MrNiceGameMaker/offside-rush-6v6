@@ -448,7 +448,11 @@ export function updateUserTricks(
   if (hasBall && n >= 2) {
     const prev = hist[n - 2];
     const curr = hist[n - 1];
-    if (curr.timeMs - prev.timeMs <= 340 && dot(prev.dir, curr.dir) < -0.62) {
+    // The first input must pull back relative to the player's heading at that
+    // moment. A quick forward run followed by a U-turn is ordinary movement.
+    if (curr.timeMs - prev.timeMs <= 340 &&
+        dot(prev.dir, prev.facing ?? user.facing) < -0.62 &&
+        dot(prev.dir, curr.dir) < -0.62) {
       startTrick(state, user, 'feint', curr.dir, 0.42, 2.5, 'FEINT!', '#38bdf8');
       return;
     }

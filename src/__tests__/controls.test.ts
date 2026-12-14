@@ -965,6 +965,43 @@ describe('Section 7 — 180ms Single-Button Control System', () => {
     expect(state.phase).toBe('fulltime');
   });
 
+  it.each([-1, 1])('turns through the front view as soon as a sprint reverses from x=%i', (direction) => {
+    const state = createMatchState('full');
+    const user = getUserPlayer(state);
+    user.pos = { x: 0, y: 6 };
+    user.facing = { x: direction, y: 0 };
+    state.ball.ownerId = user.id;
+    const run = { move: { x: direction, y: 0 }, actionDown: false };
+    for (let i = 0; i < 14; i++) stepMatch(state, run, FIXED_DT);
+    const positionBeforeTurn = user.pos.x;
+    const input = { move: { x: -direction, y: 0 }, actionDown: false };
+
+    stepMatch(state, input, FIXED_DT);
+    expect(user.trick.active).toBe('none');
+    expect((user.pos.x - positionBeforeTurn) * direction).toBeLessThan(0);
+    expect(user.facing.y).toBeGreaterThan(0.25);
+    for (let i = 0; i < 3; i++) stepMatch(state, input, FIXED_DT);
+    expect(user.facing.y).toBeGreaterThan(0.8); // Front-view sprite.
+    for (let i = 0; i < 4; i++) stepMatch(state, input, FIXED_DT);
+    expect(user.facing).toEqual(input.move);
+    expect(state.ball.ownerId).toBe(user.id);
+  });
+
+  it('turns through the back view when an analog stick cuts diagonally upfield', () => {
+    const state = createMatchState('full');
+    const user = getUserPlayer(state);
+    user.pos = { x: 0, y: 6 };
+    user.vel = { x: user.maxSpeed, y: 0 };
+    user.facing = { x: 1, y: 0 };
+    const input = { move: { x: -0.35, y: -0.35 }, actionDown: false };
+
+    stepMatch(state, input, FIXED_DT);
+    expect(user.facing.y).toBeLessThan(-0.25);
+    expect(user.vel.x + user.vel.y).toBeLessThan(0);
+    for (let i = 0; i < 5; i++) stepMatch(state, input, FIXED_DT);
+    expect(user.facing).toEqual(normalize(input.move));
+  });
+
   it('walks slowly and conserves/recharges stamina when holding Space while moving off the ball', () => {
     const state = createMatchState('full');
     const user = getUserPlayer(state);
