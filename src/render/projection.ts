@@ -26,6 +26,7 @@ export function createProjection(
   replay = false,
 ): Projection {
   const compact = width < 960 || height < 520;
+  const worldFinal = state.config.homeClub?.arenaTheme === 'world-cup-final';
   const user = state.players.find((player) => player.isUser);
   const trackUser =
     !replay &&
@@ -38,9 +39,11 @@ export function createProjection(
   const zoom = state.camera.zoom * (1 + clamp(state.speedLinesTimer * 0.04, 0, 0.03));
   const scale = replay
     ? Math.min(width / 32, height / 20)
-    : compact
-      ? Math.min(width / 45, height / 23)
-      : Math.min(width / 60, height / 33);
+    : worldFinal
+      ? Math.min(width / (compact ? 53 : 66), height / 36)
+      : compact
+        ? Math.min(width / 45, height / 23)
+        : Math.min(width / 60, height / 33);
 
   // Reserve room for the score strip, the player marker and a high cross. Widen
   // the shot if play stretches away from the striker, especially on phones.
@@ -49,9 +52,12 @@ export function createProjection(
   const bottom = Math.max(focus.y + 3.75, ball.pos.y + 1.1);
   const hud = Math.min(height * 0.21, compact ? 64 : 94);
   const maxScale = Math.min(scale * zoom, (height - hud) / ((bottom - top + 1) * Y_SQUASH));
-  const cy = height * (compact ? 0.56 : 0.59);
+  // Leave headroom for the far-side trophy and neon boards on short screens.
+  const shortWorldFinal = compact && worldFinal && !replay;
+  const cy = height * (shortWorldFinal ? 0.625 : compact ? 0.56 : 0.59);
   const followX = replay ? ball.pos.x * 0.6 + state.camera.x * 0.4 : state.camera.x;
-  const followY = replay ? ball.pos.y * 0.67 + state.camera.y * 0.33 : state.camera.y;
+  const followY = replay ? ball.pos.y * 0.67 + state.camera.y * 0.33
+    : worldFinal ? state.camera.y * 0.68 - (compact ? 5 : 3.2) : state.camera.y;
   const camY = clamp(
     followY,
     bottom - (height - cy) / (maxScale * Y_SQUASH),

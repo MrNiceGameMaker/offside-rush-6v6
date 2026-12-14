@@ -184,6 +184,7 @@ function loadActiveMatch(career: CareerState | null): SavedActiveMatch | null {
     // The opening dream is the only saved trial outside the Academy.
     if (state.config.mode === 'trial' && parsed.context !== 'academy') {
       parsed.context = 'farewell_finale';
+      if (state.config.homeClub) state.config.homeClub.arenaTheme = 'world-cup-final';
     }
     if (parsed.context === 'career_league' && state.config.guaranteedFirstShotGoal === true &&
         state.assistedGoalHalf === undefined) {
@@ -244,6 +245,7 @@ function buildFarewellDreamMatchConfig(profile: PlayerProfile): Partial<MatchCon
     name: 'Legends XI',
     short: 'LGD',
     leagueId: 'div1',
+    arenaTheme: 'world-cup-final',
     venueName: 'World Cup Mega-Dome',
     venueSeed: 77,
     primary: '#facc15',

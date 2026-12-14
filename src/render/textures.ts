@@ -2,6 +2,7 @@ import type { Projection } from './projection';
 import { project, Y_SQUASH } from './projection';
 
 let turf: CanvasPattern | null = null;
+let matteTurf: CanvasPattern | null = null;
 let supporters: HTMLImageElement | undefined;
 
 export function getGrandstand(): HTMLImageElement | undefined {
@@ -15,7 +16,7 @@ export function getGrandstand(): HTMLImageElement | undefined {
 
 // Bake a repeatable turf grain once. Avoid thousands of moving blades or a
 // screen-space noise filter that slides over the pitch as the camera pans.
-function createGrass(ctx: CanvasRenderingContext2D): CanvasPattern | null {
+function createGrass(ctx: CanvasRenderingContext2D, matte: boolean): CanvasPattern | null {
   const tile = document.createElement('canvas');
   const size = 384;
   tile.width = tile.height = size;
@@ -28,19 +29,22 @@ function createGrass(ctx: CanvasRenderingContext2D): CanvasPattern | null {
   }
 
   const grain = g.createImageData(size, size);
+  const lightGrain = matte ? [132, 132, 156] : [203, 255, 160];
+  const darkGrain = matte ? [0, 0, 0] : [0, 40, 72];
   for (let i = 0; i < grain.data.length; i += 4) {
-    const light = rand() > 0.5;
-    grain.data[i] = light ? 203 : 0;
-    grain.data[i + 1] = light ? 255 : 40;
-    grain.data[i + 2] = light ? 160 : 72;
+    const color = rand() > 0.5 ? lightGrain : darkGrain;
+    grain.data[i] = color[0];
+    grain.data[i + 1] = color[1];
+    grain.data[i + 2] = color[2];
     grain.data[i + 3] = Math.floor(rand() * 25);
   }
   g.putImageData(grain, 0, 0);
+  const blades = matte ? ['#00000028', '#a4b3d21c'] : ['#0038461b', '#eeffa81e'];
   for (let i = 0; i < 9000; i++) {
     const x = rand() * size;
     const y = rand() * size;
     const len = 1 + rand() * 4;
-    g.fillStyle = rand() > 0.5 ? '#0038461b' : '#eeffa81e';
+    g.fillStyle = blades[rand() > 0.5 ? 0 : 1];
     g.beginPath();
     g.moveTo(x, y);
     g.lineTo(x + len * 0.4, y - len);
@@ -50,13 +54,13 @@ function createGrass(ctx: CanvasRenderingContext2D): CanvasPattern | null {
   return ctx.createPattern(tile, 'repeat');
 }
 
-export function paintGrass(ctx: CanvasRenderingContext2D, p: Projection): void {
+export function paintGrass(ctx: CanvasRenderingContext2D, p: Projection, matte = false): void {
   if (typeof document === 'undefined') return;
-  turf ??= createGrass(ctx);
-  if (!turf) return;
+  const pattern = matte ? (matteTurf ??= createGrass(ctx, true)) : (turf ??= createGrass(ctx, false));
+  if (!pattern) return;
   const origin = project(p, 0, 0);
   const scale = p.ppm / 23;
-  turf.setTransform(new DOMMatrix().translate(origin.x, origin.y).scale(scale, scale * Y_SQUASH));
-  ctx.fillStyle = turf;
+  pattern.setTransform(new DOMMatrix().translate(origin.x, origin.y).scale(scale, scale * Y_SQUASH));
+  ctx.fillStyle = pattern;
   ctx.fillRect(0, 0, p.width, p.height);
 }

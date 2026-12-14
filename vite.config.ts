@@ -11,6 +11,7 @@ const startupAssets = [
   'apple-touch-icon.png',
   'assets/goal-giant-celebration.webp',
   'assets/goal-giant-celebration-mobile.webp',
+  'assets/world-cup-trophy.webp',
   'fonts/game.css',
   'fonts/chakra-petch-600-latin.woff2',
   'fonts/chakra-petch-700-latin.woff2',

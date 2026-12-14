@@ -15,6 +15,7 @@ import {
 import type { MatchState, Vec2 } from '../engine/types';
 import { drawQuad, INK, project, Projection, Y_SQUASH } from './projection';
 import { getGrandstand, paintGrass } from './textures';
+import { drawWorldCupTrophy } from './worldCupDecor';
 
 /** Builds world-space points along the MISL curved hockey-rink perimeter */
 function buildRinkWorldPerimeter(radiusOffset = 0, arcSteps = 8): Vec2[] {
@@ -77,10 +78,12 @@ function venueFor(state: MatchState, crowdSize?: number) {
             ? 1
             : 0;
   const seed = Math.abs(home?.venueSeed ?? 0);
+  const worldFinal = home?.arenaTheme === 'world-cup-final';
   return {
     tier,
-    pattern: seed % 3,
-    grass: ['#119159', '#109c66', '#189a51', '#088966'][seed % 4],
+    worldFinal,
+    pattern: worldFinal ? 0 : seed % 3,
+    grass: worldFinal ? '#171922' : ['#119159', '#109c66', '#189a51', '#088966'][seed % 4],
     home: home?.primary ?? HOME_CLUB.primary,
     away: away?.primary ?? getOpponentTierProfile(opponentTier).primary,
     club: (home?.short ?? HOME_CLUB.short).toUpperCase(),
@@ -94,6 +97,12 @@ const apron = buildRinkWorldPerimeter(3.35, 16);
 const rail = buildRinkWorldPerimeter(3.7, 16);
 const ambient = buildRinkWorldPerimeter(4.3, 16);
 const TWO_PI = Math.PI * 2;
+
+const worldFinalNeon = {
+  cyan: '#4cfaff',
+  violet: '#d077ff',
+  ice: '#e7faff',
+};
 
 function flag(
   ctx: CanvasRenderingContext2D,
@@ -144,7 +153,7 @@ function drawStands(ctx: CanvasRenderingContext2D, p: Projection, state: MatchSt
   const time = state.simTimeMs * 0.003;
   const far = project(p, 0, -HALF_WIDTH);
   const goal = state.phase === 'goal_scored';
-  ctx.fillStyle = '#0a1532';
+  ctx.fillStyle = venue.worldFinal ? '#080913' : '#0a1532';
   ctx.fillRect(0, 0, width, height);
   ctx.save();
   traceProjectedPolygon(ctx, p, apron);
@@ -181,8 +190,8 @@ function drawStands(ctx: CanvasRenderingContext2D, p: Projection, state: MatchSt
   }
 
   const shadow = ctx.createLinearGradient(0, edge - u * (5 + venue.tier * 1.8), 0, edge);
-  shadow.addColorStop(0, '#06132fe8');
-  shadow.addColorStop(0.7, '#12245340');
+  shadow.addColorStop(0, venue.worldFinal ? '#130825f4' : '#06132fe8');
+  shadow.addColorStop(0.7, venue.worldFinal ? '#32216043' : '#12245340');
   shadow.addColorStop(1, '#0a133473');
   ctx.fillStyle = shadow;
   ctx.fillRect(0, 0, width, height);
@@ -247,8 +256,25 @@ function drawStands(ctx: CanvasRenderingContext2D, p: Projection, state: MatchSt
     ctx.stroke();
   }
   traceProjectedPolygon(ctx, p, apron);
-  ctx.fillStyle = '#111e3c';
+  ctx.fillStyle = venue.worldFinal ? '#0c1120' : '#111e3c';
   ctx.fill();
+  if (venue.worldFinal) {
+    const light = ctx.createLinearGradient(0, 0, p.width, 0);
+    light.addColorStop(0, worldFinalNeon.cyan);
+    light.addColorStop(0.49, '#488bff');
+    light.addColorStop(1, worldFinalNeon.violet);
+    ctx.save();
+    traceProjectedPolygon(ctx, p, apron);
+    ctx.strokeStyle = light;
+    ctx.globalAlpha = 0.25;
+    ctx.lineWidth = 0.68 * u;
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+    ctx.lineWidth = 0.12 * u;
+    ctx.stroke();
+    ctx.restore();
+    return;
+  }
   for (const dir of [-1, 1]) {
     const color = dir === getTeamAttackDir('home', state.half) ? venue.away : venue.home;
     for (const side of [-1, 1]) {
@@ -275,18 +301,18 @@ function drawStands(ctx: CanvasRenderingContext2D, p: Projection, state: MatchSt
 }
 
 // A winged lightning bolt stencilled into the grass under the centre spot.
-function midfield(ctx: CanvasRenderingContext2D, p: Projection) {
+function midfield(ctx: CanvasRenderingContext2D, p: Projection, worldFinal: boolean) {
   const c = project(p, 0, 0);
   const u = p.ppm;
   ctx.save();
   ctx.translate(c.x, c.y);
   ctx.scale(u * c.scale, u * Y_SQUASH);
-  ctx.fillStyle = '#04473d2e';
+  ctx.fillStyle = worldFinal ? '#382d6740' : '#04473d2e';
   ctx.beginPath();
   ctx.arc(0, 0, 6.18, 0, TWO_PI);
   ctx.fill();
   ctx.fillStyle = '#ecffbd33';
-  ctx.strokeStyle = '#efffcc44';
+  ctx.strokeStyle = worldFinal ? '#a2e6ff66' : '#efffcc44';
   ctx.lineWidth = 0.09;
   ctx.beginPath();
   ctx.arc(0, 0, 5.65, 0, TWO_PI);
@@ -302,12 +328,12 @@ function midfield(ctx: CanvasRenderingContext2D, p: Projection) {
       { x: -0.72, y: 0.85 },
       { x: -3.15, y: 0.85 },
     ],
-    '#f1ffb33d',
+    worldFinal ? '#f9d89342' : '#f1ffb33d',
   );
   for (const dir of [-1, 1]) {
     ctx.save();
     ctx.scale(dir, 1);
-    ctx.fillStyle = '#eaffc42a';
+    ctx.fillStyle = worldFinal ? '#5bcfff24' : '#eaffc42a';
     for (let i = 0; i < 3; i++) {
       const x = 6.92 - i * 0.14;
       const y = -1.4 + i * 1.46;
@@ -325,7 +351,7 @@ function midfield(ctx: CanvasRenderingContext2D, p: Projection) {
 
 function paintPitch(ctx: CanvasRenderingContext2D, p: Projection, venue: Venue) {
   const { ppm: u } = p;
-  const { grass, pattern } = venue;
+  const { grass, pattern, worldFinal } = venue;
   const far = project(p, 0, -HALF_WIDTH);
   const near = project(p, 0, HALF_WIDTH);
   ctx.save();
@@ -340,7 +366,7 @@ function paintPitch(ctx: CanvasRenderingContext2D, p: Projection, venue: Venue) 
       drawQuad(
         ctx,
         [project(p, i, -22), project(p, i + 6, -22), project(p, i + 6, 22), project(p, i, 22)],
-        '#b5ff8631',
+        worldFinal ? '#afc5ff12' : '#b5ff8631',
       );
     }
     drawQuad(
@@ -357,11 +383,11 @@ function paintPitch(ctx: CanvasRenderingContext2D, p: Projection, venue: Venue) 
     );
   }
   const wash = ctx.createLinearGradient(0, far.y, 0, near.y);
-  wash.addColorStop(0, '#002f53a6');
-  wash.addColorStop(0.14, '#00645730');
-  wash.addColorStop(0.48, '#c6ff652e');
-  wash.addColorStop(0.76, '#37c06907');
-  wash.addColorStop(1, '#00355399');
+  wash.addColorStop(0, worldFinal ? '#2a234f63' : '#002f53a6');
+  wash.addColorStop(0.14, worldFinal ? '#28354838' : '#00645730');
+  wash.addColorStop(0.48, worldFinal ? '#9b9fae0a' : '#c6ff652e');
+  wash.addColorStop(0.76, worldFinal ? '#48344f21' : '#37c06907');
+  wash.addColorStop(1, worldFinal ? '#1932536b' : '#00355399');
   ctx.fillStyle = wash;
   ctx.fillRect(0, 0, p.width, p.height);
   // Wide shafts from the roof lights. Vary the width and brightness by venue.
@@ -372,18 +398,18 @@ function paintPitch(ctx: CanvasRenderingContext2D, p: Projection, venue: Venue) 
   for (const x of [-29, -8, 18, 42]) {
     const beam = ctx.createLinearGradient(x, 0, x + 14, 0);
     beam.addColorStop(0, '#faff9a00');
-    beam.addColorStop(0.4, '#fcff9f2f');
-    beam.addColorStop(0.9, '#ddffd610');
+    beam.addColorStop(0.4, worldFinal ? '#a9bfff13' : '#fcff9f2f');
+    beam.addColorStop(0.9, worldFinal ? '#ccafff0c' : '#ddffd610');
     beam.addColorStop(1, '#ffffff00');
     ctx.fillStyle = beam;
     ctx.fillRect(x, 0, 14, 30);
-    ctx.fillStyle = '#e1ffcc0e';
+    ctx.fillStyle = worldFinal ? '#dbe6ff08' : '#e1ffcc0e';
     ctx.fillRect(x + 1.3, 0, 4.5, 30);
     ctx.fillRect(x + 6.1, 0, 0.38, 30);
   }
   ctx.restore();
-  paintGrass(ctx, p);
-  midfield(ctx, p);
+  paintGrass(ctx, p, worldFinal);
+  midfield(ctx, p, worldFinal);
 
   // Inset shadow along all the boards, with a heavier edge on the far side.
   traceProjectedPolygon(ctx, p, rim);
@@ -396,10 +422,10 @@ function paintPitch(ctx: CanvasRenderingContext2D, p: Projection, venue: Venue) 
   ctx.fillStyle = '#041c3b32';
   ctx.fillRect(0, far.y, p.width, u * 1.35);
 
-  const white = 'rgba(244,255,246,.92)';
+  const white = worldFinal ? worldFinalNeon.ice : 'rgba(244,255,246,.92)';
   const line = Math.max(1.8, u * 0.13);
   ctx.lineWidth = line;
-  ctx.strokeStyle = '#ff947caa';
+  ctx.strokeStyle = worldFinal ? '#a580bc8e' : '#ff947caa';
   for (const x of [-14, 14]) {
     const from = project(p, x, -HALF_WIDTH);
     const to = project(p, x, HALF_WIDTH);
@@ -437,7 +463,7 @@ function paintPitch(ctx: CanvasRenderingContext2D, p: Projection, venue: Venue) 
         project(p, front, halfPen),
         project(p, gx, halfPen),
       ],
-      '#044c4d1c',
+      worldFinal ? '#1e3a7020' : '#044c4d1c',
       white,
       line,
     );
@@ -477,6 +503,7 @@ function drawBoards(ctx: CanvasRenderingContext2D, p: Projection, venue: Venue, 
   const top = project(p, 0, y, 1.26);
   const base = project(p, 0, y);
   const light = venue.tier > 1 ? '#66faff' : '#94cfff';
+  const worldFinal = venue.worldFinal;
   ctx.lineJoin = 'round';
   for (let i = 0; i < rim.length; i++) {
     const a = rim[i];
@@ -499,15 +526,25 @@ function drawBoards(ctx: CanvasRenderingContext2D, p: Projection, venue: Venue, 
       const tr = project(p, to.x, to.y, 1.26);
       const bl = project(p, from.x, from.y);
       const br = project(p, to.x, to.y);
-      drawQuad(ctx, [bl, br, tr, tl], '#101e40', INK, 1);
-      ctx.strokeStyle = light;
+      drawQuad(ctx, [bl, br, tr, tl], worldFinal ? '#050a17' : '#101e40', INK, 1);
+      const led = worldFinal && from.x >= 0 ? worldFinalNeon.violet : light;
+      ctx.strokeStyle = led;
+      if (worldFinal) {
+        ctx.globalAlpha = 0.22;
+        ctx.lineWidth = u * 0.55;
+        ctx.beginPath();
+        ctx.moveTo(tl.x, tl.y);
+        ctx.lineTo(tr.x, tr.y);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
       ctx.lineWidth = u * 0.085;
       ctx.beginPath();
       ctx.moveTo(tl.x, tl.y);
       ctx.lineTo(tr.x, tr.y);
       ctx.stroke();
       if (Math.abs(from.x - to.x) < 5) {
-        ctx.strokeStyle = '#287ef4';
+        ctx.strokeStyle = worldFinal ? led + '48' : '#287ef4';
         ctx.lineWidth = u * 0.27;
         ctx.beginPath();
         ctx.moveTo(tl.x, tl.y + u * 0.65);
@@ -517,7 +554,9 @@ function drawBoards(ctx: CanvasRenderingContext2D, p: Projection, venue: Venue, 
     }
   }
   const panel = (span * u * top.scale) / 3;
-  const labels = [venue.club, venue.name, 'GOAL GIANT', '6V6', venue.club, 'GOAL GIANT'];
+  const labels = worldFinal
+    ? ['WORLD CUP', venue.club, 'WORLD CUP FINAL', 'WORLD CUP FINAL', 'WORLD RIVALS', 'WORLD CUP']
+    : [venue.club, venue.name, 'GOAL GIANT', '6V6', venue.club, 'GOAL GIANT'];
   ctx.save();
   ctx.translate(top.x, top.y);
   ctx.beginPath();
@@ -528,7 +567,7 @@ function drawBoards(ctx: CanvasRenderingContext2D, p: Projection, venue: Venue, 
   for (let i = 0; i < labels.length; i++) {
     const x = (i - 3) * panel + 0.26 * u;
     if (i % 2 === 0) {
-      ctx.fillStyle = i === 2 ? '#ffd226' : venue.home;
+      ctx.fillStyle = worldFinal ? '#191530' : i === 2 ? '#ffd226' : venue.home;
       ctx.fillRect(x, u * 0.08, panel, h - u * 0.18);
       if (i !== 2) {
         ctx.fillStyle = '#06194852';
@@ -542,7 +581,9 @@ function drawBoards(ctx: CanvasRenderingContext2D, p: Projection, venue: Venue, 
     ctx.font = `900 ${u * 0.78}px Impact, 'Arial Black', sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillStyle = i === 2 ? INK : i === 3 ? '#6cffff' : '#fff';
+    ctx.fillStyle = worldFinal
+      ? i === 2 || i === 3 ? '#ffdb88' : '#bfdcf4'
+      : i === 2 ? INK : i === 3 ? '#6cffff' : '#fff';
     ctx.fillText(labels[i], x + panel * 0.53, h * 0.53, panel * 0.72);
   }
   ctx.fillStyle = '#fff3';
@@ -558,7 +599,7 @@ function drawBoards(ctx: CanvasRenderingContext2D, p: Projection, venue: Venue, 
     ctx.translate(x, y);
     const glow = ctx.createRadialGradient(0, 0, 0, 0, 0, u * (3 + 0.55 * venue.tier));
     glow.addColorStop(0, '#d5ffff95');
-    glow.addColorStop(0.25, '#63caff42');
+    glow.addColorStop(0.25, worldFinal && n > 0 ? '#ad50ff54' : '#63caff42');
     glow.addColorStop(1, '#447fff00');
     ctx.fillStyle = glow;
     ctx.fillRect(-5 * u, -5 * u, 10 * u, 10 * u);
@@ -568,7 +609,7 @@ function drawBoards(ctx: CanvasRenderingContext2D, p: Projection, venue: Venue, 
   }
 }
 
-function goalNet(ctx: CanvasRenderingContext2D, p: Projection, dir: number, ripple: number) {
+function goalNet(ctx: CanvasRenderingContext2D, p: Projection, dir: number, ripple: number, worldFinal: boolean) {
   const u = p.ppm;
   const front = dir * HALF_LENGTH;
   const back = front + dir * (GOAL_DEPTH + ripple * 1.25);
@@ -603,7 +644,7 @@ function goalNet(ctx: CanvasRenderingContext2D, p: Projection, dir: number, ripp
     ctx.lineWidth = Math.max(0.7, u * 0.041);
     ctx.stroke();
   }
-  drawQuad(ctx, [a, b, rear(1), rear(-1)], '#085e51');
+  drawQuad(ctx, [a, b, rear(1), rear(-1)], worldFinal ? '#202a43' : '#085e51');
   mesh(rear(-1), rear(1), roof(1), roof(-1), 16, 7, '#07193985');
   mesh(c, d, roof(1), roof(-1), 16, 5, '#cbedff42');
   mesh(b, rear(1), roof(1), d, 6, 7, '#aae3ff25');
@@ -636,6 +677,7 @@ export function drawArena(
   drawStands(ctx, p, state, venue, lite);
   paintPitch(ctx, p, venue);
   drawBoards(ctx, p, venue, state.simTimeMs);
+  if (venue.worldFinal) drawWorldCupTrophy(ctx, p);
   const scored =
     state.phase === 'goal_scored' && state.lastScorerTeam
       ? getTeamAttackDir(state.lastScorerTeam, state.half)
@@ -643,8 +685,8 @@ export function drawArena(
   const elapsed = goalImpactElapsed(state);
   const decay = Math.max(0, 1 - elapsed / GOAL_IMPACT_SECONDS);
   const ripple = scored ? Math.cos(elapsed * 32) * decay : 0;
-  goalNet(ctx, p, -1, scored < 0 ? ripple : 0);
-  goalNet(ctx, p, 1, scored > 0 ? ripple : 0);
+  goalNet(ctx, p, -1, scored < 0 ? ripple : 0, venue.worldFinal);
+  goalNet(ctx, p, 1, scored > 0 ? ripple : 0, venue.worldFinal);
   ctx.restore();
 }
 

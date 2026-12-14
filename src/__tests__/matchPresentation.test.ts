@@ -1,3 +1,4 @@
+import { WORLD_CUP_TROPHY_HEIGHT, WORLD_CUP_TROPHY_SPOT } from '../render/worldCupDecor';
 import { startDreamGuide } from '../engine/academy';
 import { createFarewellAttributes } from '../engine/attributes';
 import { HALF_GOAL_WIDTH, HALF_LENGTH } from '../engine/constants';
@@ -34,6 +35,27 @@ describe('Match framing', () => {
       }
     }
   });
+
+  it.each([[667, 320], [844, 390], [1366, 768]])(
+    'keeps the trophy and ball in view at World Cup kick-off at %i by %i',
+    (width, height) => {
+      const state = createMatchState('trial', {
+        homeClub: {
+          name: 'Legends XI', short: 'LGD', primary: '#ffc928', stripe: '#fff5b6',
+          shorts: '#0c1020', socks: '#ffc928', gkColor: '#45efb4', arenaTheme: 'world-cup-final',
+        },
+      });
+      startDreamGuide(state);
+      const camera = createProjection(width, height, state);
+      const trophy = project(camera, WORLD_CUP_TROPHY_SPOT.x, WORLD_CUP_TROPHY_SPOT.y);
+      const ball = project(camera, state.ball.pos.x, state.ball.pos.y, state.ball.z);
+      expect(trophy.y - WORLD_CUP_TROPHY_HEIGHT * camera.ppm).toBeGreaterThan(18);
+      expect(trophy.x).toBeGreaterThan(width * 0.5);
+      expect(trophy.x).toBeLessThan(width - camera.ppm * 3);
+      expect(ball.y).toBeGreaterThan(trophy.y);
+      expect(ball.y).toBeLessThan(height - 10);
+    },
+  );
 
   it('frames the finish more tightly on replay without moving the live camera', () => {
     const state = createMatchState('full');

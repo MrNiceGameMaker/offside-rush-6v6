@@ -109,6 +109,7 @@ const lastMatchReward = shape({
 const replayClub = shape({
   name: text, short: text, primary: text, stripe: text, shorts: text, socks: text, gkColor: text,
   leagueId: optional(leagueId), venueName: optional(text), venueSeed: optional(count),
+  arenaTheme: optional(oneOf(['world-cup-final'])),
 });
 const replayPlayer = shape({
   name: text, number: count, skinTone: text, hairStyle: oneOf(['spiky', 'swept', 'band', 'buzz', 'floppy']),

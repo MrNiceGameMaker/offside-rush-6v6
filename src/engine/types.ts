@@ -416,6 +416,7 @@ export interface MatchClubVisual {
   leagueId?: 'div4' | 'div3' | 'div2' | 'div1';
   venueName?: string;
   venueSeed?: number;
+  arenaTheme?: 'world-cup-final';
 }
 
 export interface MatchUserProfileOverride {
