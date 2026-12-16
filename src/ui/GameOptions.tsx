@@ -6,6 +6,9 @@ import type { AudioVolumes, GameSettings } from '../gameSettings';
 import './gameOptions.css';
 
 interface GameOptionsProps {
+  fullscreen?: () => void;
+  expanded?: boolean;
+  notice?: string;
   settings: GameSettings;
   musicMuted: boolean;
   sfxMuted: boolean;
@@ -21,7 +24,7 @@ const volumeControls: Array<[keyof AudioVolumes, string]> = [
   ['effectsVolume', 'Sound effects'],
 ];
 
-export function GameOptions({ settings, musicMuted, sfxMuted, onChange, onToggleMusic, onToggleSfx, onClose }: GameOptionsProps) {
+export function GameOptions({ settings, musicMuted, sfxMuted, onChange, onToggleMusic, onToggleSfx, onClose, fullscreen, expanded, notice }: GameOptionsProps) {
   const [page, setPage] = useState<'touch' | 'audio' | 'game'>('audio');
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -37,8 +40,12 @@ export function GameOptions({ settings, musicMuted, sfxMuted, onChange, onToggle
     <dialog className="game-options settings-dialog" data-view={page} ref={dialog} aria-labelledby="options-title" onCancel={onClose}>
       <div className="game-options-head">
         <h2 id="options-title">Game Options</h2>
+        {fullscreen && <button className="ghost-btn compact-btn" type="button" onClick={fullscreen}>
+          {expanded ? 'Exit Fullscreen' : 'Fullscreen'}
+        </button>}
         <button className="ghost-btn compact-btn" type="button" onClick={onClose}>Done</button>
       </div>
+      {notice && <div role="status">{notice}</div>}
       <PanelTabs label="Game options" active={page} onChange={setPage}
         options={[['touch', 'Touch'], ['audio', 'Audio'], ['game', 'Gameplay']]} />
       <fieldset>

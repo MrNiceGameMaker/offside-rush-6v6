@@ -1,7 +1,9 @@
 import { Activity, type ReactNode } from 'react';
 import { CRAZYGAMES_BUILD } from '../platformBuild';
 
-export function LandscapeGate({ blocked, children }: { blocked: boolean; children: ReactNode }) {
+export function LandscapeGate({ blocked, children, fullscreen, expanded, notice }: {
+  blocked: boolean; children: ReactNode; fullscreen?: () => void; expanded?: boolean; notice?: string;
+}) {
   return (
     <>
       {/* Suspend timers, input listeners and modal dialogs without losing the current screen. */}
@@ -24,9 +26,13 @@ export function LandscapeGate({ blocked, children }: { blocked: boolean; childre
             </svg>
             <h2 id="rotate-title">Turn your phone sideways</h2>
             <p>If the screen stays upright, turn on <strong>Auto-rotate</strong>.</p>
+            {fullscreen && <button className="primary-btn compact-btn" type="button" onClick={fullscreen}>
+              {expanded ? 'Exit Fullscreen' : 'Fullscreen'}
+            </button>}
           </div>
         </main>
       )}
+      {notice && <div className="fullscreen-notice" role="status">{notice}</div>}
     </>
   );
 }

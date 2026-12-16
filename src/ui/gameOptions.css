@@ -105,10 +105,33 @@
 }
 
 .screen-options {
+  display: flex;
+  gap: 6px;
   position: absolute;
   top: max(9px, env(safe-area-inset-top));
   right: max(9px, env(safe-area-inset-right));
   z-index: 80;
+}
+
+.rotate-card button { margin-top: 1rem; min-height: 44px; }
+.fullscreen-notice {
+  position: fixed;
+  z-index: 2147483646;
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 85vw;
+  padding: .6rem 1rem;
+  border-radius: .6rem;
+  background: #071126;
+  color: white;
+  text-align: center;
+  pointer-events: none;
+}
+.game-options.settings-dialog .game-options-head { flex-wrap: wrap; gap: .3rem; }
+@container game (orientation: landscape) and (width < 1250px) {
+  .creator-top-bar { padding-inline-end: 100px; }
 }
 
 .screen-options .match-button {

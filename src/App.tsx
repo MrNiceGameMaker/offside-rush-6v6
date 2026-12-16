@@ -1,6 +1,7 @@
 import { internationalArenaTheme } from './engine/arenaTheme';
 import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { LandscapeGate } from './ui/LandscapeGate';
+import { useGameFullscreen } from './useGameFullscreen';
 import {
   acceptTransferChoice,
   applyTrainingUpgrade,
@@ -521,7 +522,7 @@ export const App: React.FC = () => {
   const [musicMuted, setMusicMuted] = useState(() => loadMuteSetting(MENU_MUSIC_MUTED_KEY));
   const [showTouchControls, setShowTouchControls] = useState<boolean>(() => detectTouchDevice());
   const [showRotatePrompt, setShowRotatePrompt] = useState(() => detectTouchDevice() && viewportIsPortrait());
-  const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
+  const { isFullscreen, toggle: handleToggleFullscreen, notice: fullscreenNotice } = useGameFullscreen();
   const matchPaused = paused || settingsOpen || showRotatePrompt;
   const [benchSpeed, setBenchSpeed] = useState<1 | 3>(3);
   const benchSpeedRef = useRef<1 | 3>(3);
@@ -837,46 +838,6 @@ export const App: React.FC = () => {
     };
   }, [screen]);
 
-  const enterFullscreenAndLandscape = useCallback(async () => {
-    const standalone = window.matchMedia('(display-mode: standalone)').matches ||
-      (navigator as Navigator & { standalone?: boolean }).standalone === true;
-    try {
-      const el = document.documentElement as HTMLElement & {
-        webkitRequestFullscreen?: () => Promise<void>;
-      };
-      if (!standalone && !document.fullscreenElement) {
-        if (el.requestFullscreen) {
-          await el.requestFullscreen();
-        } else if (el.webkitRequestFullscreen) {
-          await el.webkitRequestFullscreen();
-        }
-      }
-    } catch {
-      // Some mobile browsers (e.g. iOS Safari) block requestFullscreen
-    }
-
-    try {
-      const orient = window.screen.orientation as ScreenOrientation & {
-        lock?: (orientation: string) => Promise<void>;
-      };
-      await orient?.lock?.('landscape');
-    } catch {
-      // Some browsers do not allow a native orientation lock.
-    }
-  }, []);
-
-  const handleToggleFullscreen = useCallback(async () => {
-    if (document.fullscreenElement) {
-      try {
-        await document.exitFullscreen();
-      } catch {
-        // Ignore
-      }
-    } else {
-      await enterFullscreenAndLandscape();
-    }
-  }, [enterFullscreenAndLandscape]);
-
   const handleTouchMove = useCallback((v: Vec2) => {
     touchMoveRef.current = v;
   }, []);
@@ -1022,10 +983,6 @@ export const App: React.FC = () => {
       setShowRotatePrompt(touch && portraitQuery.matches);
       if (touch) setShowTouchControls(true);
     };
-    const onFsChange = () => {
-      setIsFullscreen(Boolean(document.fullscreenElement));
-      checkOrientation();
-    };
     checkOrientation();
     window.addEventListener('resize', checkOrientation);
     window.addEventListener('orientationchange', checkOrientation);
@@ -1033,7 +990,7 @@ export const App: React.FC = () => {
     window.screen.orientation?.addEventListener?.('change', checkOrientation);
     document.addEventListener('visibilitychange', checkOrientation);
     portraitQuery.addEventListener?.('change', checkOrientation);
-    document.addEventListener('fullscreenchange', onFsChange);
+    document.addEventListener('fullscreenchange', checkOrientation);
     return () => {
       window.removeEventListener('resize', checkOrientation);
       window.removeEventListener('orientationchange', checkOrientation);
@@ -1041,7 +998,7 @@ export const App: React.FC = () => {
       window.screen.orientation?.removeEventListener?.('change', checkOrientation);
       document.removeEventListener('visibilitychange', checkOrientation);
       portraitQuery.removeEventListener?.('change', checkOrientation);
-      document.removeEventListener('fullscreenchange', onFsChange);
+      document.removeEventListener('fullscreenchange', checkOrientation);
     };
   }, []);
 
@@ -1273,7 +1230,8 @@ export const App: React.FC = () => {
     (screen !== 'match' || hud.phase === 'fulltime');
 
   return (
-    <LandscapeGate blocked={showRotatePrompt}>
+    <LandscapeGate blocked={showRotatePrompt} fullscreen={CRAZYGAMES_BUILD ? undefined : handleToggleFullscreen}
+      expanded={isFullscreen} notice={fullscreenNotice}>
       <canvas ref={canvasRef} className="pitch-canvas" />
       <MangaClickJuice sound={soundRef.current} />
 
@@ -1535,10 +1493,16 @@ export const App: React.FC = () => {
       )}
       {showScreenOptions && (
         <div className="screen-options">
+          {!CRAZYGAMES_BUILD && screen === 'character_creator' && (
+            <MatchButton label={isFullscreen ? 'Exit Fullscreen' : 'Fullscreen'}
+              icon={isFullscreen ? 'collapse' : 'expand'} onClick={handleToggleFullscreen} />
+          )}
           <MatchButton label="Game Options" icon="settings" onClick={openGameOptions} />
         </div>
       )}
       {settingsOpen && <GameOptions settings={settings} musicMuted={musicMuted} sfxMuted={muted}
+        fullscreen={CRAZYGAMES_BUILD ? undefined : handleToggleFullscreen} expanded={isFullscreen}
+        notice={fullscreenNotice}
         onChange={changeSettings} onToggleMusic={handleToggleMusic} onToggleSfx={handleToggleMute}
         onClose={() => setSettingsOpen(false)} />}
       {albumOpen && career && (

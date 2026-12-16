@@ -13,7 +13,17 @@ describe('Game entry screens', () => {
     expect(page).not.toMatch(/<(button|a|input|select)\b/);
   });
 
-  it('offers no bypass on the phone rotation screen', () => {
+  it('keeps gameplay hidden while offering fullscreen on the phone rotation screen', () => {
+    const portrait = renderToStaticMarkup(
+      <LandscapeGate blocked fullscreen={() => {}}><button>Start</button></LandscapeGate>,
+    );
+    expect(portrait).toContain('Fullscreen');
+    expect(portrait).not.toContain('Start');
+    expect(renderToStaticMarkup(<LandscapeGate blocked fullscreen={() => {}} expanded>
+      <button>Start</button></LandscapeGate>)).toContain('Exit Fullscreen');
+  });
+
+  it('keeps the rotation screen passive for hosts that manage their own display', () => {
     const page = renderToStaticMarkup(<LandscapeGate blocked><button>Start</button></LandscapeGate>);
     expect(page).toContain('rotate-overlay');
     expect(page).not.toMatch(/<(button|a|input|select)\b/);
