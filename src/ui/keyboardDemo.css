@@ -1,0 +1,71 @@
+.space-key {
+  width: 5.4em;
+  height: 1.8em;
+  display: inline-block;
+  vertical-align: middle;
+  flex: none;
+}
+.hero-ctrl-chip .space-key { width: 3.2em; height: 1.1em; }
+.shootout-controls .space-key { width: 3.7em; height: 1.3em; }
+@media (pointer: coarse) {
+  .shootout-controls .space-key, .keyboard-trick { display: none; }
+}
+.key-demo {
+  flex: none;
+  width: min(19em, 43cqw);
+  height: auto;
+  overflow: visible;
+  font-family: Arial, sans-serif;
+  font-weight: bold;
+}
+.key-demo .key-top { color: #eef4ff; fill: #405274; stroke: #93aaca; }
+.key-demo .target .key-top { color: #101a38; fill: #ffda32; stroke: #fff99e; }
+.key-demo .lift .key-top { color: #051833; fill: #25ffcc; stroke: #efffff; }
+.key-demo .pressed .key-top { transform: translateY(4px); }
+.key-demo .pressed:not(.lift) .key-top { color: #101a38; fill: #fff; stroke: #ffda32; }
+.key-demo .pressed:not(.target) .key-top { color: #fff; fill: #a02e3c; stroke: #ff9975; }
+.key-demo .demo-glove { transform: translateY(11px); }
+.key-demo .demo-glove.lift { transform: translateY(-16px); }
+.key-demo .demo-glove.hold { transform: translateY(0); }
+.key-demo .demo-glove[class*="step-"] { opacity: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .key-demo :is(.tap,.twice,.hold,[class*="step-"]):not(.pressed) .key-top,
+  .key-demo .demo-glove:not(.lift) {
+    animation: var(--motion) var(--cycle,1.65s) ease-in-out var(--delay,0s) infinite;
+  }
+  .key-demo .tap { --motion: key-tap; }
+  .key-demo .hold { --motion: key-hold; }
+  .key-demo .twice { --motion: key-double; --cycle: 1.2s; }
+  .key-demo .demo-glove { --push: 0px; --rest: 15px; }
+  .key-demo .demo-key { --push: 4px; --rest: 0px; }
+  .key-demo .demo-glove.lift { animation: key-lift 1.1s ease-out infinite; }
+  .key-demo .step-0 { --delay: 0s; }
+  .key-demo .step-1 { --delay: .2s; }
+  .key-demo .step-2 { --delay: .4s; }
+  .key-demo .demo-key[class*="step-"] { --motion: key-sequence; }
+  .key-demo .demo-glove[class*="step-"] { --motion: key-step; }
+}
+@keyframes key-tap {
+  0%, 25%, 100% { transform: translateY(var(--rest)); }
+  9%, 15% { transform: translateY(var(--push)); }
+}
+@keyframes key-hold {
+  0%, 100% { transform: translateY(var(--rest)); }
+  13%, 83% { transform: translateY(var(--push)); }
+}
+@keyframes key-double {
+  0%, 19%, 39%, 100% { transform: translateY(var(--rest)); }
+  8%, 11%, 27%, 30% { transform: translateY(var(--push)); }
+}
+@keyframes key-lift {
+  0% { transform: translateY(12px); }
+  40%, 100% { transform: translateY(-16px); }
+}
+@keyframes key-step {
+  0%, 12%, 100% { opacity: 0; transform: translateY(13px); }
+  3%, 9% { opacity: 1; transform: translateY(0); }
+}
+@keyframes key-sequence {
+  0%, 12%, 100% { transform: translateY(0); }
+  3%, 9% { transform: translateY(4px); fill: white; }
+}

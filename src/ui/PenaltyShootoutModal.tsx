@@ -1,4 +1,5 @@
 import { FitPanel } from './PanelLayout';
+import { SpaceKey } from './KeyboardDemo';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 
 export interface PenaltyShootoutResult {
@@ -177,7 +178,7 @@ export const PenaltyShootoutModal: React.FC<PenaltyShootoutModalProps> = ({
     cursorRef.current = 12;
     dirRef.current = 1;
     setCursor(12);
-    setBannerText('STOP THE BAR IN THE GREEN / GOLD ZONE! (Tap or SPACE)');
+    setBannerText('STOP THE BAR IN THE GREEN OR GOLD ZONE!');
     setPhase('aim_bar');
   };
 
@@ -321,7 +322,7 @@ export const PenaltyShootoutModal: React.FC<PenaltyShootoutModalProps> = ({
                 <div className="shootout-meter-needle" style={{ left: `${cursor}%` }} />
               </div>
               <button type="button" className="manga-cta-btn" onClick={handleStrike}>
-                ⚡ SHOOT NOW! (SPACE)
+                ⚡ SHOOT NOW! <SpaceKey />
               </button>
             </div>
           )}

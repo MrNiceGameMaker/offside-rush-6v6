@@ -1074,7 +1074,7 @@ export function updateControls(
       state.stats.userPassCalls += 1;
       if (state.trialPrompt.step === 'move_and_call') {
         state.trialPrompt.step = 'pass_or_shoot';
-        state.trialPrompt.text = 'Tap Space to Pass, or Hold for Shot Meter';
+        state.trialPrompt.text = 'Tap to pass · Hold to shoot';
       }
       state.events.push({
         type: 'pass_call',

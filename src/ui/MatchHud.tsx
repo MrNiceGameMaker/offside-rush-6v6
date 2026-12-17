@@ -1,4 +1,5 @@
 import { FitPanel } from './PanelLayout';
+import { SpaceKey } from './KeyboardDemo';
 import React from 'react';
 import { coachGoalReached, type CoachGoal, type CoachGoalStats } from '../career/coachGoals';
 import { getOpponentTierProfile, HOME_CLUB } from '../engine/constants';
@@ -346,7 +347,7 @@ export const MatchHud: React.FC<MatchHudProps> = ({
 
       {!replaying && !showTouchControls && hud.phase === 'playing' && !hud.userSubbedOff && (
         <div className={`desktop-action-pill ${hud.isShooting ? 'shooting' : ''}`}>
-          <span className="keycap">SPACE</span>
+          <SpaceKey />
           <span className="action-text">{hud.isShooting ? 'Release · ↑ ↓ Aim' : hud.actionLabel}</span>
         </div>
       )}

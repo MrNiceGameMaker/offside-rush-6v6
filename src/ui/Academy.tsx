@@ -2,70 +2,70 @@ import { FitPanel } from './PanelLayout';
 import type { CSSProperties } from 'react';
 import { DRILLS, DREAM } from '../engine/academy';
 import type { CoachState, Drill, Lesson } from '../engine/types';
+import { KeyboardDemo } from './KeyboardDemo';
 import './academy.css';
 
 const portrait = './assets/academy-coach.webp';
 const boots = './assets/trick-master.webp';
 
-const lessons: Record<Lesson, { title: string; keys: string[]; pc: string; phone: string; praise: string }> = {
+const lessons: Record<Lesson, { title: string; pc: string; phone: string; praise: string }> = {
   run: {
-    title: 'Run for goal', keys: ['→'], pc: 'Hold → or D. Steer with arrows or WASD.',
+    title: 'Run for goal', pc: 'Hold to run',
     phone: 'Drag right on the left half of the pitch.', praise: 'Great run!',
   },
   call: {
-    title: 'Call for the ball', keys: ['SPACE'], pc: 'Your teammate has it. Tap Space!',
+    title: 'Call for the ball', pc: 'Tap once',
     phone: 'Teammate has it? Tap anywhere on the right.', praise: 'Here it comes!',
   },
   burst: {
-    title: 'Speed burst', keys: ['→', '→'], pc: 'Tap → or D twice, fast!',
+    title: 'Speed burst', pc: 'Tap twice, fast!',
     phone: 'Drag right on the left side. Lift and tap again!', praise: 'Blazing speed!',
   },
   shoot: {
-    title: 'Score number 7', keys: ['SPACE'], pc: 'Hold Space. Release on green!',
+    title: 'Score number 7', pc: 'Hold until green',
     phone: 'Hold the right side. Lift on green!', praise: 'What a finish!',
   },
   pass: {
-    title: 'Pass to the wing', keys: ['↑', '+', 'SPACE'], pc: 'Hold ↑ or W and tap Space.',
+    title: 'Pass to the wing', pc: 'Hold ↑ and tap the long key',
     phone: 'Drag up on the left. Keep it there and tap right.', praise: 'Perfect pass!',
   },
   tackle: {
-    title: 'Win it back', keys: ['SPACE'], pc: 'Tap Space near a rival to tackle.',
+    title: 'Win it back', pc: 'Tap once',
     phone: 'Tap the right side near a rival to tackle.', praise: 'Clean tackle!',
   },
   recover: {
-    title: 'Low energy', keys: ['REST'], pc: 'Rest or hold Space while running off the ball to jog.',
+    title: 'Low energy', pc: 'Stand still to recharge',
     phone: 'Rest or drag the stick gently to jog and recharge.', praise: 'Back in action!',
   },
   bicycle: {
-    title: 'Bicycle kick', keys: ['SPACE'], pc: 'High cross! Hold Space, release on green.',
+    title: 'Bicycle kick', pc: 'Hold until green',
     phone: 'High cross! Hold right, then lift on green.', praise: 'Spectacular!',
   },
   header: {
-    title: 'Head it in', keys: ['SPACE'], pc: 'Low cross! Hold Space, release on green.',
+    title: 'Head it in', pc: 'Hold until green',
     phone: 'Low cross! Hold right, then lift on green.', praise: 'Perfect header!',
   },
   feint: {
-    title: 'Pull-back feint', keys: ['←', '→'], pc: 'Quickly tap ← then → to fool your rival.',
+    title: 'Pull-back feint', pc: 'Tap in order',
     phone: 'Swipe left, then right in one fast move.', praise: 'Fooled them!',
   },
   roulette: {
-    title: 'Roulette', keys: ['→', '↑', '←'], pc: 'Tap → ↑ ← in a quick sweep.',
+    title: 'Roulette', pc: 'Tap in order',
     phone: 'Spin the stick from right to left through the top.', praise: 'What a spin!',
   },
   croqueta: {
-    title: 'La Croqueta', keys: ['↑', '↑'], pc: 'Facing right? Tap ↑ twice to slip sideways.',
+    title: 'La Croqueta', pc: 'Tap twice, fast!',
     phone: 'Flick up, back to center and up again. Keep touching!', praise: 'Silky feet!',
   },
   fake_shot: {
-    title: 'Fake shot', keys: ['SPACE', 'SPACE'], pc: 'Tap Space twice fast to cancel a shot.',
+    title: 'Fake shot', pc: 'Tap twice, fast!',
     phone: 'Double-tap the right side to fake a shot.', praise: 'So convincing!',
   },
 };
 
-function Gesture({ lesson, touch, release }: { lesson: Lesson; touch: boolean; release: boolean }) {
-  const keys = lessons[lesson].keys;
+function TouchGesture({ lesson, release }: { lesson: Lesson; release: boolean }) {
   const hold = lesson === 'bicycle' || lesson === 'shoot' || lesson === 'header';
-  if (touch) return (
+  return (
     <div aria-hidden="true" className={`dojo-demo gesture-${lesson} ${release ? 'lift' : hold ? 'hold' : ''}`}>
       <span className="dojo-pad" />
       <svg className="dojo-finger" viewBox="0 0 32 38">
@@ -73,12 +73,6 @@ function Gesture({ lesson, touch, release }: { lesson: Lesson; touch: boolean; r
         <path d="M16 15v6m5-5v6m5-4v5" />
       </svg>
       {lesson === 'pass' && <b>+ TAP</b>}
-    </div>
-  );
-  return (
-    <div aria-hidden="true" className={`dojo-keys ${release ? 'lift' : hold ? 'hold' : ''}`}>
-      {keys.map((key, i) => key === '+' ? <b key={i}>+</b> :
-        <kbd key={i} style={{ '--beat': i } as CSSProperties}>{key}</kbd>)}
     </div>
   );
 }
@@ -132,11 +126,14 @@ export function CoachHud({ coach, touch, stamina, onSkip, onExit, onDrill, onRev
     practice ? `TRICK LAB　${medals.length}/5` : 'MATCH TIP';
   const title = success ? info.praise : release ? 'Release now!' : retry ? 'Try again!' :
     cross ? 'Perfect pass!' : info.title;
-  const text = coach.waitForNeutral ? 'Let go, then start the next move.' :
-    release ? (touch ? 'Lift your finger!' : 'Let go of Space!') :
+  const reset = !!coach.waitForNeutral || retry;
+  const text = !touch && reset ? 'Lift your fingers' :
+    coach.waitForNeutral ? 'Let go, then start the next move.' :
+    release ? 'Lift your finger!' :
     retry ? 'Let go. Take another turn!' : cross ? 'Watch the return cross…' :
+    !touch && phase === 'trying' && ['shoot','header','bicycle'].includes(lesson) ? 'Keep holding…' :
     success ? (practice ? '✓ Skill mastered' : '✓ Nice work') : touch ? info.phone : info.pc;
-  const movement = !info.keys.includes('SPACE') && lesson !== 'recover';
+  const movement = ['run','burst','feint','roulette','croqueta'].includes(lesson);
   return (
     <div className={`coach-layer ${touch ? 'is-touch' : ''} focus-${movement ? 'move' : lesson} ${phase}`}>
       <div key={lesson} className="coach-card">
@@ -149,7 +146,8 @@ export function CoachHud({ coach, touch, stamina, onSkip, onExit, onDrill, onRev
         {lesson === 'recover' ? (
           <div className="dojo-energy"><b>⚡ {Math.round(stamina)}%</b><small>0% = HALF SPEED</small></div>
         ) : success || cross ? <b className="dojo-tick">✓</b> :
-          <Gesture lesson={lesson} touch={touch} release={release} />}
+          touch ? <TouchGesture lesson={lesson} release={release} /> :
+          <KeyboardDemo lesson={lesson} release={release} reset={reset} />}
         <button type="button" onClick={onSkip}>{practice ? 'All tricks' : mode === 'dream' ? 'Skip guide' : 'Skip tip'} ›</button>
       </div>
     </div>

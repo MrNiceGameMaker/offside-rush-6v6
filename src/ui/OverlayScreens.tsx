@@ -1,4 +1,5 @@
 import { FitPanel } from './PanelLayout';
+import { SpaceKey } from './KeyboardDemo';
 import React, { useEffect, useState } from 'react';
 import { LastMatchReward, PlayerProfile } from '../career/types';
 import { getOpponentTierProfile, HALF_LENGTH, HALF_WIDTH, HOME_CLUB } from '../engine/constants';
@@ -121,7 +122,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
             <span>🌀</span>
             <div>
               <strong>Tricks</strong>
-              <small>2x Dir · Spin · 2x Space</small>
+              <small>2× Dir · Spin <span className="keyboard-trick">· 2× <SpaceKey /></span></small>
             </div>
           </div>
           <div className="hero-ctrl-chip">

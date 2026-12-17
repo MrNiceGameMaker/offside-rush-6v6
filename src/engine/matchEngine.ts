@@ -274,7 +274,7 @@ export function createMatchState(
         ? {
             step: 'move_and_call',
             visible: true,
-            text: 'Move into space & press Space to call for a pass',
+            text: 'Get open · Tap to call for a pass',
           }
         : {
             step: 'done',
