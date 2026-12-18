@@ -7,8 +7,10 @@ import { createProjection, project } from './projection';
 /** Measure delivered frames, including time spent rasterising outside JS.
  * Only step down after sustained pressure. Never write to the user's settings. */
 export class MatchQuality {
-  private samples = 0;
+  private readonly samples = new Uint8Array(16);
+  private count = 0;
   private late = 0;
+  private verySlow = 0;
   private level: number;
   private reportedFailure = false;
 
@@ -20,10 +22,18 @@ export class MatchQuality {
 
   record(interval: number) {
     if (this.level === 2 || interval <= 0 || interval > 500) return;
-    if (interval > (this.lite ? 42 : 26)) this.late++;
-    if (++this.samples < 16) return;
-    if (this.late >= 10) this.level++;
-    this.samples = this.late = 0;
+    // A rolling window catches bursts even when they straddle two batches.
+    const size = this.lite ? 16 : 8;
+    const missed = interval > (this.lite ? 42 : 26) ? 1 : 0;
+    const index = this.count++ % size;
+    this.late += missed - this.samples[index];
+    this.samples[index] = missed;
+    this.verySlow = interval > 65 ? this.verySlow + 1 : 0;
+    const severe = !this.lite && this.verySlow >= 3;
+    if (!severe && (this.count < size || this.late < (this.lite ? 10 : 6))) return;
+    this.level++;
+    this.samples.fill(0);
+    this.count = this.late = this.verySlow = 0;
   }
 
   reduce(error?: unknown) {

@@ -1064,6 +1064,7 @@ export const App: React.FC = () => {
     let lastHudSync = 0;
     let lastAutoSave = 0;
     let nextDraw = 0;
+    let lastReplayDrawn: typeof goalReplay.frame;
     const surface = canvasRef.current;
     const resetDisplay = () => {
       matchQuality.reduce();
@@ -1100,13 +1101,12 @@ export const App: React.FC = () => {
       if (canvas) {
         const cssW = canvas.clientWidth;
         const cssH = canvas.clientHeight;
-        const ctx = canvas.getContext('2d');
+        const ctx = canvas.getContext('2d', { alpha: false });
         if (!ctx || ctx.isContextLost?.() || !cssW || !cssH || document.hidden) {
           rafId = requestAnimationFrame(frame);
           return;
         }
         if (!matchPaused) matchQuality.record(frameMs);
-        const lowDetail = matchQuality.lite;
         const dpr = matchQuality.scale(cssW, cssH, window.devicePixelRatio || 1);
         const targetW = Math.max(1, Math.floor(cssW * dpr));
         const targetH = Math.max(1, Math.floor(cssH * dpr));
@@ -1176,7 +1176,8 @@ export const App: React.FC = () => {
               setHud(snapshotHud(state));
               setIsReplaying(false);
             }
-            if (goalReplay.recordStep(state, prevPhase, lowDetail ? 30 : 0)) {
+            // Slow motion needs the intermediate physics steps even at 30 fps.
+            if (goalReplay.recordStep(state, prevPhase)) {
               saveActiveMatch(matchContextRef.current, state);
               setHud(snapshotHud(state));
               setIsReplaying(true);
@@ -1220,13 +1221,18 @@ export const App: React.FC = () => {
 
         // Skip continuous 60fps canvas repaints while fulltime or menu overlays are open
         // (prevents mobile GPU compositor black-screen bugs & saves battery!)
+        const replay = goalReplay.frame;
+        const changed = !replay || replay !== lastReplayDrawn;
         if (state.phase !== 'fulltime' && (resized || !nextDraw ||
-            (!matchPaused && (!lowDetail || now >= nextDraw - 0.8)))) {
-          const interval = 1000 / 30;
-          nextDraw = (nextDraw && now - nextDraw < interval && lowDetail ? nextDraw : now) + interval;
-          const ok = paintMatch(ctx, cssW, cssH, state, goalReplay.frame,
+            (!matchPaused && changed && now >= nextDraw - 0.8))) {
+          // Respect an explicit battery-saving cap. Automatic detail reduction
+          // keeps drawing on the next available refresh, up to the physics rate.
+          const interval = lite ? 1000 / 30 : 1000 * FIXED_DT;
+          nextDraw = (!resized && nextDraw && now - nextDraw < interval ? nextDraw : now) + interval;
+          const ok = paintMatch(ctx, cssW, cssH, state, replay,
             getMatchCrowdSize(matchContextRef.current, state.config, careerRef.current), matchQuality);
-          if (!ok && goalReplay.frame) handleSkipReplay();
+          lastReplayDrawn = replay;
+          if (!ok && replay) handleSkipReplay();
         }
       }
 
@@ -1238,7 +1244,7 @@ export const App: React.FC = () => {
       cancelAnimationFrame(rafId);
       surface?.removeEventListener('contextrestored', resetDisplay);
     };
-  }, [startupReady, screen, showRotatePrompt, matchPaused, goalReplay, resumeAfterGoalReplay, handleSkipReplay, replayRecorder, enterAcademy, commitCareer, matchQuality, showTouchControls, settings.vibration]);
+  }, [startupReady, screen, showRotatePrompt, matchPaused, goalReplay, resumeAfterGoalReplay, handleSkipReplay, replayRecorder, enterAcademy, commitCareer, matchQuality, lite, showTouchControls, settings.vibration]);
 
   if (!startupReady) return <StartupSplash onComplete={completeStartup} />;
 

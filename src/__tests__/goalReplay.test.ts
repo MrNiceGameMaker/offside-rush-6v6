@@ -61,7 +61,17 @@ describe('Instant Goal Replay', () => {
     expect(state.simTimeMs - start.simTimeMs).toBeLessThan(1840);
 
     const scoreAndTimers = [state.stats.homeScore, state.clockSec, state.phaseTimer, state.simTimeMs];
-    replay.advance(1250);
+    // Two short display refreshes must move the shot within a single 60 Hz
+    // capture step, without moving the stored starting position.
+    const startX = start.ball.pos.x;
+    replay.advance(5);
+    const intermediate = replay.frame!.ball.pos.x;
+    replay.advance(5);
+    expect(intermediate).toBeLessThan(startX);
+    expect(replay.frame!.ball.pos.x).toBeLessThan(intermediate);
+    expect(replay.frame!.ball.pos.x).toBeGreaterThan(startX - 0.11);
+    expect(start.ball.pos.x).toBe(startX);
+    replay.advance(1240);
     expect(replay.frame!.simTimeMs).toBeGreaterThan(start.simTimeMs);
     replay.advance(1150);
     expect(replay.frame?.phase).toBe('goal_scored');

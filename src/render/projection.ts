@@ -10,6 +10,8 @@ export interface Projection {
   ppm: number;
   camX: number;
   camY: number;
+  /** Horizontal scale shared by the baked pitch, players, ball and goals. */
+  pitchScaleX?: number;
 }
 
 export const Y_SQUASH = 0.64;
@@ -24,6 +26,7 @@ export function createProjection(
   height: number,
   state: MatchState,
   replay = false,
+  cachedPitch = false,
 ): Projection {
   const compact = width < 960 || height < 520;
   const venue = state.config.homeClub;
@@ -72,8 +75,12 @@ export function createProjection(
     bottom - (height - cy) / (maxScale * Y_SQUASH),
     top + (cy - hud) / (maxScale * Y_SQUASH),
   );
-  const fx = focus.x * depth(focus.y - camY);
-  const bx = ball.pos.x * depth(ball.pos.y - camY);
+  // Separate the camera's depth from the perspective of the painted pitch
+  // so one translation and scale can move every field marking together.
+  const pitchScaleX = cachedPitch ? depth(-camY) : undefined;
+  const scaleX = (y: number) => pitchScaleX === undefined ? depth(y - camY) : depth(y) * pitchScaleX;
+  const fx = focus.x * scaleX(focus.y);
+  const bx = ball.pos.x * scaleX(ball.pos.y);
   const ppm = Math.min(maxScale, width / (Math.abs(fx - bx) + 8));
   const halfView = (width * 0.5) / ppm;
   const camX = clamp(followX, Math.max(fx, bx) - halfView + 3, Math.min(fx, bx) + halfView - 3);
@@ -84,6 +91,7 @@ export function createProjection(
     ppm,
     camX,
     camY,
+    pitchScaleX,
     cx: width * 0.5 + Math.sin(state.simTimeMs * 0.095) * shake,
     cy: cy + Math.cos(state.simTimeMs * 0.115) * shake,
   };
@@ -94,7 +102,8 @@ export function createProjection(
 export function project(p: Projection, wx: number, wy: number, wz = 0): Vec2 & { scale: number } {
   const dy = wy - p.camY;
   const scale = depth(dy);
-  const x = p.cx + (wx * scale - p.camX) * p.ppm;
+  const scaleX = p.pitchScaleX === undefined ? scale : depth(wy) * p.pitchScaleX;
+  const x = p.cx + (wx * scaleX - p.camX) * p.ppm;
   const y = p.cy + (dy * Y_SQUASH - wz * 1.12) * p.ppm;
   return { x, y, scale };
 }

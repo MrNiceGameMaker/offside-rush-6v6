@@ -101,7 +101,7 @@ export function GameOptions({ settings, musicMuted, sfxMuted, onChange, onToggle
             <option value="lite">Lite</option>
           </select>
         </label>
-        <p>{settings.graphics === 'lite' ? '30 fps, simpler stands and fewer effects.' : 'Full arena detail and effects.'}</p>
+        <p>{settings.graphics === 'lite' ? '30 fps cap, fewer effects.' : 'Up to 60 fps. Detail adjusts to keep play smooth.'}</p>
         <label>
           Match difficulty
           <select value={settings.difficulty} onChange={event => change('difficulty', event.target.value as MatchDifficulty)}>

@@ -1,4 +1,5 @@
 import { GOAL_IMPACT_SECONDS, goalImpactElapsed } from './goalMoments';
+import { lerp } from './math';
 import type { MatchPhase, MatchState } from './types';
 
 const REPLAY_DURATION_MS = 2500;
@@ -54,16 +55,48 @@ function captureFrame(state: MatchState): GoalReplayFrame {
   };
 }
 
+// A short guided kick may have less than a second of motion to play back.
+// Interpolate only the displayed poses. The actual outcome and the captured
+// frames stay untouched, including the exact instant the ball crosses the line.
+function betweenFrames(a: GoalReplayFrame, b: GoalReplayFrame, time: number): GoalReplayFrame {
+  if (time <= a.simTimeMs) return a;
+  if (time >= b.simTimeMs) return b;
+  const t = (time - a.simTimeMs) / (b.simTimeMs - a.simTimeMs);
+  const position = (from: { x: number; y: number }, to: { x: number; y: number }) => ({
+    x: lerp(from.x, to.x, t), y: lerp(from.y, to.y, t),
+  });
+  const samePhase = a.phase === b.phase;
+  return {
+    ...a,
+    simTimeMs: time,
+    phaseTimer: samePhase ? lerp(a.phaseTimer, b.phaseTimer, t) : a.phaseTimer,
+    goalFlashTimer: samePhase ? lerp(a.goalFlashTimer, b.goalFlashTimer, t) : a.goalFlashTimer,
+    camera: { ...position(a.camera, b.camera), zoom: lerp(a.camera.zoom, b.camera.zoom, t) },
+    ball: { ...a.ball, pos: position(a.ball.pos, b.ball.pos), z: lerp(a.ball.z, b.ball.z, t) },
+    players: a.players.map((player, i) => {
+      const next = b.players[i];
+      if (next?.id !== player.id || a.phase === 'goal_scored') return player;
+      return {
+        ...player, pos: position(player.pos, next.pos),
+        stridePhase: lerp(player.stridePhase, next.stridePhase, t),
+        aerialTimer: player.aerialMove === next.aerialMove
+          ? lerp(player.aerialTimer, next.aerialTimer, t) : player.aerialTimer,
+      };
+    }),
+  };
+}
+
 /** Holds a short, in-memory history of the pitch for playback through the same renderer. */
 export class GoalReplay {
   private match: MatchState | null = null;
   private frames: GoalReplayFrame[] = [];
   private frameIndex = -1;
+  private displayed?: GoalReplayFrame;
   private elapsedMs = 0;
   private waitingForImpact = false;
 
   public get frame(): GoalReplayFrame | undefined {
-    return this.frames[this.frameIndex];
+    return this.displayed;
   }
 
   public followMatch(state: MatchState): void {
@@ -102,6 +135,7 @@ export class GoalReplay {
       if (ready) {
         this.waitingForImpact = false;
         this.frameIndex = 0;
+        this.displayed = this.frames[0];
         this.elapsedMs = 0;
         return true;
       }
@@ -136,11 +170,16 @@ export class GoalReplay {
     ) {
       this.frameIndex += 1;
     }
+    const current = this.frames[this.frameIndex];
+    this.displayed = this.frameIndex > 0 && this.elapsedMs < PLAYBACK_MS
+      ? betweenFrames(this.frames[this.frameIndex - 1], current, playhead)
+      : current;
   }
 
   public stop(): void {
     this.frames = [];
     this.frameIndex = -1;
+    this.displayed = undefined;
     this.elapsedMs = 0;
     this.waitingForImpact = false;
   }

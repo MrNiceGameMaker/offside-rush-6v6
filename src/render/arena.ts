@@ -373,7 +373,7 @@ function paintRoofLights(ctx: CanvasRenderingContext2D, far: Vec2, u: number, st
   ctx.restore();
 }
 
-function paintPitch(ctx: CanvasRenderingContext2D, p: Projection, venue: Venue, lite: boolean) {
+function paintPitch(ctx: CanvasRenderingContext2D, p: Projection, venue: Venue, detail: 'full' | 'cached' | 'lite') {
   const { ppm: u } = p;
   const { style } = venue;
   const far = project(p, 0, -HALF_WIDTH);
@@ -391,10 +391,8 @@ function paintPitch(ctx: CanvasRenderingContext2D, p: Projection, venue: Venue, 
   wash.addColorStop(1, style.frame + '86');
   ctx.fillStyle = wash;
   ctx.fillRect(0, 0, p.width, p.height);
-  if (!lite) {
-    paintRoofLights(ctx, far, u, style);
-    paintGrass(ctx, p, style.matte);
-  }
+  if (detail !== 'lite') paintRoofLights(ctx, far, u, style);
+  if (detail === 'full') paintGrass(ctx, p, style.matte);
   midfield(ctx, p, style);
 
   // Inset shadow along all the boards, with a heavier edge on the far side.
@@ -646,6 +644,51 @@ function goalNet(ctx: CanvasRenderingContext2D, p: Projection, dir: number, ripp
   }
 }
 
+// One surface, independent of the window size, pan and replay zoom. Leave
+// the net and trophy live so impacts and late-loading artwork still work.
+const backdrop: Projection = {
+  width: 1664, height: 928, cx: 832, cy: 528, ppm: 16, camX: 0, camY: 0,
+};
+let pitchCache: { image: HTMLCanvasElement; venue: Venue; crowdReady: boolean } | undefined;
+const skipPitchCache = new WeakSet<MatchState['config']>();
+
+function invalidatePitch() { pitchCache = undefined; }
+
+function drawCachedPitch(ctx: CanvasRenderingContext2D, p: Projection, state: MatchState, venue: Venue) {
+  if (p.pitchScaleX === undefined || typeof document === 'undefined') return false;
+  const crowdReady = !!getGrandstand();
+  const old = pitchCache?.venue;
+  if (!pitchCache || !old || old.style !== venue.style || old.tier !== venue.tier ||
+      old.home !== venue.home || old.away !== venue.away || old.club !== venue.club ||
+      old.name !== venue.name || pitchCache.crowdReady !== crowdReady) {
+    const image = pitchCache?.image ?? document.createElement('canvas');
+    pitchCache = undefined;
+    image.width = backdrop.width;
+    image.height = backdrop.height;
+    const brush = image.getContext('2d', { alpha: false });
+    if (!brush || brush.isContextLost?.()) return false;
+    image.addEventListener('contextlost', invalidatePitch);
+    // Bring back the illustrated fans and floodlights, paid for once per arena.
+    drawStands(brush, backdrop, state, venue, false);
+    paintPitch(brush, backdrop, venue, 'cached');
+    drawBoards(brush, backdrop, venue, 0);
+    pitchCache = { image, venue, crowdReady };
+  }
+  const center = project(p, 0, 0);
+  const sy = p.ppm / backdrop.ppm;
+  const sx = sy * p.pitchScaleX;
+  const x = center.x - backdrop.cx * sx;
+  const y = center.y - backdrop.cy * sy;
+  const w = backdrop.width * sx;
+  const h = backdrop.height * sy;
+  if (x > 0 || y > 0 || x + w < p.width || y + h < p.height) {
+    ctx.fillStyle = venue.style.dark;
+    ctx.fillRect(0, 0, p.width, p.height);
+  }
+  ctx.drawImage(pitchCache.image, x, y, w, h);
+  return true;
+}
+
 export function drawArena(
   ctx: CanvasRenderingContext2D,
   p: Projection,
@@ -655,9 +698,23 @@ export function drawArena(
 ) {
   const venue = venueFor(state, crowdSize);
   ctx.save();
-  drawStands(ctx, p, state, venue, lite);
-  paintPitch(ctx, p, venue, lite);
-  drawBoards(ctx, p, venue, state.simTimeMs);
+  let cached = false;
+  if (lite && !skipPitchCache.has(state.config)) {
+    try {
+      cached = drawCachedPitch(ctx, p, state, venue);
+    } catch (error) {
+      // Keep the original lightweight vector field usable on memory-limited
+      // browsers that cannot create or blit the offscreen surface.
+      invalidatePitch();
+      skipPitchCache.add(state.config);
+      console.warn('Using live pitch drawing', error);
+    }
+  }
+  if (!cached) {
+    drawStands(ctx, p, state, venue, lite);
+    paintPitch(ctx, p, venue, lite ? 'lite' : 'full');
+    drawBoards(ctx, p, venue, state.simTimeMs);
+  }
   if (venue.worldFinal) drawWorldCupTrophy(ctx, p);
   const scored =
     state.phase === 'goal_scored' && state.lastScorerTeam

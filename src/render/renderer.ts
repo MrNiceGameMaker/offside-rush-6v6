@@ -668,7 +668,7 @@ export function renderMatch(
   const state = replayFrame ? { ...liveState, ...replayFrame } : liveState;
   const replay = !!replayFrame;
   const focusing = !replay && isShotFocusActive(state);
-  const proj = createProjection(width, height, state, replay);
+  const proj = createProjection(width, height, state, replay, lite);
   drawArena(ctx, proj, state, crowdSize, lite);
   if (state.speedLinesTimer > 0) drawMangaSpeedLines(ctx, proj, state, lite);
   if (!replay) {
