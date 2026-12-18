@@ -7,30 +7,33 @@ import { createProjection, project } from './projection';
 /** Measure delivered frames, including time spent rasterising outside JS.
  * Only step down after sustained pressure. Never write to the user's settings. */
 export class MatchQuality {
-  private readonly samples = new Uint8Array(16);
+  private readonly samples = new Uint8Array(32);
   private count = 0;
   private late = 0;
   private verySlow = 0;
   private level: number;
   private reportedFailure = false;
 
-  constructor(lite: boolean) {
-    this.level = lite ? 1 : 0;
+  constructor(lite: boolean, logicalCores = 0) {
+    // Avoid the cold full-resolution frames on entry-level machines. The
+    // frame-rate cap remains opt-in, independent of this initial detail level.
+    this.level = lite || (logicalCores > 0 && logicalCores <= 4) ? 1 : 0;
   }
 
   get lite() { return this.level > 0; }
 
   record(interval: number) {
-    if (this.level === 2 || interval <= 0 || interval > 500) return;
+    if (this.level >= 3 || interval <= 0 || interval > 500) return;
     // A rolling window catches bursts even when they straddle two batches.
-    const size = this.lite ? 16 : 8;
+    const size = 8 << this.level;
     const missed = interval > (this.lite ? 42 : 26) ? 1 : 0;
     const index = this.count++ % size;
     this.late += missed - this.samples[index];
     this.samples[index] = missed;
     this.verySlow = interval > 65 ? this.verySlow + 1 : 0;
     const severe = !this.lite && this.verySlow >= 3;
-    if (!severe && (this.count < size || this.late < (this.lite ? 10 : 6))) return;
+    const threshold = this.level === 0 ? 6 : this.level === 1 ? 10 : 20;
+    if (!severe && (this.count < size || this.late < threshold)) return;
     this.level++;
     this.samples.fill(0);
     this.count = this.late = this.verySlow = 0;
@@ -41,11 +44,13 @@ export class MatchQuality {
       console.warn('Retrying match frame in low detail', error);
       this.reportedFailure = true;
     }
-    this.level = 2;
+    this.level = Math.max(2, this.level);
+    this.samples.fill(0);
+    this.count = this.late = this.verySlow = 0;
   }
 
   scale(width: number, height: number, dpr: number) {
-    const budget = [3_000_000, 480_000, 320_000][this.level];
+    const budget = [3_000_000, 480_000, 320_000, 256_000][this.level];
     return Math.min(dpr, this.lite ? 1 : 2, Math.sqrt(budget / (width * height)));
   }
 }

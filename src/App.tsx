@@ -505,7 +505,7 @@ export const App: React.FC = () => {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [albumOpen, setAlbumOpen] = useState(false);
   const lite = settings.graphics === 'lite';
-  const matchQuality = useMemo(() => new MatchQuality(lite), [lite]);
+  const matchQuality = useMemo(() => new MatchQuality(lite, navigator.hardwareConcurrency), [lite]);
   const changeSettings = (patch: Partial<GameSettings>) =>
     setSettings(previous => ({ ...previous, ...patch }));
   useEffect(() => {
@@ -1177,7 +1177,7 @@ export const App: React.FC = () => {
               setIsReplaying(false);
             }
             // Slow motion needs the intermediate physics steps even at 30 fps.
-            if (goalReplay.recordStep(state, prevPhase)) {
+            if (goalReplay.recordStep(state, prevPhase, 16)) {
               saveActiveMatch(matchContextRef.current, state);
               setHud(snapshotHud(state));
               setIsReplaying(true);

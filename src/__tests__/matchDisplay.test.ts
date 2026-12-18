@@ -8,6 +8,24 @@ import { HALF_LENGTH, HALF_WIDTH } from '../engine/constants';
 vi.mock('../render/renderer', () => ({ renderMatch: vi.fn() }));
 
 describe('match display under load', () => {
+  it('starts small on four cores and only uses the lowest resolution under sustained overload', () => {
+    expect(new MatchQuality(false, 8).lite).toBe(false);
+    const low = new MatchQuality(false, 4);
+    expect(low.lite).toBe(true);
+    const scale = () => low.scale(1366, 768, 1);
+    const start = scale();
+    for (let i = 0; i < 16; i++) low.record(55);
+    expect(scale()).toBeLessThan(start);
+    const reduced = scale();
+    for (let i = 0; i < 31; i++) low.record(55);
+    expect(scale()).toBe(reduced);
+    low.record(55);
+    expect(scale()).toBeLessThan(reduced);
+    const minimum = scale();
+    low.reduce();
+    expect(scale()).toBe(minimum);
+  });
+
   it('reacts to a slow first eight frames without saving a permanent downgrade', () => {
     const quality = new MatchQuality(false);
     for (const ms of [60, 50, 17, 80, 60, 17, 53, 50]) quality.record(ms);
