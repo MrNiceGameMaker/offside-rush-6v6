@@ -5,6 +5,7 @@ export type HeadView = 'side' | 'effort' | 'front' | 'back';
 
 const columns: Record<Face['hairStyle'], number> = { spiky: 0, swept: 1, band: 2, buzz: 3, floppy: 4 };
 const heads = new Map<string, HTMLCanvasElement>();
+let usePortraits = false;
 
 function loadSheet(path: string) {
   if (typeof Image === 'undefined') return;
@@ -52,11 +53,11 @@ function recolor(pixels: Uint8ClampedArray, face: Face, stripe: string) {
   }
 }
 
-function headSprite(face: Face, stripe: string, view: HeadView) {
+function headSprite(face: Face, stripe: string, view: HeadView, lite: boolean) {
   const angle = view === 'side' || view === 'effort';
   const sheet = angle ? profiles : turns;
   if (!sheet?.complete || !sheet.naturalWidth || typeof document === 'undefined') return;
-  const key = [view, face.hairStyle, face.hairColor, face.skinTone, face.hairStyle === 'band' ? stripe : ''].join(':');
+  const key = [lite, view, face.hairStyle, face.hairColor, face.skinTone, face.hairStyle === 'band' ? stripe : ''].join(':');
   const cached = heads.get(key);
   if (cached) return cached;
 
@@ -65,8 +66,8 @@ function headSprite(face: Face, stripe: string, view: HeadView) {
   const y = view === 'effort' || view === 'back' ? 412 : 0;
   const sw = edges[column + 1] - edges[column];
   const sprite = document.createElement('canvas');
-  sprite.width = Math.round(sw * 0.36);
-  sprite.height = 144;
+  sprite.height = lite ? 64 : 144;
+  sprite.width = Math.round(sw * sprite.height / 400);
   const ctx = sprite.getContext('2d', { willReadFrequently: true });
   if (!ctx) return;
   ctx.imageSmoothingQuality = 'high';
@@ -74,6 +75,7 @@ function headSprite(face: Face, stripe: string, view: HeadView) {
   const image = ctx.getImageData(0, 0, sprite.width, sprite.height);
   recolor(image.data, face, stripe);
   ctx.putImageData(image, 0, 0);
+  sprite.addEventListener('contextlost', () => heads.delete(key), { once: true });
   if (heads.size >= 96) heads.delete(heads.keys().next().value!);
   heads.set(key, sprite);
   return sprite;
@@ -86,19 +88,29 @@ export function drawPlayerHead(
   stripe: string,
   view: HeadView,
   height: number,
+  lite = false,
 ) {
-  const sprite = headSprite(face, stripe, view);
   ctx.save();
-  if (sprite) {
-    const width = height * sprite.width / sprite.height;
-    const side = view === 'side' || view === 'effort';
-    const pivot = side ? (face.hairStyle === 'floppy' ? 0.6 : 0.51) : 0.5;
-    ctx.imageSmoothingQuality = 'medium';
-    ctx.drawImage(sprite, -width * pivot, -height, width, height);
-  } else {
-    ctx.scale(height / 176, height / 176);
-    drawPortrait(ctx, face, view === 'effort' ? 1 : 0, stripe);
+  if (!usePortraits) {
+    try {
+      const sprite = headSprite(face, stripe, view, lite);
+      if (sprite) {
+        const width = height * sprite.width / sprite.height;
+        const side = view === 'side' || view === 'effort';
+        const pivot = side ? (face.hairStyle === 'floppy' ? 0.6 : 0.51) : 0.5;
+        ctx.imageSmoothingQuality = lite ? 'low' : 'medium';
+        ctx.drawImage(sprite, -width * pivot, -height, width, height);
+        ctx.restore();
+        return;
+      }
+    } catch (error) {
+      // A blocked canvas readback or unavailable image must not stop the match.
+      usePortraits = true;
+      console.warn('Using vector player portraits', error);
+    }
   }
+  ctx.scale(height / 176, height / 176);
+  drawPortrait(ctx, face, view === 'effort' ? 1 : 0, stripe);
   ctx.restore();
 }
 

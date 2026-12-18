@@ -5,6 +5,7 @@ import type { GoalReplayFrame } from '../engine/goalReplay';
 import { clamp } from '../engine/math';
 import { MatchState, Particle, Player } from '../engine/types';
 import { drawArticulatedAnimePlayer } from './animeRig';
+import { drawCachedStride } from './strideCache';
 import { drawArena, drawNearRail } from './arena';
 import { createProjection, drawQuad, INK, project, Projection, Y_SQUASH } from './projection';
 import { drawBall } from './ball';
@@ -195,6 +196,7 @@ function drawPlayerEntity(
   player: Player,
   state: MatchState,
   replay: boolean,
+  lite: boolean,
 ) {
   const base = project(p, player.pos.x, player.pos.y);
   const u = playerSize(p, player, base.scale);
@@ -263,19 +265,12 @@ function drawPlayerEntity(
   }
 
   if (isChargingShot) drawCharge(ctx, base.x, base.y, u, state);
-  drawArticulatedAnimePlayer(
-    ctx,
-    base.x,
-    base.y,
-    u,
-    player,
-    opponentTier,
-    isChargingShot,
-    state.controls.shotMeter.power,
-    state.simTimeMs,
-    homeClub,
-    awayClub,
-  );
+  if (!lite || !drawCachedStride(ctx, base.x, base.y, u, player, state.config, state.simTimeMs)) {
+    drawArticulatedAnimePlayer(
+      ctx, base.x, base.y, u, player, opponentTier, isChargingShot,
+      state.controls.shotMeter.power, state.simTimeMs, homeClub, awayClub, lite,
+    );
+  }
 
   const facingDir = player.facing.x < -0.06 ? -1 : 1;
   const bicycle = isAerial && player.aerialMove === 'bicycle';
@@ -464,14 +459,14 @@ function drawParticles(ctx: CanvasRenderingContext2D, p: Projection, particles: 
 }
 
 // Taper strokes towards the action and leave the centre of play open.
-function drawMangaSpeedLines(ctx: CanvasRenderingContext2D, p: Projection, state: MatchState) {
+function drawMangaSpeedLines(ctx: CanvasRenderingContext2D, p: Projection, state: MatchState, lite: boolean) {
   const { height: h, width: w } = p;
   const power = clamp(state.speedLinesTimer * 2.35, 0, 1);
   const ball = project(p, state.ball.pos.x, state.ball.pos.y, state.ball.z);
   const cx = 0.28 * ball.x + 0.36 * w,
     cy = 0.28 * ball.y + 0.36 * h;
   ctx.save();
-  for (let i = 0; i < 104; i++) {
+  for (let i = 0; i < (lite ? 28 : 104); i++) {
     const edge = i % 4;
     const t = (i * 0.1287) % 1;
     const x = edge === 0 ? 0 : edge === 2 ? w : t * w;
@@ -595,19 +590,18 @@ function drawCinemaVignette(
   width: number,
   height: number,
   goalFlashTimer: number,
+  lite: boolean,
 ): void {
-  const vig = ctx.createRadialGradient(
-    width * 0.5,
-    height * 0.5,
-    Math.min(width, height) * 0.44,
-    width * 0.5,
-    height * 0.5,
-    Math.max(width, height) * 0.78,
-  );
-  vig.addColorStop(0, 'rgba(0, 0, 0, 0)');
-  vig.addColorStop(1, 'rgba(4, 7, 16, 0.38)');
-  ctx.fillStyle = vig;
-  ctx.fillRect(0, 0, width, height);
+  if (!lite) {
+    const vig = ctx.createRadialGradient(
+      width * 0.5, height * 0.5, Math.min(width, height) * 0.44,
+      width * 0.5, height * 0.5, Math.max(width, height) * 0.78,
+    );
+    vig.addColorStop(0, 'rgba(0, 0, 0, 0)');
+    vig.addColorStop(1, 'rgba(4, 7, 16, 0.38)');
+    ctx.fillStyle = vig;
+    ctx.fillRect(0, 0, width, height);
+  }
 
   if (goalFlashTimer > 0) {
     const a = clamp((goalFlashTimer / 0.48) * 0.42, 0, 0.42);
@@ -676,7 +670,7 @@ export function renderMatch(
   const focusing = !replay && isShotFocusActive(state);
   const proj = createProjection(width, height, state, replay);
   drawArena(ctx, proj, state, crowdSize, lite);
-  if (state.speedLinesTimer > 0) drawMangaSpeedLines(ctx, proj, state);
+  if (state.speedLinesTimer > 0) drawMangaSpeedLines(ctx, proj, state, lite);
   if (!replay) {
     drawTrainingMarkers(ctx, proj, state);
     if (!focusing && !state.coach?.lesson) drawPassTargetIndicators(ctx, proj, state);
@@ -684,7 +678,7 @@ export function renderMatch(
 
   const players = state.players.slice().sort((a, b) => a.pos.y - b.pos.y);
   for (const pl of players) drawGround(ctx, proj, pl, state, replay);
-  for (const pl of players) drawPlayerEntity(ctx, proj, pl, state, replay);
+  for (const pl of players) drawPlayerEntity(ctx, proj, pl, state, replay, lite);
   drawParticles(ctx, proj, lite ? state.particles.slice(0, 12) : state.particles);
   drawNearRail(ctx, proj);
   if (focusing) drawShotFocus(ctx, proj, state, lite);
@@ -692,5 +686,5 @@ export function renderMatch(
   drawComicPopups(ctx, proj, state);
   if (!replay) drawUserHints(ctx, proj, state);
   drawBall(ctx, proj, state.ball);
-  drawCinemaVignette(ctx, width, height, state.goalFlashTimer);
+  drawCinemaVignette(ctx, width, height, state.goalFlashTimer, lite);
 }

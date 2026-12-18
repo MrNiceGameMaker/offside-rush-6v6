@@ -125,6 +125,14 @@ function createTeamPlayers(
 }
 
 function positionForKickoff(state: MatchState, kickoffTeam: TeamSide): void {
+  // A skipped replay can cut straight from the net to the restart.
+  // Don't pan across the empty end of the pitch or carry over the shot trail.
+  state.camera.x = state.camera.y = 0;
+  state.camera.zoom = 1;
+  state.cameraShake = state.speedLinesTimer = state.goalFlashTimer = 0;
+  state.ball.trail.length = 0;
+  state.ball.isPowerShot = false;
+  state.particles.length = 0;
   state.controls.shotRecoverySec = 0;
   for (const p of state.players) {
     const dir = getTeamAttackDir(p.team, state.half);

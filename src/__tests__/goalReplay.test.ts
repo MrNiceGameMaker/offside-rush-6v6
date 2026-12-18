@@ -94,6 +94,13 @@ describe('Instant Goal Replay', () => {
     expect(replay.frame).toBeUndefined();
     expect(state.stats.userGoals).toBe(3);
     expect(state.phase).toBe('goal_scored');
+    state.phaseTimer = 0;
+    stepMatch(state, input, FIXED_DT);
+    expect(state.phase).toBe('playing');
+    expect(state.camera).toEqual({ x: 0, y: 0, zoom: 1 });
+    expect(state.ball.trail).toHaveLength(0);
+    expect(state.players).toHaveLength(12);
+    expect(state.speedLinesTimer).toBe(0);
   });
 
   it.each(['each-half', true] as const)('gives the first assisted career goal a replay (%s)', assist => {

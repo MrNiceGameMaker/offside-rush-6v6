@@ -353,25 +353,7 @@ function paintTurfBands(ctx: CanvasRenderingContext2D, p: Projection, style: Are
   }
 }
 
-function paintPitch(ctx: CanvasRenderingContext2D, p: Projection, venue: Venue) {
-  const { ppm: u } = p;
-  const { style } = venue;
-  const far = project(p, 0, -HALF_WIDTH);
-  const near = project(p, 0, HALF_WIDTH);
-  ctx.save();
-  traceProjectedPolygon(ctx, p, rim);
-  ctx.clip();
-  ctx.fillStyle = style.surface;
-  ctx.fillRect(0, 0, p.width, p.height);
-  paintTurfBands(ctx, p, style);
-  const wash = ctx.createLinearGradient(0, far.y, 0, near.y);
-  wash.addColorStop(0, style.dark + 'ca');
-  wash.addColorStop(0.30, style.accent + '10');
-  wash.addColorStop(0.68, style.trim + '0d');
-  wash.addColorStop(1, style.frame + '86');
-  ctx.fillStyle = wash;
-  ctx.fillRect(0, 0, p.width, p.height);
-  // Wide shafts from the roof lights. Vary the width and brightness by venue.
+function paintRoofLights(ctx: CanvasRenderingContext2D, far: Vec2, u: number, style: ArenaStyle) {
   ctx.save();
   ctx.translate(far.x, far.y);
   ctx.scale(u, u);
@@ -389,7 +371,30 @@ function paintPitch(ctx: CanvasRenderingContext2D, p: Projection, venue: Venue) 
     ctx.fillRect(x + 6.1, 0, 0.38, 30);
   }
   ctx.restore();
-  paintGrass(ctx, p, style.matte);
+}
+
+function paintPitch(ctx: CanvasRenderingContext2D, p: Projection, venue: Venue, lite: boolean) {
+  const { ppm: u } = p;
+  const { style } = venue;
+  const far = project(p, 0, -HALF_WIDTH);
+  const near = project(p, 0, HALF_WIDTH);
+  ctx.save();
+  traceProjectedPolygon(ctx, p, rim);
+  ctx.clip();
+  ctx.fillStyle = style.surface;
+  ctx.fillRect(0, 0, p.width, p.height);
+  paintTurfBands(ctx, p, style);
+  const wash = ctx.createLinearGradient(0, far.y, 0, near.y);
+  wash.addColorStop(0, style.dark + 'ca');
+  wash.addColorStop(0.30, style.accent + '10');
+  wash.addColorStop(0.68, style.trim + '0d');
+  wash.addColorStop(1, style.frame + '86');
+  ctx.fillStyle = wash;
+  ctx.fillRect(0, 0, p.width, p.height);
+  if (!lite) {
+    paintRoofLights(ctx, far, u, style);
+    paintGrass(ctx, p, style.matte);
+  }
   midfield(ctx, p, style);
 
   // Inset shadow along all the boards, with a heavier edge on the far side.
@@ -651,7 +656,7 @@ export function drawArena(
   const venue = venueFor(state, crowdSize);
   ctx.save();
   drawStands(ctx, p, state, venue, lite);
-  paintPitch(ctx, p, venue);
+  paintPitch(ctx, p, venue, lite);
   drawBoards(ctx, p, venue, state.simTimeMs);
   if (venue.worldFinal) drawWorldCupTrophy(ctx, p);
   const scored =

@@ -309,6 +309,7 @@ export function drawArticulatedAnimePlayer(
   simTimeMs: number,
   homeClubOverride?: MatchClubVisual,
   awayClubOverride?: MatchClubVisual,
+  lite = false,
 ): void {
   const speedRatio = clamp(length(player.vel) / Math.max(player.maxSpeed, 0.1), 0, 1);
   const pose = computeAnimePose(player, speedRatio, isChargingShot, chargePower, simTimeMs);
@@ -340,7 +341,7 @@ export function drawArticulatedAnimePlayer(
   const roll = swing * depth * 0.08;
   const shoulder = 39 + forward * 11;
   const twist = 6 * swing;
-  const detailed = player.isUser || u >= 15;
+  const detailed = player.isUser || (!lite && u >= 15);
   const scale = u * 0.0109;
   ctx.save();
   ctx.translate(screenX, screenY);
@@ -380,6 +381,6 @@ export function drawArticulatedAnimePlayer(
   const view = rear ? 'back' : front ? 'front' : pose.effort > 0.7 ? 'effort' : 'side';
   // Hold on to a legible silhouette when the camera pulls out.
   const headSize = 118 + 14 * clamp((20 - u) / 10, 0, 1);
-  drawPlayerHead(ctx, player, material.trim.base, view, headSize);
+  drawPlayerHead(ctx, player, material.trim.base, view, headSize, lite);
   ctx.restore();
 }
