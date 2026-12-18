@@ -132,6 +132,7 @@ function drawGround(
 ) {
   const { x, y, scale } = project(p, pl.pos.x, pl.pos.y);
   const u = playerSize(p, pl, scale);
+  if (x < -4 * u || x > p.width + 4 * u || y < -3 * u || y > p.height + 3 * u) return;
   const airborne = pl.aerialMove !== 'none' && pl.aerialTimer > 0;
   const owner = state.ball.ownerId === pl.id;
   ctx.save();
@@ -610,24 +611,48 @@ function drawCinemaVignette(
   }
 }
 
+function focusGradient(ctx: CanvasRenderingContext2D, x: number, y: number, radius: number, span: number) {
+  const wash = ctx.createRadialGradient(x, y, radius * 0.12, x, y, span * 0.57);
+  wash.addColorStop(0, '#10245100');
+  wash.addColorStop(0.55, '#10245182');
+  wash.addColorStop(1, '#090d25ec');
+  return wash;
+}
+
+// A soft overlay needs very few pixels. Move the light with the ball instead
+// of evaluating a new radial gradient for the entire display on each tick.
+let focusLight: HTMLCanvasElement | undefined;
+function focusTexture() {
+  if (focusLight || typeof document === 'undefined') return focusLight;
+  const tile = document.createElement('canvas');
+  tile.width = tile.height = 256;
+  const brush = tile.getContext('2d');
+  if (!brush) return;
+  brush.fillStyle = focusGradient(brush, 128, 128, 62, 128);
+  brush.fillRect(0, 0, 256, 256);
+  tile.addEventListener('contextlost', () => { focusLight = undefined; });
+  focusLight = tile;
+  return tile;
+}
+
 function drawShotFocus(ctx: CanvasRenderingContext2D, p: Projection, state: MatchState, lite: boolean): void {
   const { width, height } = p;
   const { pos, z } = state.ball;
   const ball = project(p, pos.x, pos.y, z);
   const radius = Math.min(width, height);
+  const span = Math.hypot(width, height);
   const underPressure = shotFocusRemaining(state) < 0.24;
-
-  const wash = ctx.createRadialGradient(ball.x, ball.y, radius * 0.12, ball.x, ball.y, Math.hypot(width, height) * 0.57);
-  wash.addColorStop(0, '#10245100');
-  wash.addColorStop(0.55, '#10245182');
-  wash.addColorStop(1, '#090d25ec');
-  ctx.fillStyle = wash;
-  ctx.fillRect(0, 0, width, height);
+  const light = lite && focusTexture();
+  if (light) {
+    ctx.drawImage(light, ball.x - span, ball.y - span, span * 2, span * 2);
+  } else {
+    ctx.fillStyle = focusGradient(ctx, ball.x, ball.y, radius, span);
+    ctx.fillRect(0, 0, width, height);
+  }
 
   ctx.save();
   ctx.translate(ball.x, ball.y);
   const rays = lite ? 22 : 44;
-  const span = Math.hypot(width, height);
   const drift = state.simTimeMs * 0.00022;
   for (let i = 0; i < rays; i++) {
     const angle = i * Math.PI * 2 / rays + Math.sin(i * 71) * 0.06 + drift;
